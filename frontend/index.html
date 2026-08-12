@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>iSkedEU</title>
+<style>
+    body { font-family: sans-serif; margin: 20px; }
+    button { padding: 8px 14px; margin: 4px; cursor: pointer; }
+    input[type=text], input[type=password] { padding: 7px; margin: 4px; width: 220px; }
+    table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+    th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+    .section { display: none; }
+    .active { display: block; }
+    #status { margin: 10px 0; font-weight: bold; }
+    .conflict { color: red; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; }
+
+    .tab-btn { background:#eee; border:1px solid #ccc; border-radius:4px 4px 0 0; }
+    .active-tab { background:#fff; border-bottom:2px solid #fff; font-weight:bold; }
+    .schedule-table { border-collapse:collapse; width:100%; margin-top:10px; font-size:13px; }
+    .schedule-table th { background:#f0f0f0; }
+    .schedule-table td, .schedule-table th { border:1px solid #ccc; padding:5px 8px; }
+    .cell-block { font-size:11px; color:#666; }
+
+    .agent-panel { background:#f9f9f9; padding:10px; margin-bottom:10px; border-radius:6px; border:1px solid #ddd; }
+    .bottleneck { color:#cc7700; }
+    .flag-item { color:#cc0000; }
+    .resolution-card { border:1px solid #ddd; padding:10px; margin-bottom:8px; border-radius:6px; }
+    .confidence-badge { font-size:11px; padding:2px 6px; border-radius:10px; margin-left:6px; }
+    .confidence-low { background:#ffe0e0; color:#c00; }
+    .confidence-medium { background:#fff3cd; color:#856404; }
+    .confidence-high { background:#d4edda; color:#155724; }
+    .chat-bubble-user { text-align:right; margin:4px 0; }
+    .chat-bubble-user span { background:#0078d4; color:white; padding:6px 10px; border-radius:12px; display:inline-block; max-width:80%; }
+    .chat-bubble-agent { text-align:left; margin:4px 0; }
+    .chat-bubble-agent span { background:#eee; padding:6px 10px; border-radius:12px; display:inline-block; max-width:80%; }
+    .trace-entry { padding:2px 4px; margin:1px 0; font-family:monospace; font-size:12px; }
+    .trace-ANNOUNCE { color:#00bcd4; }
+    .trace-BID_SUBMITTED { color:#8bc34a; }
+    .trace-CNP_WINNER_SELECTED { color:#ffd700; }
+    .proposed-action { background:#fffbe6; padding:8px; margin-top:8px; border-left:3px solid orange; border-radius:4px; }
+    .chat-log { height:200px; overflow-y:auto; border:1px solid #ccc; padding:8px; margin-bottom:8px; background:#fafafa; border-radius:4px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+    <h2>iSkedEU</h2>
+    <div id="userInfo" style="display:none;">
+        <span id="userLabel"></span>
+        <button onclick="logout()">🚪 Logout</button>
+    </div>
+</div>
+
+<div id="status"></div>
+
+<!-- LOGIN SCREEN -->
+<div id="loginScreen" class="section active">
+    <h3>Login</h3>
+    <div>
+        <input type="text" id="loginUsername" placeholder="Username" /><br>
+        <input type="password" id="loginPassword" placeholder="Password" /><br>
+        <button onclick="doLogin()">🔐 Login</button>
+    </div>
+</div>
+
+<!-- SECRETARY SCREEN -->
+<div id="deptScreen" class="section">
+    <h3 id="deptTitle"></h3>
+
+    <div>
+        <label>Faculty file: </label>
+        <input type="file" id="facultyFile" accept=".xlsx" />
+        <button onclick="uploadFile('faculty')">📤 Upload Faculty</button>
+    </div>
+    <div>
+        <label>Rooms file: </label>
+        <input type="file" id="roomsFile" accept=".xlsx" />
+        <button onclick="uploadFile('rooms')">📤 Upload Rooms</button>
+    </div>
+
+    <hr>
+    <h4>Curricula (up to 3 programs)</h4>
+    <div id="curriculumSlots">
+        <div class="currSlot" id="slot-0">
+            <b>Program 1</b><br>
+            <input type="text" placeholder="Program code (e.g. BSPSYCH)" id="prog-0" style="width:180px;">
+            <input type="file" id="subjFile-0" accept=".xlsx" />
+            <button onclick="uploadCurriculum(0)">📤 Upload</button>
+            <button onclick="deleteProgram(0)" style="color:red;">🗑 Delete</button>
+            <div id="blockInputs-0" style="display:none; margin-top:5px;">
+                <small>Blocks per year:</small>
+                <div id="yearInputs-0"></div>
+            </div>
+        </div>
+        <div class="currSlot" id="slot-1" style="margin-top:10px;">
+            <b>Program 2</b><br>
+            <input type="text" placeholder="Program code (optional)" id="prog-1" style="width:180px;">
+            <input type="file" id="subjFile-1" accept=".xlsx" />
+            <button onclick="uploadCurriculum(1)">📤 Upload</button>
+            <button onclick="deleteProgram(1)" style="color:red;">🗑 Delete</button>
+            <div id="blockInputs-1" style="display:none; margin-top:5px;">
+                <small>Blocks per year:</small>
+                <div id="yearInputs-1"></div>
+            </div>
+        </div>
+        <div class="currSlot" id="slot-2" style="margin-top:10px;">
+            <b>Program 3</b><br>
+            <input type="text" placeholder="Program code (optional)" id="prog-2" style="width:180px;">
+            <input type="file" id="subjFile-2" accept=".xlsx" />
+            <button onclick="uploadCurriculum(2)">📤 Upload</button>
+            <button onclick="deleteProgram(2)" style="color:red;">🗑 Delete</button>
+            <div id="blockInputs-2" style="display:none; margin-top:5px;">
+                <small>Blocks per year:</small>
+                <div id="yearInputs-2"></div>
+            </div>
+        </div>
+    </div>
+
+    <br>
+    <button onclick="markReady()">✅ Ready</button>
+
+    <hr>
+    <h3>My Schedule Runs</h3>
+    <button onclick="loadMyRuns()">🔄 Load Runs</button>
+    <div id="myRuns">
+        <div id="deptRunTabs" style="display:none; margin-top:10px;">
+            <button onclick="switchTab('dept','full')" id="dept-tab-full" class="tab-btn active-tab">📋 Full Schedule</button>
+            <button onclick="switchTab('dept','faculty')" id="dept-tab-faculty" class="tab-btn">👩‍🏫 By Faculty</button>
+            <button onclick="switchTab('dept','room')" id="dept-tab-room" class="tab-btn">🏫 By Room</button>
+        </div>
+        <div id="dept-view-full"></div>
+        <div id="dept-view-faculty" style="display:none;"></div>
+        <div id="dept-view-room" style="display:none;"></div>
+    </div>
+
+    <hr>
+    <h3>💬 Departmental Assistant</h3>
+    <div id="assistantChatLog" class="chat-log"></div>
+    <div style="display:flex; gap:6px;">
+        <input type="text" id="assistantInput" placeholder="Ask your department assistant..." style="flex:1;" onkeydown="if(event.key==='Enter') sendAssistantMessage()">
+        <button onclick="sendAssistantMessage()">➤ Send</button>
+    </div>
+    <div id="assistantProposedAction" class="proposed-action" style="display:none;"></div>
+
+</div>
+
+<!-- ADMIN SCREEN -->
+<div id="adminScreen" class="section">
+    <h3>Admin Panel</h3>
+
+    <h4>Department Status</h4>
+    <button onclick="loadAdminStatus()">🔄 Refresh</button>
+    <div id="deptStatusList"></div>
+
+    <div style="margin-top:15px;">
+        <button onclick="runAdminSchedule(1)">📅 Run 1st Sem</button>
+        <button onclick="runAdminSchedule(2)">📅 Run 2nd Sem</button>
+        <button onclick="runAdminSchedule(3)">☀️ Run Summer</button>
+    </div>
+
+    <h3>Latest Schedule Result</h3>
+    <div id="adminRunTabs">
+        <button onclick="switchTab('admin','full')" id="admin-tab-full" class="tab-btn active-tab">📋 Full Schedule</button>
+        <button onclick="switchTab('admin','faculty')" id="admin-tab-faculty" class="tab-btn">👩‍🏫 By Faculty</button>
+        <button onclick="switchTab('admin','room')" id="admin-tab-room" class="tab-btn">🏫 By Room</button>
+    </div>
+    <div id="admin-view-full"></div>
+    <div id="admin-view-faculty" style="display:none;"></div>
+    <div id="admin-view-room" style="display:none;"></div>
+    <h3>Conflicts</h3>
+    <div id="conflicts"></div>
+
+    <hr>
+    <h3>🧠 AI Agent Insights</h3>
+
+    <div id="schedulingBrief" class="agent-panel"></div>
+    <div id="reflectionPanel" class="agent-panel"></div>
+
+    <h4>🧩 Conflict Resolution Suggestions</h4>
+    <div id="conflictResolutions"></div>
+
+    <h4>📜 Agent Reasoning Log</h4>
+    <button onclick="toggleTraceLog()">👁 Show/Hide Full Log</button>
+    <div id="traceLog" style="display:none; max-height:400px; overflow-y:auto;"></div>
+
+    <hr>
+    <h3>All Schedule Runs</h3>
+    <button onclick="loadAllRuns()">🔄 Load Runs</button>
+    <div id="allRuns"></div>
+
+    <hr>
+    <h3>User Management</h3>
+    <div>
+        <input type="text" id="newUsername" placeholder="Username">
+        <input type="password" id="newPassword" placeholder="Password">
+        <select id="newRole">
+            <option value="secretary">Secretary</option>
+            <option value="admin">Admin</option>
+        </select>
+        <input type="text" id="newDept" placeholder="Dept code (e.g. CBA)">
+        <button onclick="createUser()">➕ Create User</button>
+    </div>
+    <br>
+    <button onclick="loadUsers()">🔄 Load Users</button>
+    <div id="userList"></div>
+</div>
+
+<script src="./app.js"></script>
+</body>
+</html>

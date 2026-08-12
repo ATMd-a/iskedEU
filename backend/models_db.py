@@ -1,0 +1,89 @@
+from sqlalchemy import Column, String, Integer, Boolean, DateTime, ForeignKey, Text, JSON
+from sqlalchemy.sql import func
+from database import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String, unique=True, nullable=False)
+    password_hash = Column(String, nullable=False)
+    role = Column(String, nullable=False)        # "admin" or "secretary"
+    dept_code = Column(String, nullable=True)    # None for admin
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class Program(Base):
+    __tablename__ = "programs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    dept_code = Column(String, nullable=False)
+    program_code = Column(String, nullable=False)
+    subjects = Column(JSON, default=[])
+    year_levels = Column(JSON, default=[])
+    block_counts = Column(JSON, default={})
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class FacultyData(Base):
+    __tablename__ = "faculty_data"
+
+    id = Column(Integer, primary_key=True, index=True)
+    dept_code = Column(String, unique=True, nullable=False)
+    data = Column(JSON, default=[])
+    uploaded_at = Column(DateTime, server_default=func.now())
+
+
+class RoomData(Base):
+    __tablename__ = "room_data"
+
+    id = Column(Integer, primary_key=True, index=True)
+    dept_code = Column(String, unique=True, nullable=False)
+    data = Column(JSON, default=[])
+    uploaded_at = Column(DateTime, server_default=func.now())
+
+
+class DeptReady(Base):
+    __tablename__ = "dept_ready"
+
+    id = Column(Integer, primary_key=True, index=True)
+    dept_code = Column(String, unique=True, nullable=False)
+    is_ready = Column(Boolean, default=False)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class ScheduleRun(Base):
+    __tablename__ = "schedule_runs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    label = Column(String, nullable=False)
+    semester = Column(Integer, nullable=False)
+    created_by = Column(String, nullable=False)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class ScheduleAssignment(Base):
+    __tablename__ = "schedule_assignments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    run_id = Column(Integer, ForeignKey("schedule_runs.id"), nullable=False)
+    dept_code = Column(String, nullable=False)
+    block_code = Column(String)
+    subject_code = Column(String)
+    faculty_name = Column(String)
+    room_name = Column(String)
+    time_day = Column(String)
+    time_start = Column(String)
+    time_end = Column(String)
+
+
+class ScheduleConflict(Base):
+    __tablename__ = "schedule_conflicts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    run_id = Column(Integer, ForeignKey("schedule_runs.id"), nullable=False)
+    dept_code = Column(String, nullable=True)
+    block_code = Column(String, nullable=True)
+    subject_code = Column(String, nullable=True)
+    reason = Column(String)

@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+*.xlsx
+*.csv
+pgdata/
+.DS_Store
+node_modules/
+*.log
+backend/data/_uploaded_*.xlsx

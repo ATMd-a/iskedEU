@@ -1,0 +1,275 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from pydantic import BaseModel
+from database import get_db
+from auth import require_admin, hash_password
+from models_db import (User, Program, FacultyData, RoomData, DeptReady,
+                        ScheduleRun, ScheduleAssignment, ScheduleConflict)
+from core.builder import build_curricula, build_blocks
+from agents.orchestrator_agent import OrchestratorAgent
+from core.models import Subject, Faculty, Room, TimeRange
+from datetime import datetime
+
+router = APIRouter(prefix="/admin", tags=["admin"])
+
+DEPARTMENTS = ["CAS", "CBA", "CCMS"]
+
+
+@router.get("/status")
+def admin_status(db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    result = {}
+    for dept in DEPARTMENTS:
+        programs = db.query(Program).filter_by(dept_code=dept).all()
+        faculty = db.query(FacultyData).filter_by(dept_code=dept).first()
+        rooms = db.query(RoomData).filter_by(dept_code=dept).first()
+        ready = db.query(DeptReady).filter_by(dept_code=dept).first()
+        result[dept] = {
+            "ready": ready.is_ready if ready else False,
+            "programs": [p.program_code for p in programs],
+            "total_subjects": sum(len(p.subjects) for p in programs),
+            "faculty": len(faculty.data) if faculty else 0,
+            "rooms": len(rooms.data) if rooms else 0
+        }
+    return result
+
+
+class AdminScheduleRequest(BaseModel):
+    semester: int
+
+
+def rebuild_subjects(subjects_json):
+    result = []
+    for s in subjects_json:
+        result.append(Subject(
+            code=s["code"], name=s["name"],
+            specializations=s["specializations"], room_tags=s["room_tags"],
+            units=s["units"], priority=s["priority"],
+            allow_cross_dept=s["allow_cross_dept"],
+            subject_type=s["subject_type"],
+            year=s.get("year", 0), sem=s.get("sem", 0)
+        ))
+    return result
+
+
+def rebuild_faculty(faculty_json):
+    result = []
+    for f in faculty_json:
+        avail = []
+        for a in (f.get("availability") or []):
+            avail.append(TimeRange(day=a["day"], start=a["start"], end=a["end"]))
+        result.append(Faculty(
+            faculty_code=f["faculty_code"], name=f["name"],
+            dept_code=f["dept_code"],
+            specialization=f["specialization"],
+            max_load=f["max_load"], current_load=f["current_load"],
+            availability=avail, type=f["type"]
+        ))
+    return result
+
+
+def rebuild_rooms(rooms_json):
+    result = []
+    for r in rooms_json:
+        result.append(Room(
+            room_code=r["room_code"], name=r["name"],
+            dept_code=r["dept_code"], building=r["building"],
+            capacity=r["capacity"], room_tag=r["room_tag"],
+            cross_dept_allowed=r["cross_dept_allowed"]
+        ))
+    return result
+
+from agents.reflection_agent import ReflectionAgent
+from agents.conflict_resolution_agent import ConflictResolutionAgent
+
+@router.post("/run_schedule")
+def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
+                 current_user=Depends(require_admin)):
+
+    all_subjects = []
+    rooms_by_dept = {}
+    faculty_by_dept = {}
+    all_blocks = []
+    all_curricula = []
+    dept_subject_map = {}
+
+    for dept in DEPARTMENTS:
+        ready = db.query(DeptReady).filter_by(dept_code=dept).first()
+        if not ready or not ready.is_ready:
+            continue
+
+        faculty_row = db.query(FacultyData).filter_by(dept_code=dept).first()
+        rooms_row = db.query(RoomData).filter_by(dept_code=dept).first()
+
+        faculty_by_dept[dept] = rebuild_faculty(faculty_row.data if faculty_row else [])
+        rooms_by_dept[dept] = rebuild_rooms(rooms_row.data if rooms_row else [])
+
+        programs = db.query(Program).filter_by(dept_code=dept).all()
+        for prog in programs:
+            subjects = rebuild_subjects(prog.subjects)
+            dept_subjects = [s for s in subjects if s.sem == req.semester]
+            all_subjects.extend(dept_subjects)
+            all_curricula.extend(build_curricula(subjects, prog.program_code))
+            all_blocks.extend(build_blocks(
+                prog.program_code, dept,
+                prog.block_counts or {}, req.semester
+            ))
+            for s in dept_subjects:
+                dept_subject_map[s.code] = dept
+
+    orchestrator = OrchestratorAgent()
+    result, trace, conflicts, metrics, agent_output = orchestrator.run(
+        all_subjects, faculty_by_dept, rooms_by_dept,
+        all_blocks, all_curricula, req.semester
+    )
+
+    # -------------------------
+    # REFLECTION + CONFLICT RESOLUTION
+    # -------------------------
+    reflection_report = agent_output.get("reflection") or ReflectionAgent().review(result, conflicts, metrics)
+
+    resolver = ConflictResolutionAgent()
+    resolved_conflicts = agent_output.get("resolutions") or []
+    if not resolved_conflicts:
+        subject_map = {s.code: s for s in all_subjects}
+        block_map = {b.block_code: b for b in all_blocks}
+        for c in conflicts:
+            resolution = resolver.resolve(
+                c,
+                subject=subject_map.get(c.get("subject")),
+                block=block_map.get(c.get("block")),
+                faculty_by_dept=faculty_by_dept,
+                rooms_by_dept=rooms_by_dept
+            )
+            resolved_conflicts.append(resolution)
+
+    # -------------------------
+    # SAVE TO DB
+    # -------------------------
+    sem_labels = {1: "1st Sem", 2: "2nd Sem", 3: "Summer"}
+    label = f"{sem_labels.get(req.semester, str(req.semester))} - {datetime.now().strftime('%Y-%m-%d %H:%M')}"
+
+    run = ScheduleRun(label=label, semester=req.semester, created_by=current_user.username)
+    db.add(run)
+    db.flush()
+
+    for a in result:
+        dept_code = a.block.dept_code
+        db.add(ScheduleAssignment(
+            run_id=run.id, dept_code=dept_code,
+            block_code=a.block.block_code,
+            subject_code=a.subject.code,
+            faculty_name=a.faculty.name,
+            room_name=a.room.name,
+            time_day=a.time.day,
+            time_start=a.time.start,
+            time_end=a.time.end
+        ))
+
+    for c in conflicts:
+        block_code = c.get("block")
+        subject_code = c.get("subject")
+        dept_code = None
+        if block_code:
+            for dept in DEPARTMENTS:
+                if block_code.startswith(dept) or any(
+                    block_code.startswith(p.program_code)
+                    for p in db.query(Program).filter_by(dept_code=dept).all()
+                ):
+                    dept_code = dept
+                    break
+        db.add(ScheduleConflict(
+            run_id=run.id, dept_code=dept_code,
+            block_code=block_code,
+            subject_code=subject_code,
+            reason=c.get("reason")
+        ))
+
+    db.commit()
+
+    return {
+        "run_id": run.id,
+        "label": label,
+        "assignments": [
+            {
+                "block": a.block.block_code,
+                "subject": a.subject.code,
+                "faculty": a.faculty.name,
+                "room": a.room.name,
+                "time": f"{a.time.day} {a.time.start}-{a.time.end}"
+            } for a in result
+        ],
+        "conflicts": conflicts,
+        "resolved_conflicts": resolved_conflicts,
+        "reflection": reflection_report,
+        "metrics": metrics,
+        "trace": trace,
+        "scheduling_brief": agent_output.get("brief"),
+    }
+
+
+
+@router.get("/schedule/runs")
+def get_all_runs(db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    runs = db.query(ScheduleRun).order_by(ScheduleRun.created_at.desc()).all()
+    return [
+        {
+            "run_id": r.id,
+            "label": r.label,
+            "semester": r.semester,
+            "created_at": str(r.created_at),
+            "created_by": r.created_by
+        } for r in runs
+    ]
+
+
+# -------------------------
+# USER MANAGEMENT
+# -------------------------
+class CreateUserRequest(BaseModel):
+    username: str
+    password: str
+    role: str
+    dept_code: str = None
+
+
+@router.post("/users/create")
+def create_user(req: CreateUserRequest, db: Session = Depends(get_db),
+                current_user=Depends(require_admin)):
+    existing = db.query(User).filter_by(username=req.username).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Username already exists")
+
+    user = User(
+        username=req.username,
+        password_hash=hash_password(req.password),
+        role=req.role,
+        dept_code=req.dept_code.upper() if req.dept_code else None
+    )
+    db.add(user)
+    db.commit()
+    return {"status": "created", "username": req.username, "role": req.role}
+
+
+@router.get("/users")
+def list_users(db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    users = db.query(User).all()
+    return [
+        {
+            "id": u.id,
+            "username": u.username,
+            "role": u.role,
+            "dept_code": u.dept_code,
+            "created_at": str(u.created_at)
+        } for u in users
+    ]
+
+
+@router.delete("/users/{user_id}")
+def delete_user(user_id: int, db: Session = Depends(get_db),
+                current_user=Depends(require_admin)):
+    user = db.query(User).filter_by(id=user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    db.delete(user)
+    db.commit()
+    return {"status": "deleted"}

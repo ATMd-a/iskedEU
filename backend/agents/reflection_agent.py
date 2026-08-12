@@ -1,0 +1,81 @@
+from collections import defaultdict
+from core.llm import call_llm_json, LLMError
+from core.heuristics import score_slot
+
+
+class ReflectionAgent:
+    """
+    Evaluates the full schedule output against quality targets, flags
+    suboptimal greedy slot choices, checks fairness of slot distribution
+    across departments, and proposes a targeted second-pass refinement.
+    """
+
+    def review(self, assignments, conflicts, metrics):
+        if not assignments:
+            return {
+                "summary": "No assignments were produced; nothing to reflect on.",
+                "flags": [],
+                "refinement_suggested": False,
+                "refinement_targets": []
+            }
+
+        # deterministic aggregation first — cheap, and grounds the LLM in real numbers
+        dept_counts = defaultdict(int)
+        faculty_load = defaultdict(int)
+        penalty_total = 0
+        high_penalty_assignments = []
+
+        for a in assignments:
+            dept_counts[a.block.dept_code] += 1
+            faculty_load[a.faculty.faculty_code] += a.subject.units
+            penalty = score_slot(a.subject, a.room, a.time)
+            penalty_total += penalty
+            if penalty >= 15:
+                high_penalty_assignments.append({
+                    "block": a.block.block_code,
+                    "subject": a.subject.code,
+                    "faculty": a.faculty.name,
+                    "time": f"{a.time.day} {a.time.start}-{a.time.end}",
+                    "penalty": penalty
+                })
+
+        avg_penalty = round(penalty_total / len(assignments), 2)
+        dept_distribution = dict(dept_counts)
+
+        stats_summary = (
+            f"Total assignments: {len(assignments)}\n"
+            f"Total conflicts: {len(conflicts)}\n"
+            f"Average slot penalty score: {avg_penalty}\n"
+            f"Assignments per department: {dept_distribution}\n"
+            f"Top 5 faculty by load: {sorted(faculty_load.items(), key=lambda x: x[1], reverse=True)[:5]}\n"
+            f"High-penalty assignments (score>=15): {len(high_penalty_assignments)}"
+        )
+
+        system_prompt = (
+            "You are the Reflection Agent, a post-run quality reviewer for a university "
+            "scheduling system. Review the aggregate statistics of a completed run. Flag any "
+            "fairness issues (one department getting disproportionately worse slots), suboptimal "
+            "greedy choices, and say whether a targeted second-pass refinement is worth running. "
+            'Return JSON: {"summary": str, "flags": [str, ...], "refinement_suggested": bool, '
+            '"refinement_targets": [str, ...]}'
+        )
+        user_prompt = stats_summary + f"\n\nSample high-penalty assignments: {high_penalty_assignments[:10]}"
+
+        stats_block = {
+            "avg_penalty": avg_penalty,
+            "dept_distribution": dept_distribution,
+            "high_penalty_count": len(high_penalty_assignments)
+        }
+
+        try:
+            result = call_llm_json(system_prompt, user_prompt)
+            result.setdefault("stats", stats_block)
+            return result
+        except LLMError:
+            return {
+                "summary": f"[fallback] {stats_summary}",
+                "flags": [f"{len(high_penalty_assignments)} assignments scored >=15 penalty"] if high_penalty_assignments else [],
+                "refinement_suggested": len(high_penalty_assignments) > 0,
+                "refinement_targets": [a["subject"] for a in high_penalty_assignments[:5]],
+                "stats": stats_block
+            }

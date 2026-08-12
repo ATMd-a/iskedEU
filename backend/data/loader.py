@@ -1,0 +1,265 @@
+import csv
+import json
+from core.models import Faculty, Subject, Room, TimeRange, Block, Curriculum
+#from services.llm_service import classify_subject
+from services.enrichment_service import enrich_subject
+import openpyxl
+
+def load_subjects_from_excel(file_path):
+    subjects = []
+    wb = openpyxl.load_workbook(file_path, data_only=True)
+    ws = wb.active  # first/only sheet, e.g. BSBA-MM
+
+    headers = [str(c.value).strip().lower() if c.value else "" for c in ws[1]]
+
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        data = dict(zip(headers, row))
+        if not data.get("code"):
+            continue
+
+        specializations = str(data.get("specializations") or "").split(",")
+        room_tags = str(data.get("room_tags") or "").split(",")
+
+        subjects.append(Subject(
+            code=str(data["code"]).strip(),
+            name=str(data.get("name") or "").strip(),
+            specializations=[s.strip().lower() for s in specializations if s.strip()],
+            room_tags=[t.strip().lower() for t in room_tags if t.strip()],
+            units=int(data.get("units") or 0),
+            priority=str(data.get("priority") or ""),
+            allow_cross_dept=bool(data.get("allow_cross-dept") or 0),
+            subject_type=str(data.get("subject_type") or ""),
+            year=int(data.get("year") or 0),
+            sem=int(data.get("sem") or 0),
+        ))
+
+    return subjects
+
+# def load_faculty(path="data/faculty.csv"):
+#     faculty = []
+#     with open(path, newline="") as f:
+#         reader = csv.DictReader(f)
+#         for row in reader:
+
+#             specializations = row["specializations"].split(",")
+
+#             availability = []
+#             for slot in row["availability"].split("|"):
+#                 day, time_range = slot.split(":", 1)
+#                 start, end = time_range.split("-")
+#                 availability.append(TimeRange(day=day, start=start, end=end))
+
+#             faculty.append(Faculty(
+#                 faculty_code=row["faculty_code"],   # ✅ NEW
+#                 name=row["name"],
+#                 dept_code=row["dept_code"],         # ✅ NEW
+#                 specialization=specializations,
+#                 max_load=int(row["max_load"]),
+#                 current_load=int(row["current_load"]),
+#                 availability=availability,
+#                 type=row["type"]                    # ✅ NEW
+#             ))
+
+#     return faculty
+
+
+# def load_subjects(path="data/subjects2.csv"):
+#     subjects = []
+
+#     with open(path, newline="") as f:
+#         reader = csv.DictReader(f)
+
+#         for row in reader:
+
+#             subjects.append(Subject(
+#                 code=row["code"],
+#                 name=row["name"],
+#                 specializations=[s.strip().lower() for s in row["specializations"].split("|") if s.strip()],
+#                 room_tags=[t.strip().lower() for t in row["room_tags"].split(",") if t.strip()],
+#                 units=int(row["units"]),
+#                 priority=row["priority"],
+#                 allow_cross_dept=bool(int(row["allow_cross_dept"])),
+#                 subject_type=row["subject_type"],
+#                 year=int(row.get("year", 0) or 0),   # NEW, defaults to 0 if missing
+#                 sem=int(row.get("sem", 0) or 0)       # NEW, defaults to 0 if missing
+#             ))
+
+#     return subjects
+
+# def load_rooms(path="data/rooms.csv"):
+#     rooms = []
+
+#     with open(path, newline="") as f:
+#         reader = csv.DictReader(f)
+
+#         for row in reader:
+
+#             rooms.append(Room(
+#                 room_code=row["room_code"],
+#                 name=row["name"],
+#                 dept_code=row["dept_code"],
+#                 building=row["building"],
+#                 capacity=int(row["capacity"]),
+#                 room_tag=[t.strip().lower() for t in row["room_tags"].split(",")],
+#             ))
+
+#     return rooms
+
+
+# def load_curricula(path="data/curriculum.csv"):
+#     raw = {}
+
+#     with open(path, newline="") as f:
+#         reader = csv.DictReader(f)
+#         for row in reader:
+#             code = row["curriculum_code"]
+
+#             key = (code, row["semester"])  # ✅ separate per semester
+
+#             if key not in raw:
+#                 raw[key] = {
+#                     "curriculum_code": code,
+#                     "dept_code": row["dept_code"],
+#                     "year_level": int(row["year_level"]),
+#                     "semester": int(row["semester"]),  # ✅ KEEP
+#                     "subject_codes": []
+#                 }
+
+#             # raw[key]["subject_codes"].append(row["subject_code"])
+#             codes = [c.strip() for c in row["subject_code"].split(",") if c.strip()]
+#             raw[key]["subject_codes"].extend(codes)
+
+#     curricula = []
+#     for data in raw.values():
+#         curricula.append(Curriculum(
+#             curriculum_code=data["curriculum_code"],
+#             dept_code=data["dept_code"],
+#             year_level=data["year_level"],
+#             semester=data["semester"],
+#             subject_codes=data["subject_codes"]
+#         ))
+
+#     return curricula
+
+
+# def load_blocks(path="data/blocks.csv"):
+#     blocks = []
+#     with open(path, newline="") as f:
+#         reader = csv.DictReader(f)
+#         for row in reader:
+#             blocks.append(Block(
+#                 block_code=row["block_code"],
+#                 dept_code=row["dept_code"], 
+#                 program=row["program"],       # ✅ NEW
+#                 year_level=int(row["year_level"]),
+#                 curriculum_code=row["curriculum_code"],
+#                 students=int(row["students"])
+#             ))
+
+#     return blocks
+
+
+
+
+def load_subjects_from_excel(file_path):
+    subjects = []
+    wb = openpyxl.load_workbook(file_path, data_only=True)
+    ws = wb.active
+    headers = [str(c.value).strip().lower() if c.value else "" for c in ws[1]]
+
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        data = dict(zip(headers, row))
+        if not data.get("code"):
+            continue
+
+        specializations = str(data.get("specializations") or "").split(",")
+        room_tags = str(data.get("room_tags") or "").split(",")
+
+        subjects.append(Subject(
+            code=str(data["code"]).strip(),
+            name=str(data.get("name") or "").strip(),
+            specializations=[s.strip().lower() for s in specializations if s.strip()],
+            room_tags=[t.strip().lower() for t in room_tags if t.strip()],
+            units=int(data.get("units") or 0),
+            priority=str(data.get("priority") or ""),
+            allow_cross_dept=bool(data.get("allow_cross-dept") or data.get("allow_cross_dept") or 0),
+            subject_type=str(data.get("subject_type") or ""),
+            year=int(data.get("year") or 0),
+            sem=int(data.get("sem") or 0),
+        ))
+
+    return subjects
+
+
+def load_faculty_from_excel(file_path):
+    faculty = []
+    wb = openpyxl.load_workbook(file_path, data_only=True)
+    ws = wb.active
+    headers = [str(c.value).strip().lower() if c.value else "" for c in ws[1]]
+
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        data = dict(zip(headers, row))
+        if not data.get("faculty_code"):
+            continue
+
+        specializations = [s.strip().lower() for s in str(data.get("specializations") or "").split(",") if s.strip()]
+
+        availability = []
+        for slot in str(data.get("availability") or "").split("|"):
+            if ":" not in slot:
+                continue
+            day, time_range = slot.split(":", 1)
+            if "-" not in time_range:
+                continue
+            start, end = time_range.split("-")
+            availability.append(TimeRange(day=day.strip(), start=start.strip(), end=end.strip()))
+
+        faculty.append(Faculty(
+            faculty_code=str(data["faculty_code"]).strip(),
+            name=str(data.get("name") or "").strip(),
+            dept_code=str(data.get("dept_code") or "").strip(),
+            specialization=specializations,
+            max_load=int(data.get("max_load") or 0),
+            current_load=int(data.get("current_load") or 0),
+            availability=availability,
+            type=str(data.get("type") or "")
+        ))
+
+    return faculty
+
+
+def load_rooms_from_excel(file_path):
+    rooms = []
+    wb = openpyxl.load_workbook(file_path, data_only=True)
+    ws = wb.active
+    headers = [str(c.value).strip().lower() if c.value else "" for c in ws[1]]
+
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        data = dict(zip(headers, row))
+        if not data.get("room_code"):
+            continue
+
+        room_tags = [t.strip().lower() for t in str(data.get("room_tags") or "").split(",") if t.strip()]
+
+        cross_raw = data.get("cross_dept_allowed")
+        cross_dept_allowed = str(cross_raw).strip() in ("1", "True", "true", "TRUE")
+
+        rooms.append(Room(
+            room_code=str(data["room_code"]).strip(),
+            name=str(data.get("name") or "").strip(),
+            dept_code=str(data.get("dept_code") or "").strip(),
+            building=str(data.get("building") or "").strip(),
+            capacity=int(data.get("capacity") or 0),
+            room_tag=room_tags,
+            cross_dept_allowed=cross_dept_allowed
+        ))
+
+    return rooms
+
+
+# Module-level exports — same pattern as synthetic.py
+# faculty = load_faculty()
+# subjects = load_subjects()
+# rooms = load_rooms()
+# curricula = load_curricula()
+# blocks = load_blocks()
