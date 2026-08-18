@@ -87,3 +87,23 @@ class ScheduleConflict(Base):
     block_code = Column(String, nullable=True)
     subject_code = Column(String, nullable=True)
     reason = Column(String)
+
+class DeptPattern(Base):
+    __tablename__ = "dept_patterns"
+
+    id = Column(Integer, primary_key=True)
+    dept_code = Column(String, unique=True, nullable=False)
+    pattern = Column(String, default="standard")  # "standard" or "lecture_lab_split"
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class DeptScheduleConfig(Base):
+    __tablename__ = "dept_schedule_configs"
+
+    id = Column(Integer, primary_key=True)
+    dept_code = Column(String, unique=True, nullable=False)
+    lecture_days = Column(JSON, default=["MW", "TTH", "F"])
+    lab_days = Column(JSON, default=["MW", "TTH", "F"])
+    saturday_subjects = Column(JSON, default=[])
+    sunday_subjects = Column(JSON, default=[])
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())

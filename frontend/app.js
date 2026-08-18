@@ -43,7 +43,8 @@ async function doLogin() {
         CURRENT_DEPT = data.dept_code;
 
         document.getElementById("userInfo").style.display = "block";
-        document.getElementById("userLabel").innerText = `👤 ${data.username} (${data.role}${data.dept_code ? " - " + data.dept_code : ""})`;
+        document.getElementById("userLabel").innerText =
+            `👤 ${data.username} (${data.role}${data.dept_code ? " - " + data.dept_code : ""})`;
 
         setStatus("");
 
@@ -53,6 +54,7 @@ async function doLogin() {
         } else {
             document.getElementById("deptTitle").innerText = `Department: ${CURRENT_DEPT}`;
             show("deptScreen");
+            loadSubjectLists();
         }
 
     } catch (err) {
@@ -124,6 +126,7 @@ async function uploadCurriculum(slot) {
         document.getElementById(`blockInputs-${slot}`).style.display = "block";
 
         setStatus(`✅ Uploaded ${data.count} subjects for ${program}.`);
+        loadSubjectLists();
     } catch (err) {
         setStatus(`❌ Upload failed for slot ${slot + 1}`);
     }
@@ -134,10 +137,9 @@ async function deleteProgram(slot) {
     if (!program) { setStatus("⚠️ No program code entered for that slot"); return; }
 
     try {
-        const res = await fetch(`${API}/dept/${CURRENT_DEPT}/programs/${program}`, {
+        await fetch(`${API}/dept/${CURRENT_DEPT}/programs/${program}`, {
             method: "DELETE", headers: authHeaders()
         });
-        const data = await res.json();
         document.getElementById(`blockInputs-${slot}`).style.display = "none";
         document.getElementById(`yearInputs-${slot}`).innerHTML = "";
         setStatus(`🗑 Deleted ${program}`);
@@ -182,6 +184,79 @@ async function markReady() {
 }
 
 // -------------------------
+// SCHEDULE CONFIG
+// -------------------------
+async function loadSubjectLists() {
+    try {
+        const res = await fetch(`${API}/dept/${CURRENT_DEPT}/subjects`, {
+            headers: authHeaders()
+        });
+        const subjects = await res.json();
+
+        const cfgRes = await fetch(`${API}/dept/${CURRENT_DEPT}/schedule_config`, {
+            headers: authHeaders()
+        });
+        const cfg = await cfgRes.json();
+
+        const satSet = new Set(cfg.saturday_subjects || []);
+        const sunSet = new Set(cfg.sunday_subjects || []);
+
+        ["MW", "TTH", "F", "SAT", "SUN"].forEach(d => {
+            const lecEl = document.querySelector(`.lec-day[value="${d}"]`);
+            const labEl = document.querySelector(`.lab-day[value="${d}"]`);
+            if (lecEl) lecEl.checked = (cfg.lecture_days || ["MW", "TTH", "F"]).includes(d);
+            if (labEl) labEl.checked = (cfg.lab_days || ["MW", "TTH", "F"]).includes(d);
+        });
+
+        const satHtml = subjects.length
+            ? subjects.map(s => `
+                <label>
+                    <input type="checkbox" class="sat-subj" value="${s.code}" ${satSet.has(s.code) ? "checked" : ""}>
+                    ${s.code} — ${s.name} <small>(${s.program})</small>
+                </label>`).join("")
+            : "<i>No subjects uploaded yet.</i>";
+
+        const sunHtml = subjects.length
+            ? subjects.map(s => `
+                <label>
+                    <input type="checkbox" class="sun-subj" value="${s.code}" ${sunSet.has(s.code) ? "checked" : ""}>
+                    ${s.code} — ${s.name} <small>(${s.program})</small>
+                </label>`).join("")
+            : "<i>No subjects uploaded yet.</i>";
+
+        document.getElementById("satSubjectList").innerHTML = satHtml;
+        document.getElementById("sunSubjectList").innerHTML = sunHtml;
+
+        setStatus("✅ Subject lists loaded.");
+    } catch (err) {
+        setStatus("❌ Failed to load subjects");
+    }
+}
+
+async function saveScheduleConfig() {
+    const lecture_days = [...document.querySelectorAll(".lec-day:checked")].map(el => el.value);
+    const lab_days = [...document.querySelectorAll(".lab-day:checked")].map(el => el.value);
+    const saturday_subjects = [...document.querySelectorAll(".sat-subj:checked")].map(el => el.value);
+    const sunday_subjects = [...document.querySelectorAll(".sun-subj:checked")].map(el => el.value);
+
+    if (!lecture_days.length && !lab_days.length) {
+        setStatus("⚠️ Select at least one day for lecture or lab.");
+        return;
+    }
+
+    try {
+        await fetch(`${API}/dept/${CURRENT_DEPT}/schedule_config`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...authHeaders() },
+            body: JSON.stringify({ lecture_days, lab_days, saturday_subjects, sunday_subjects })
+        });
+        setStatus(`✅ Schedule config saved for ${CURRENT_DEPT}.`);
+    } catch (err) {
+        setStatus("❌ Failed to save schedule config");
+    }
+}
+
+// -------------------------
 // SECRETARY RUNS
 // -------------------------
 async function loadMyRuns() {
@@ -203,7 +278,6 @@ async function loadMyRuns() {
         if (tabsEl) tabsEl.style.display = "block";
         renderScheduleTabs("dept", latest.assignments, latest.conflicts);
 
-        // past runs list appended into full view
         let historyHtml = "<hr><h4>Past Runs</h4>";
         runs.forEach((run, i) => {
             const assignStr = encodeURIComponent(JSON.stringify(run.assignments));
@@ -288,7 +362,7 @@ async function loadAdminStatus() {
         const res = await fetch(`${API}/admin/status`, { headers: authHeaders() });
         const data = await res.json();
 
-        let html = "<table><tr><th>Department</th><th>Programs</th><th>Subjects</th><th>Faculty</th><th>Rooms</th><th>Ready</th></tr>";
+        let html = "<table><tr><th>Department</th><th>Programs</th><th>Subjects</th><th>Faculty</th><th>Rooms</th><th>Ready</th><th>Pattern</th></tr>";
         for (const dept in data) {
             const d = data[dept];
             html += `<tr>
@@ -298,12 +372,45 @@ async function loadAdminStatus() {
                 <td>${d.faculty}</td>
                 <td>${d.rooms}</td>
                 <td>${d.ready ? "✅ Ready" : "⏳ Not Ready"}</td>
+                <td>${d.pattern || "standard"}</td>
             </tr>`;
         }
         html += "</table>";
         document.getElementById("deptStatusList").innerHTML = html;
+
+        let patternHtml = "";
+        for (const dept in data) {
+            const current = data[dept].pattern || "standard";
+            patternHtml += `
+                <div style="margin-bottom:6px;">
+                    <b>${dept}:</b>
+                    <select id="pattern-${dept}" style="margin-left:8px;">
+                        <option value="standard" ${current === "standard" ? "selected" : ""}>Standard (MW/TTH/F)</option>
+                        <option value="lecture_lab_split" ${current === "lecture_lab_split" ? "selected" : ""}>Lecture/Lab Split</option>
+                    </select>
+                    <button onclick="savePattern('${dept}')">Save</button>
+                </div>`;
+        }
+        document.getElementById("patternRows").innerHTML = patternHtml;
+
     } catch (err) {
         setStatus("❌ Failed to load admin status");
+    }
+}
+
+async function savePattern(dept) {
+    const pattern = document.getElementById(`pattern-${dept}`).value;
+    try {
+        const res = await fetch(`${API}/admin/dept/${dept}/pattern`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...authHeaders() },
+            body: JSON.stringify({ pattern })
+        });
+        const data = await res.json();
+        setStatus(`✅ Pattern saved for ${dept}: ${data.pattern}`);
+        loadAdminStatus();
+    } catch (err) {
+        setStatus("❌ Failed to save pattern");
     }
 }
 
@@ -329,7 +436,6 @@ async function runAdminSchedule(semester) {
 
 function renderTable(data) {
     renderScheduleTabs("admin", data.assignments, data.conflicts);
-
     document.getElementById("conflicts").innerHTML =
         data.conflicts && data.conflicts.length
             ? data.conflicts.map(c => `<div class="conflict">${JSON.stringify(c)}</div>`).join("")
@@ -340,7 +446,6 @@ function renderTable(data) {
 // AI AGENT INSIGHTS
 // -------------------------
 function renderAgentInsights(data) {
-    // Scheduling Brief
     const brief = data.scheduling_brief || {};
     document.getElementById("schedulingBrief").innerHTML = `
         <h4>🧭 Orchestrator — Scheduling Brief</h4>
@@ -350,7 +455,6 @@ function renderAgentInsights(data) {
             : "<p><i>No bottlenecks flagged.</i></p>"}
     `;
 
-    // Reflection Agent
     const reflection = data.reflection || {};
     document.getElementById("reflectionPanel").innerHTML = `
         <h4>🔎 Reflection Agent — Post-Run Review</h4>
@@ -363,12 +467,9 @@ function renderAgentInsights(data) {
             ? `<p><b>Targets:</b> ${reflection.refinement_targets.join(", ")}</p>` : ""}
     `;
 
-    // Conflict Resolution
     const resolutions = data.resolved_conflicts || data.conflict_resolutions || [];
-    if (!resolutions.length) {
-        document.getElementById("conflictResolutions").innerHTML = "<p><i>No conflicts this run.</i></p>";
-    } else {
-        document.getElementById("conflictResolutions").innerHTML = resolutions.map(r => `
+    document.getElementById("conflictResolutions").innerHTML = resolutions.length
+        ? resolutions.map(r => `
             <div class="resolution-card">
                 <b>${r.conflict?.block || ""} — ${r.conflict?.subject || ""}</b>
                 <div style="color:#888; font-size:12px;">reason: ${r.conflict?.reason || ""} (${r.source || ""})</div>
@@ -380,11 +481,9 @@ function renderAgentInsights(data) {
                         <div style="color:#777; font-size:12px;"><i>Trade-off: ${o.trade_offs}</i></div>
                     </div>
                 `).join("")}
-            </div>
-        `).join("");
-    }
+            </div>`).join("")
+        : "<p><i>No conflicts this run.</i></p>";
 
-    // Trace Log
     const trace = data.trace || [];
     const relevant = trace.filter(t =>
         ["ANNOUNCE", "BID_SUBMITTED", "CNP_WINNER_SELECTED"].includes(t.event)
@@ -582,12 +681,12 @@ function buildRoomTable(assignments) {
 }
 
 function getAllSlots(assignments) {
+    const dayOrder = { "MW": 1, "TTH": 2, "F": 3, "SAT": 4, "SUN": 5 };
     const slots = [...new Set(assignments.map(a => a.time))];
     return slots.sort((a, b) => {
-        const order = { "MW": 1, "TTH": 2 };
         const [dayA, timeA] = splitTime(a);
         const [dayB, timeB] = splitTime(b);
-        if (dayA !== dayB) return (order[dayA] || 3) - (order[dayB] || 3);
+        if (dayA !== dayB) return (dayOrder[dayA] || 9) - (dayOrder[dayB] || 9);
         return timeA.localeCompare(timeB);
     });
 }
@@ -607,4 +706,90 @@ function renderScheduleTabs(scope, assignments, conflicts) {
     document.getElementById(`${scope}-view-faculty`).innerHTML = buildFacultyTable(assignments);
     document.getElementById(`${scope}-view-room`).innerHTML = buildRoomTable(assignments);
     switchTab(scope, "full");
+}
+
+async function savePattern(dept) {
+    const pattern = document.getElementById(`pattern-${dept}`).value;
+    try {
+        const res = await fetch(`${API}/admin/dept/${dept}/pattern`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...authHeaders() },
+            body: JSON.stringify({ pattern })
+        });
+        const data = await res.json();
+        setStatus(`✅ Pattern saved for ${dept}: ${data.pattern}`);
+        loadAdminStatus();
+    } catch (err) {
+        setStatus("❌ Failed to save pattern");
+    }
+}
+
+async function loadSubjectLists() {
+    try {
+        const res = await fetch(`${API}/dept/${CURRENT_DEPT}/subjects`, {
+            headers: authHeaders()
+        });
+        const subjects = await res.json();
+
+        // also load existing config
+        const cfgRes = await fetch(`${API}/dept/${CURRENT_DEPT}/schedule_config`, {
+            headers: authHeaders()
+        });
+        const cfg = await cfgRes.json();
+
+        const satSet = new Set(cfg.saturday_subjects || []);
+        const sunSet = new Set(cfg.sunday_subjects || []);
+
+        // set checkboxes for days
+        ["MW","TTH","F","SAT","SUN"].forEach(d => {
+            const lecEl = document.querySelector(`.lec-day[value="${d}"]`);
+            const labEl = document.querySelector(`.lab-day[value="${d}"]`);
+            if (lecEl) lecEl.checked = (cfg.lecture_days || ["MW","TTH","F"]).includes(d);
+            if (labEl) labEl.checked = (cfg.lab_days || ["MW","TTH","F"]).includes(d);
+        });
+
+        // render subject checklists
+        const satHtml = subjects.map(s => `
+            <label style="display:block;">
+                <input type="checkbox" class="sat-subj" value="${s.code}" ${satSet.has(s.code) ? "checked" : ""}>
+                ${s.code} — ${s.name} <small>(${s.program})</small>
+            </label>`).join("");
+
+        const sunHtml = subjects.map(s => `
+            <label style="display:block;">
+                <input type="checkbox" class="sun-subj" value="${s.code}" ${sunSet.has(s.code) ? "checked" : ""}>
+                ${s.code} — ${s.name} <small>(${s.program})</small>
+            </label>`).join("");
+
+        document.getElementById("satSubjectList").innerHTML = satHtml || "<i>No subjects uploaded yet.</i>";
+        document.getElementById("sunSubjectList").innerHTML = sunHtml || "<i>No subjects uploaded yet.</i>";
+
+        setStatus("✅ Subject lists loaded.");
+    } catch (err) {
+        setStatus("❌ Failed to load subjects");
+    }
+}
+
+async function saveScheduleConfig() {
+    const lecture_days = [...document.querySelectorAll(".lec-day:checked")].map(el => el.value);
+    const lab_days = [...document.querySelectorAll(".lab-day:checked")].map(el => el.value);
+    const saturday_subjects = [...document.querySelectorAll(".sat-subj:checked")].map(el => el.value);
+    const sunday_subjects = [...document.querySelectorAll(".sun-subj:checked")].map(el => el.value);
+
+    if (!lecture_days.length && !lab_days.length) {
+        setStatus("⚠️ Select at least one day for lecture or lab.");
+        return;
+    }
+
+    try {
+        const res = await fetch(`${API}/dept/${CURRENT_DEPT}/schedule_config`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...authHeaders() },
+            body: JSON.stringify({ lecture_days, lab_days, saturday_subjects, sunday_subjects })
+        });
+        const data = await res.json();
+        setStatus(`✅ Schedule config saved for ${CURRENT_DEPT}.`);
+    } catch (err) {
+        setStatus("❌ Failed to save schedule config");
+    }
 }

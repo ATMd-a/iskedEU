@@ -12,63 +12,86 @@ from core.models import Assignment, TimeRange
 from core.builder import ordered_rooms_for_subject, ordered_faculty_for_subject
 
 
-TIMESLOTS = [
-    ("M", "06:00", "07:30"),
-    ("M", "07:30", "09:00"),
-    ("M", "09:00", "10:30"),
-    ("M", "10:30", "12:00"),
-    ("M", "13:00", "14:30"),
-    ("M", "14:30", "16:00"),
-    ("M", "16:00", "18:00"),
-    ("M", "18:00", "20:00"),
-    ("T", "06:00", "07:30"),
-    ("T", "07:30", "09:00"),
-    ("T", "09:00", "10:30"),
-    ("T", "10:30", "12:00"),
-    ("T", "13:00", "14:30"),
-    ("T", "14:30", "16:00"),
-    ("T", "16:00", "18:00"),
-    ("T", "18:00", "20:00"),
-    ("W", "06:00", "07:30"),
-    ("W", "07:30", "09:00"),
-    ("W", "09:00", "10:30"),
-    ("W", "10:30", "12:00"),
-    ("W", "13:00", "14:30"),
-    ("W", "14:30", "16:00"),
-    ("W", "16:00", "18:00"),
-    ("W", "18:00", "20:00"),
-    ("TH", "06:00", "07:30"),
-    ("TH", "07:30", "09:00"),
-    ("TH", "09:00", "10:30"),
-    ("TH", "10:30", "12:00"),
-    ("TH", "13:00", "14:30"),
-    ("TH", "14:30", "16:00"),
-    ("TH", "16:00", "18:00"),
-    ("TH", "18:00", "20:00"),
-    ("F", "06:00", "07:30"),
-    ("F", "07:30", "09:00"),
-    ("F", "09:00", "10:30"),
-    ("F", "10:30", "12:00"),
-    ("F", "13:00", "14:30"),
-    ("F", "14:30", "16:00"),
-    ("F", "16:00", "18:00"),
-    ("F", "18:00", "20:00"),
-    ("SAT", "06:00", "07:30"),
-    ("SAT", "07:30", "09:00"),
-    ("SAT", "09:00", "10:30"),
-    ("SAT", "10:30", "12:00"),
-    ("SAT", "13:00", "14:30"),
-    ("SAT", "14:30", "16:00"),
-    ("SAT", "16:00", "18:00"),
-    ("SAT", "18:00", "20:00"),   
-]
+TIMESLOTS_BY_DAY = {
+    "MW": [
+        ("MW", "06:00", "07:30"), ("MW", "07:30", "09:00"),
+        ("MW", "09:00", "10:30"), ("MW", "10:30", "12:00"),
+        ("MW", "13:00", "14:30"), ("MW", "14:30", "16:00"),
+        ("MW", "16:00", "18:00"), ("MW", "18:00", "20:00"),
+    ],
+    "TTH": [
+        ("TTH", "06:00", "07:30"), ("TTH", "07:30", "09:00"),
+        ("TTH", "09:00", "10:30"), ("TTH", "10:30", "12:00"),
+        ("TTH", "13:00", "14:30"), ("TTH", "14:30", "16:00"),
+        ("TTH", "16:00", "18:00"), ("TTH", "18:00", "20:00"),
+    ],
+    "F": [
+        ("F", "06:00", "07:30"), ("F", "07:30", "09:00"),
+        ("F", "09:00", "10:30"), ("F", "10:30", "12:00"),
+        ("F", "13:00", "14:30"), ("F", "14:30", "16:00"),
+        ("F", "16:00", "18:00"), ("F", "18:00", "20:00"),
+    ],
+    "SAT": [
+        ("SAT", "06:00", "07:30"), ("SAT", "07:30", "09:00"),
+        ("SAT", "09:00", "10:30"), ("SAT", "10:30", "12:00"),
+        ("SAT", "13:00", "14:30"), ("SAT", "14:30", "16:00"),
+        ("SAT", "16:00", "18:00"),
+    ],
+    "SUN": [
+        ("SUN", "07:30", "09:00"), ("SUN", "09:00", "10:30"),
+        ("SUN", "10:30", "12:00"), ("SUN", "13:00", "14:30"),
+        ("SUN", "14:30", "16:00"),
+    ],
+}
+
+DEFAULT_TIMESLOTS = (
+    TIMESLOTS_BY_DAY["MW"] +
+    TIMESLOTS_BY_DAY["TTH"] +
+    TIMESLOTS_BY_DAY["F"]
+)
 
 
-def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semester):
+def get_timeslots_for_subject(subject, dept_config, pattern):
+    """
+    Returns allowed timeslots for a subject based on:
+    - SAT/SUN override (secretary-marked subjects)
+    - lecture/lab split pattern (admin-assigned)
+    - standard fallback (MW + TTH + F)
+    """
+    code = subject.code
+    subject_type = (subject.subject_type or "lecture").strip().lower()
+
+    sat_subjects = dept_config.get("saturday_subjects", [])
+    sun_subjects = dept_config.get("sunday_subjects", [])
+
+    # SAT/SUN overrides take priority over everything
+    if code in sat_subjects:
+        return TIMESLOTS_BY_DAY["SAT"]
+    if code in sun_subjects:
+        return TIMESLOTS_BY_DAY["SUN"]
+
+    if pattern == "lecture_lab_split":
+        is_lab = subject_type in ("laboratory", "lab")
+        allowed_days = dept_config.get("lab_days", ["MW", "TTH", "F"]) if is_lab \
+                       else dept_config.get("lecture_days", ["MW", "TTH", "F"])
+    else:
+        # standard — MW, TTH, F
+        allowed_days = ["MW", "TTH", "F"]
+
+    slots = []
+    for day in allowed_days:
+        slots.extend(TIMESLOTS_BY_DAY.get(day, []))
+    return slots if slots else DEFAULT_TIMESLOTS
+
+
+def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semester, dept_configs=None):
 
     print("START CNP")
 
     SYSTEM_METRICS["schedule_start"] = time.time()
+
+    if dept_configs is None:
+        dept_configs = {}
 
     subject_agent = SubjectAgent()
     room_agent = RoomAgent()
@@ -126,8 +149,9 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
         block_subjects.sort(key=lambda s: PRIORITY_MAP.get(s.priority, 99))
 
         subject_dept = block.dept_code
+        dept_cfg = dept_configs.get(subject_dept, {})
+        pattern = dept_cfg.get("pattern", "standard")
 
-        # Own dept first, then CAS, then everyone else
         ordered_rooms = ordered_rooms_for_subject(subject_dept, rooms_by_dept)
         ordered_faculty = ordered_faculty_for_subject(subject_dept, faculty_by_dept)
 
@@ -141,6 +165,9 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
                 "subject": subject.code,
                 "priority": subject.priority
             })
+
+            # get allowed timeslots for this subject
+            timeslots = get_timeslots_for_subject(subject, dept_cfg, pattern)
 
             bids = []
 
@@ -193,7 +220,7 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
                     if not room_agent.is_valid(room, subject, block, subject_dept):
                         continue
 
-                    for day, start, end in TIMESLOTS:
+                    for day, start, end in timeslots:
 
                         candidate = Assignment(
                             faculty=faculty,

@@ -7,6 +7,7 @@ from auth import get_current_user, require_secretary
 from models_db import User
 from data.loader import load_subjects_from_excel, load_faculty_from_excel, load_rooms_from_excel
 from agents.departmental_assistant_agent import DepartmentalAssistantAgent
+from models_db import DeptScheduleConfig
 import os, shutil
 
 from dataclasses import asdict
@@ -233,3 +234,79 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
             ]
         })
     return result
+
+@router.get("/{dept}/subjects")
+def get_dept_subjects(dept: str, db: Session = Depends(get_db),
+                      current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and (current_user.dept_code or "").upper() != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    programs = db.query(Program).filter_by(dept_code=dept).all()
+    all_subjects = []
+    for prog in programs:
+        for s in (prog.subjects or []):
+            all_subjects.append({
+                "code": s.get("code"),
+                "name": s.get("name"),
+                "subject_type": s.get("subject_type", "Lecture"),
+                "program": prog.program_code
+            })
+    return all_subjects
+
+
+class ScheduleConfigRequest(BaseModel):
+    lecture_days: list
+    lab_days: list
+    saturday_subjects: list
+    sunday_subjects: list
+
+
+@router.post("/{dept}/schedule_config")
+def save_schedule_config(dept: str, req: ScheduleConfigRequest,
+                         db: Session = Depends(get_db),
+                         current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and (current_user.dept_code or "").upper() != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    row = db.query(DeptScheduleConfig).filter_by(dept_code=dept).first()
+    if row:
+        row.lecture_days = req.lecture_days
+        row.lab_days = req.lab_days
+        row.saturday_subjects = req.saturday_subjects
+        row.sunday_subjects = req.sunday_subjects
+    else:
+        row = DeptScheduleConfig(
+            dept_code=dept,
+            lecture_days=req.lecture_days,
+            lab_days=req.lab_days,
+            saturday_subjects=req.saturday_subjects,
+            sunday_subjects=req.sunday_subjects
+        )
+        db.add(row)
+    db.commit()
+    return {"status": "saved"}
+
+
+@router.get("/{dept}/schedule_config")
+def get_schedule_config(dept: str, db: Session = Depends(get_db),
+                        current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and (current_user.dept_code or "").upper() != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    row = db.query(DeptScheduleConfig).filter_by(dept_code=dept).first()
+    if not row:
+        return {
+            "lecture_days": ["MW", "TTH", "F"],
+            "lab_days": ["MW", "TTH", "F"],
+            "saturday_subjects": [],
+            "sunday_subjects": []
+        }
+    return {
+        "lecture_days": row.lecture_days,
+        "lab_days": row.lab_days,
+        "saturday_subjects": row.saturday_subjects,
+        "sunday_subjects": row.sunday_subjects
+    }

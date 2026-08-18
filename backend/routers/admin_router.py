@@ -9,6 +9,7 @@ from core.builder import build_curricula, build_blocks
 from agents.orchestrator_agent import OrchestratorAgent
 from core.models import Subject, Faculty, Room, TimeRange
 from datetime import datetime
+from models_db import DeptPattern, DeptScheduleConfig
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -23,15 +24,16 @@ def admin_status(db: Session = Depends(get_db), current_user=Depends(require_adm
         faculty = db.query(FacultyData).filter_by(dept_code=dept).first()
         rooms = db.query(RoomData).filter_by(dept_code=dept).first()
         ready = db.query(DeptReady).filter_by(dept_code=dept).first()
+        pattern_row = db.query(DeptPattern).filter_by(dept_code=dept).first()
         result[dept] = {
             "ready": ready.is_ready if ready else False,
             "programs": [p.program_code for p in programs],
             "total_subjects": sum(len(p.subjects) for p in programs),
             "faculty": len(faculty.data) if faculty else 0,
-            "rooms": len(rooms.data) if rooms else 0
+            "rooms": len(rooms.data) if rooms else 0,
+            "pattern": pattern_row.pattern if pattern_row else "standard"
         }
     return result
-
 
 class AdminScheduleRequest(BaseModel):
     semester: int
@@ -80,6 +82,33 @@ def rebuild_rooms(rooms_json):
 
 from agents.reflection_agent import ReflectionAgent
 from agents.conflict_resolution_agent import ConflictResolutionAgent
+
+class PatternRequest(BaseModel):
+    pattern: str  # "standard" or "lecture_lab_split"
+
+
+@router.post("/dept/{dept}/pattern")
+def set_dept_pattern(dept: str, req: PatternRequest,
+                     db: Session = Depends(get_db),
+                     current_user=Depends(require_admin)):
+    dept = dept.upper()
+    row = db.query(DeptPattern).filter_by(dept_code=dept).first()
+    if row:
+        row.pattern = req.pattern
+    else:
+        row = DeptPattern(dept_code=dept, pattern=req.pattern)
+        db.add(row)
+    db.commit()
+    return {"status": "updated", "dept": dept, "pattern": req.pattern}
+
+
+@router.get("/dept/{dept}/pattern")
+def get_dept_pattern(dept: str, db: Session = Depends(get_db),
+                     current_user=Depends(require_admin)):
+    dept = dept.upper()
+    row = db.query(DeptPattern).filter_by(dept_code=dept).first()
+    return {"dept": dept, "pattern": row.pattern if row else "standard"}
+
 
 @router.post("/run_schedule")
 def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),

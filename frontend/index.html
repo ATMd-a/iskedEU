@@ -3,43 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <title>iSkedEU</title>
+<link rel="stylesheet" href="./styles.css">
 <style>
-    body { font-family: sans-serif; margin: 20px; }
     button { padding: 8px 14px; margin: 4px; cursor: pointer; }
     input[type=text], input[type=password] { padding: 7px; margin: 4px; width: 220px; }
-    table { border-collapse: collapse; width: 100%; margin-top: 10px; }
-    th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
     .section { display: none; }
     .active { display: block; }
     #status { margin: 10px 0; font-weight: bold; }
     .conflict { color: red; }
     .topbar { display: flex; justify-content: space-between; align-items: center; }
-
-    .tab-btn { background:#eee; border:1px solid #ccc; border-radius:4px 4px 0 0; }
-    .active-tab { background:#fff; border-bottom:2px solid #fff; font-weight:bold; }
-    .schedule-table { border-collapse:collapse; width:100%; margin-top:10px; font-size:13px; }
-    .schedule-table th { background:#f0f0f0; }
-    .schedule-table td, .schedule-table th { border:1px solid #ccc; padding:5px 8px; }
-    .cell-block { font-size:11px; color:#666; }
-
-    .agent-panel { background:#f9f9f9; padding:10px; margin-bottom:10px; border-radius:6px; border:1px solid #ddd; }
-    .bottleneck { color:#cc7700; }
-    .flag-item { color:#cc0000; }
-    .resolution-card { border:1px solid #ddd; padding:10px; margin-bottom:8px; border-radius:6px; }
-    .confidence-badge { font-size:11px; padding:2px 6px; border-radius:10px; margin-left:6px; }
-    .confidence-low { background:#ffe0e0; color:#c00; }
-    .confidence-medium { background:#fff3cd; color:#856404; }
-    .confidence-high { background:#d4edda; color:#155724; }
-    .chat-bubble-user { text-align:right; margin:4px 0; }
-    .chat-bubble-user span { background:#0078d4; color:white; padding:6px 10px; border-radius:12px; display:inline-block; max-width:80%; }
-    .chat-bubble-agent { text-align:left; margin:4px 0; }
-    .chat-bubble-agent span { background:#eee; padding:6px 10px; border-radius:12px; display:inline-block; max-width:80%; }
-    .trace-entry { padding:2px 4px; margin:1px 0; font-family:monospace; font-size:12px; }
-    .trace-ANNOUNCE { color:#00bcd4; }
-    .trace-BID_SUBMITTED { color:#8bc34a; }
-    .trace-CNP_WINNER_SELECTED { color:#ffd700; }
-    .proposed-action { background:#fffbe6; padding:8px; margin-top:8px; border-left:3px solid orange; border-radius:4px; }
-    .chat-log { height:200px; overflow-y:auto; border:1px solid #ccc; padding:8px; margin-bottom:8px; background:#fafafa; border-radius:4px; }
 </style>
 </head>
 <body>
@@ -117,6 +89,42 @@
         </div>
     </div>
 
+    <hr>
+    <div id="scheduleConfigPanel">
+        <h4>📅 Schedule Configuration</h4>
+
+        <div id="lectureDaysPanel">
+            <b>Lecture days:</b><br>
+            <label><input type="checkbox" class="lec-day" value="MW" checked> MW</label>
+            <label><input type="checkbox" class="lec-day" value="TTH" checked> TTH</label>
+            <label><input type="checkbox" class="lec-day" value="F" checked> F</label>
+            <label><input type="checkbox" class="lec-day" value="SAT"> SAT</label>
+            <label><input type="checkbox" class="lec-day" value="SUN"> SUN</label>
+        </div>
+
+        <div id="labDaysPanel" style="margin-top:8px;">
+            <b>Lab days:</b><br>
+            <label><input type="checkbox" class="lab-day" value="MW" checked> MW</label>
+            <label><input type="checkbox" class="lab-day" value="TTH" checked> TTH</label>
+            <label><input type="checkbox" class="lab-day" value="F" checked> F</label>
+            <label><input type="checkbox" class="lab-day" value="SAT"> SAT</label>
+            <label><input type="checkbox" class="lab-day" value="SUN"> SUN</label>
+        </div>
+
+        <div style="margin-top:12px;">
+            <b>Saturday subjects:</b>
+            <div id="satSubjectList" style="max-height:150px; overflow-y:auto; border:1px solid #ccc; padding:6px; margin-top:4px;"></div>
+        </div>
+
+        <div style="margin-top:8px;">
+            <b>Sunday subjects:</b>
+            <div id="sunSubjectList" style="max-height:150px; overflow-y:auto; border:1px solid #ccc; padding:6px; margin-top:4px;"></div>
+        </div>
+
+        <button onclick="loadSubjectLists()" style="margin-top:10px;">🔄 Load Subjects</button>
+        <button onclick="saveScheduleConfig()" style="margin-top:10px;">💾 Save Config</button>
+    </div>
+
     <br>
     <button onclick="markReady()">✅ Ready</button>
 
@@ -142,7 +150,6 @@
         <button onclick="sendAssistantMessage()">➤ Send</button>
     </div>
     <div id="assistantProposedAction" class="proposed-action" style="display:none;"></div>
-
 </div>
 
 <!-- ADMIN SCREEN -->
@@ -152,6 +159,11 @@
     <h4>Department Status</h4>
     <button onclick="loadAdminStatus()">🔄 Refresh</button>
     <div id="deptStatusList"></div>
+
+    <div id="patternControls" style="margin-top:10px;">
+        <h4>🗓 Scheduling Patterns per Department</h4>
+        <div id="patternRows"></div>
+    </div>
 
     <div style="margin-top:15px;">
         <button onclick="runAdminSchedule(1)">📅 Run 1st Sem</button>
@@ -168,12 +180,12 @@
     <div id="admin-view-full"></div>
     <div id="admin-view-faculty" style="display:none;"></div>
     <div id="admin-view-room" style="display:none;"></div>
+
     <h3>Conflicts</h3>
     <div id="conflicts"></div>
 
     <hr>
     <h3>🧠 AI Agent Insights</h3>
-
     <div id="schedulingBrief" class="agent-panel"></div>
     <div id="reflectionPanel" class="agent-panel"></div>
 
@@ -182,7 +194,7 @@
 
     <h4>📜 Agent Reasoning Log</h4>
     <button onclick="toggleTraceLog()">👁 Show/Hide Full Log</button>
-    <div id="traceLog" style="display:none; max-height:400px; overflow-y:auto;"></div>
+    <div id="traceLog" style="display:none; max-height:400px; overflow-y:auto; background:#111; color:#0f0; padding:10px; font-family:monospace; font-size:12px;"></div>
 
     <hr>
     <h3>All Schedule Runs</h3>
