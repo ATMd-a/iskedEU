@@ -302,3 +302,24 @@ def delete_user(user_id: int, db: Session = Depends(get_db),
     db.delete(user)
     db.commit()
     return {"status": "deleted"}
+
+
+@router.delete("/reset/schedule_data")
+def reset_schedule_data(db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    db.query(ScheduleAssignment).delete()
+    db.query(ScheduleConflict).delete()
+    db.query(ScheduleRun).delete()
+    db.commit()
+    return {"status": "cleared", "message": "All schedule runs deleted"}
+
+
+@router.delete("/reset/all")
+def reset_all(db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    db.query(ScheduleAssignment).delete()
+    db.query(ScheduleConflict).delete()
+    db.query(ScheduleRun).delete()
+    db.query(FacultyData).delete()
+    db.query(RoomData).delete()
+    db.query(DeptReady).delete()
+    db.commit()
+    return {"status": "cleared", "message": "All schedule data, faculty, rooms, and ready status cleared"}

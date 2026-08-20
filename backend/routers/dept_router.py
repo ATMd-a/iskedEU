@@ -94,6 +94,12 @@ def upload_faculty(dept: str, file: UploadFile = File(...),
         db.add(row)
     db.commit()
 
+    # reset ready status — faculty changed, needs re-confirmation
+    ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
+    if ready_row:
+        ready_row.is_ready = False
+        db.commit()
+
     return {"status": "uploaded", "count": len(faculty)}
 
 
@@ -120,6 +126,12 @@ def upload_rooms(dept: str, file: UploadFile = File(...),
         row = RoomData(dept_code=dept, data=rooms_json)
         db.add(row)
     db.commit()
+
+    # reset ready status — rooms changed, needs re-confirmation
+    ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
+    if ready_row:
+        ready_row.is_ready = False
+        db.commit()
 
     return {"status": "uploaded", "count": len(rooms)}
 

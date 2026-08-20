@@ -5,7 +5,6 @@ import AgentInsights from '../components/AgentInsights'
 import API from '../api'
 import { RefreshCw, Play, Plus, Trash2, Users, Calendar, BarChart3 } from 'lucide-react'
 
-const DEPTS = ['CAS', 'CBA', 'CCMS', 'CENG']
 const TABS = ['Status', 'Schedule', 'Runs', 'Users']
 
 export default function AdminDashboard() {
@@ -16,8 +15,7 @@ export default function AdminDashboard() {
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(false)
   const [msg, setMsg] = useState('')
-
-  // User form
+  const [resetConfirm, setResetConfirm] = useState('')
   const [newUser, setNewUser] = useState({ username: '', password: '', role: 'secretary', dept_code: '' })
 
   useEffect(() => { loadStatus() }, [])
@@ -80,6 +78,35 @@ export default function AdminDashboard() {
     } catch { setMsg('❌ Failed to delete user') }
   }
 
+  const resetScheduleData = async () => {
+    if (resetConfirm !== 'RESET') {
+      setMsg('⚠️ Type RESET in the confirmation box first')
+      return
+    }
+    try {
+      await API.delete('/admin/reset/schedule_data')
+      setMsg('🗑 All schedule runs cleared')
+      setScheduleData(null)
+      setRuns([])
+      setResetConfirm('')
+    } catch { setMsg('❌ Reset failed') }
+  }
+
+  const resetAll = async () => {
+    if (resetConfirm !== 'RESET ALL') {
+      setMsg('⚠️ Type RESET ALL in the confirmation box first')
+      return
+    }
+    try {
+      await API.delete('/admin/reset/all')
+      setMsg('🗑 All data cleared — departments must re-upload faculty and rooms')
+      setScheduleData(null)
+      setRuns([])
+      setResetConfirm('')
+      loadStatus()
+    } catch { setMsg('❌ Reset failed') }
+  }
+
   return (
     <div className="min-h-screen bg-gray-50">
       <Navbar />
@@ -98,9 +125,15 @@ export default function AdminDashboard() {
           {TABS.map(t => (
             <button
               key={t}
-              onClick={() => { setTab(t); if(t==='Runs') loadRuns(); if(t==='Users') loadUsers(); }}
+              onClick={() => {
+                setTab(t)
+                if (t === 'Runs') loadRuns()
+                if (t === 'Users') loadUsers()
+              }}
               className={`px-5 py-2.5 text-sm font-medium border-b-2 -mb-px transition ${
-                tab === t ? 'border-maroon-500 text-maroon-600' : 'border-transparent text-gray-500 hover:text-gray-700'
+                tab === t
+                  ? 'border-maroon-500 text-maroon-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
               }`}
             >
               {t}
@@ -111,13 +144,16 @@ export default function AdminDashboard() {
         {/* STATUS TAB */}
         {tab === 'Status' && (
           <div className="space-y-6">
-            <div className="flex items-center gap-3 mb-2">
-              <button onClick={loadStatus} className="flex items-center gap-2 bg-maroon-500 hover:bg-maroon-600 text-white px-4 py-2 rounded-lg text-sm transition">
-                <RefreshCw className="w-4 h-4" /> Refresh
-              </button>
-            </div>
 
-            {/* Department status cards */}
+            {/* Refresh */}
+            <button
+              onClick={loadStatus}
+              className="flex items-center gap-2 bg-maroon-500 hover:bg-maroon-600 text-white px-4 py-2 rounded-lg text-sm transition"
+            >
+              <RefreshCw className="w-4 h-4" /> Refresh
+            </button>
+
+            {/* Department cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {Object.entries(status).map(([dept, d]) => (
                 <div key={dept} className="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
@@ -150,7 +186,7 @@ export default function AdminDashboard() {
               ))}
             </div>
 
-            {/* Run schedule buttons */}
+            {/* Run schedule */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
               <h3 className="font-semibold text-gray-700 mb-3 flex items-center gap-2">
                 <Calendar className="w-4 h-4" /> Run Schedule
@@ -168,6 +204,67 @@ export default function AdminDashboard() {
                 ))}
               </div>
             </div>
+
+            {/* DANGER ZONE */}
+            <div className="bg-white rounded-xl border-2 border-red-200 p-5">
+              <h3 className="font-semibold text-red-700 mb-1 flex items-center gap-2">
+                ⚠️ Danger Zone
+              </h3>
+              <p className="text-sm text-gray-500 mb-4">
+                These actions cannot be undone. Subjects, programs, and block counts are preserved.
+                Faculty and rooms must be re-uploaded by each department at the start of each semester.
+              </p>
+
+              <div className="space-y-4">
+                <div className="flex items-start justify-between gap-4 flex-wrap">
+                  <div>
+                    <p className="text-sm font-medium text-gray-700">Clear Schedule Runs</p>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      Deletes all past schedule results. Faculty, rooms, and subjects stay intact.
+                    </p>
+                  </div>
+                  <button
+                    onClick={resetScheduleData}
+                    className="flex-shrink-0 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition"
+                  >
+                    🗑 Clear Runs
+                  </button>
+                </div>
+
+                <hr className="border-red-100" />
+
+                <div className="flex items-start justify-between gap-4 flex-wrap">
+                  <div>
+                    <p className="text-sm font-medium text-gray-700">New Semester Reset</p>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      Clears schedule runs, faculty data, room data, and ready status.
+                      Use at the start of each new semester. Departments re-upload only faculty and rooms.
+                      Subjects and block counts are kept.
+                    </p>
+                  </div>
+                  <button
+                    onClick={resetAll}
+                    className="flex-shrink-0 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition"
+                  >
+                    🔴 New Semester Reset
+                  </button>
+                </div>
+
+                <div className="mt-2 p-3 bg-red-50 rounded-lg">
+                  <label className="block text-xs text-gray-500 mb-2">
+                    Type <code className="bg-white border border-red-200 px-1.5 py-0.5 rounded text-red-600 font-mono">RESET</code> to clear runs,
+                    or <code className="bg-white border border-red-200 px-1.5 py-0.5 rounded text-red-600 font-mono">RESET ALL</code> for new semester reset:
+                  </label>
+                  <input
+                    className="border border-red-200 rounded-lg px-3 py-2 text-sm w-56 focus:outline-none focus:ring-2 focus:ring-red-400 bg-white"
+                    placeholder="Type to confirm..."
+                    value={resetConfirm}
+                    onChange={e => setResetConfirm(e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+
           </div>
         )}
 
@@ -185,7 +282,10 @@ export default function AdminDashboard() {
                       {scheduleData.assignments?.length} assignments · {scheduleData.conflicts?.length} conflicts
                     </span>
                   </div>
-                  <ScheduleTabs assignments={scheduleData.assignments || []} conflicts={scheduleData.conflicts || []} />
+                  <ScheduleTabs
+                    assignments={scheduleData.assignments || []}
+                    conflicts={scheduleData.conflicts || []}
+                  />
                 </div>
                 <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
                   <AgentInsights data={scheduleData} />
@@ -193,7 +293,7 @@ export default function AdminDashboard() {
               </>
             ) : (
               <div className="bg-white rounded-xl border border-gray-200 p-10 text-center text-gray-400">
-                No schedule run yet. Go to Status tab and run a schedule.
+                No schedule run yet. Go to the Status tab and run a schedule.
               </div>
             )}
           </div>
@@ -206,20 +306,22 @@ export default function AdminDashboard() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-maroon-50">
-                    {['ID','Label','Semester','Created At','By'].map(h => (
+                    {['ID', 'Label', 'Semester', 'Created At', 'By'].map(h => (
                       <th key={h} className="px-3 py-2 text-left text-maroon-700 font-medium">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {runs.length === 0 ? (
-                    <tr><td colSpan={5} className="text-center py-8 text-gray-400">No runs yet.</td></tr>
+                    <tr>
+                      <td colSpan={5} className="text-center py-8 text-gray-400">No runs yet.</td>
+                    </tr>
                   ) : runs.map(r => (
-                    <tr key={r.run_id} className="border-t border-gray-100">
-                      <td className="px-3 py-2 text-gray-500">{r.run_id}</td>
+                    <tr key={r.run_id} className="border-t border-gray-100 hover:bg-gray-50">
+                      <td className="px-3 py-2 text-gray-400">{r.run_id}</td>
                       <td className="px-3 py-2 font-medium">{r.label}</td>
                       <td className="px-3 py-2">{r.semester}</td>
-                      <td className="px-3 py-2 text-gray-500">{r.created_at}</td>
+                      <td className="px-3 py-2 text-gray-400">{r.created_at}</td>
                       <td className="px-3 py-2">{r.created_by}</td>
                     </tr>
                   ))}
@@ -241,19 +343,19 @@ export default function AdminDashboard() {
                   className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-maroon-400"
                   placeholder="Username"
                   value={newUser.username}
-                  onChange={e => setNewUser({...newUser, username: e.target.value})}
+                  onChange={e => setNewUser({ ...newUser, username: e.target.value })}
                 />
                 <input
                   type="password"
                   className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-maroon-400"
                   placeholder="Password"
                   value={newUser.password}
-                  onChange={e => setNewUser({...newUser, password: e.target.value})}
+                  onChange={e => setNewUser({ ...newUser, password: e.target.value })}
                 />
                 <select
                   className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-maroon-400"
                   value={newUser.role}
-                  onChange={e => setNewUser({...newUser, role: e.target.value})}
+                  onChange={e => setNewUser({ ...newUser, role: e.target.value })}
                 >
                   <option value="secretary">Secretary</option>
                   <option value="admin">Admin</option>
@@ -262,7 +364,7 @@ export default function AdminDashboard() {
                   className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-maroon-400"
                   placeholder="Dept code (e.g. CBA)"
                   value={newUser.dept_code}
-                  onChange={e => setNewUser({...newUser, dept_code: e.target.value.toUpperCase()})}
+                  onChange={e => setNewUser({ ...newUser, dept_code: e.target.value.toUpperCase() })}
                 />
               </div>
               <button
@@ -278,32 +380,42 @@ export default function AdminDashboard() {
                 <h3 className="font-semibold text-gray-700 flex items-center gap-2">
                   <Users className="w-4 h-4" /> All Users
                 </h3>
-                <button onClick={loadUsers} className="text-sm text-maroon-600 hover:text-maroon-800 flex items-center gap-1">
+                <button
+                  onClick={loadUsers}
+                  className="text-sm text-maroon-600 hover:text-maroon-800 flex items-center gap-1"
+                >
                   <RefreshCw className="w-3 h-3" /> Refresh
                 </button>
               </div>
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-maroon-50">
-                    {['ID','Username','Role','Dept','Created',''].map(h => (
+                    {['ID', 'Username', 'Role', 'Dept', 'Created', ''].map(h => (
                       <th key={h} className="px-3 py-2 text-left text-maroon-700 font-medium">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {users.map(u => (
-                    <tr key={u.id} className="border-t border-gray-100">
+                    <tr key={u.id} className="border-t border-gray-100 hover:bg-gray-50">
                       <td className="px-3 py-2 text-gray-400">{u.id}</td>
                       <td className="px-3 py-2 font-medium">{u.username}</td>
                       <td className="px-3 py-2">
                         <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                          u.role === 'admin' ? 'bg-maroon-100 text-maroon-700' : 'bg-blue-100 text-blue-700'
-                        }`}>{u.role}</span>
+                          u.role === 'admin'
+                            ? 'bg-maroon-100 text-maroon-700'
+                            : 'bg-blue-100 text-blue-700'
+                        }`}>
+                          {u.role}
+                        </span>
                       </td>
                       <td className="px-3 py-2">{u.dept_code || '—'}</td>
-                      <td className="px-3 py-2 text-gray-400 text-xs">{u.created_at?.slice(0,10)}</td>
+                      <td className="px-3 py-2 text-gray-400 text-xs">{u.created_at?.slice(0, 10)}</td>
                       <td className="px-3 py-2">
-                        <button onClick={() => deleteUser(u.id)} className="text-red-500 hover:text-red-700 transition">
+                        <button
+                          onClick={() => deleteUser(u.id)}
+                          className="text-red-400 hover:text-red-600 transition"
+                        >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </td>
@@ -314,6 +426,7 @@ export default function AdminDashboard() {
             </div>
           </div>
         )}
+
       </div>
     </div>
   )

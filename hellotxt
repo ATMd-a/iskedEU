@@ -28,47 +28,30 @@ Log the account and upload the needed files, then upload all then set the block 
 go back to admin account, double check
 Go to the pgadmin if it uploaded
 
---
-GITHUB- we will be working under the dev branch
-
-Feature branch workflow — this is the day-to-day loop you'll repeat for every task (including the ones below):
-
-bash
-git checkout dev
-git pull
-git checkout -b feature/rbac-developer-role
-# ... do the work, edit files ...
-git add -A
-git commit -m "Add Developer role to RBAC"
-git push -u origin feature/rbac-developer-role
-# open a Pull Request: feature/rbac-developer-role -> dev
 
 
+What you want	Command
+Stop everything	------                docker-compose down
+Stop + delete DB database             docker-compose down -v
+Rebuild + start fresh               	docker-compose up --build --force-recreate
+Rebuild + fresh + no DB	              docker-compose down -v docker-compose up --build
+Just restart, no rebuild	            docker-compose down  docker-compose up
+Resume without restart	              docker-compose start
 
-backend/agents/ — the "decision makers." Each agent handles one specific scheduling concern. 
-faculty_agent.py decides which faculty can teach a subject (bidding logic).
- room_agent.py decides if a room is valid for a subject/block. 
- subject_agent.py announces subjects into the scheduling pipeline. 
- orchestrator_agent.py coordinates the whole run by calling run_cnp.
 
-backend/core/ — the brain of the scheduler. cnp_scheduler.py is the main scheduling loop 
-(iterates blocks → subjects → faculty bids → room/time assignment).
- csp.py enforces hard constraints (no double-booking a room, faculty, or block at the same time).
-  heuristics.py scores candidate timeslots so better ones are preferred. 
-  models.py defines all data classes (Subject, Faculty, Room, Block, etc.). 
-  builder.py generates Curriculum and Block objects dynamically from uploaded data.
-   config.py holds global settings.
+always this when adding updates, or 
+docker-compose down
+docker-compose up --build
 
-backend/data/ — raw data files and loaders. loader.py reads CSV/Excel files into model objects. 
-The _uploaded_*.xlsx files are temp files saved when departments upload.
- The CSVs (faculty.csv, rooms.csv, etc.) are the old static test data, now mostly
-  unused since uploads replaced them.
 
-backend/services/ — supporting utilities. llm_service.py handles OpenAI API calls (unused in current flow).
- enrichment_service.py was the subject-tagging pipeline (also unused now).
-  metrics.py tracks performance stats (runtime, assignment count, etc.). 
-  mapping_service.py maps subject data for LLM processing.
+GITHUB
+git add .
+git commit -m "initial commit — iSkedEU scheduling system"
+git remote add origin https://github.com/ATMd-a/iskedEU.git
+git branch -M main
+git push -u origin main
 
-frontend/ — the UI. index.html is the single-page app shell.
- app.js handles all user interactions and API calls. 
- styles.css is styling.
+for every future change
+git add .
+git commit -m "describe what you changed"
+git push
