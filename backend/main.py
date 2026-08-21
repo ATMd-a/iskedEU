@@ -28,11 +28,14 @@ app.add_middleware(
 
 FRONTEND_DIR = os.environ.get("FRONTEND_DIR", "/frontend")
 
-app.mount(
-    "/ui",
-    StaticFiles(directory=FRONTEND_DIR, html=True),
-    name="ui"
-)
+if os.path.isdir(FRONTEND_DIR):
+    app.mount(
+        "/ui",
+        StaticFiles(directory=FRONTEND_DIR, html=True),
+        name="ui"
+    )
+else:
+    print(f"Warning: FRONTEND_DIR '{FRONTEND_DIR}' does not exist. The React UI will not be served by FastAPI. This is normal during local development.")
 
 app.include_router(auth_router)
 app.include_router(dept_router)
@@ -45,17 +48,29 @@ def startup():
 
     db = SessionLocal()
     try:
-        existing = db.query(User).filter_by(username="admin").first()
-        if not existing:
-            admin = User(
-                username="admin",
-                password_hash=hash_password("admin123"),
-                role="admin",
-                dept_code=None
-            )
+        # Create or update prototype ADMIN
+        admin = db.query(User).filter_by(username="admin").first()
+        if not admin:
+            admin = User(username="admin", role="admin", dept_code=None)
             db.add(admin)
-            db.commit()
-            print("Default admin created: admin / admin123")
+        admin.password_hash = hash_password("admin")
+
+        # Create or update prototype CCMS (Secretary)
+        ccms = db.query(User).filter_by(username="ccms").first()
+        if not ccms:
+            ccms = User(username="ccms", role="secretary", dept_code="CCMS")
+            db.add(ccms)
+        ccms.password_hash = hash_password("ccms")
+
+        # Create or update prototype CAS/CED (Secretary)
+        casced = db.query(User).filter_by(username="casced").first()
+        if not casced:
+            casced = User(username="casced", role="secretary", dept_code="CASCED")
+            db.add(casced)
+        casced.password_hash = hash_password("casced")
+
+        db.commit()
+        print("Prototype accounts ensured in database.")
     finally:
         db.close()
 
