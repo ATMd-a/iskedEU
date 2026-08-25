@@ -14,11 +14,30 @@ export default function Login() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    // Check system preference on load
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    const saved = localStorage.getItem('theme')
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+    if (saved === 'dark' || (!saved && prefersDark)) {
       setIsDarkMode(true)
+      document.documentElement.classList.add('dark')
+    } else {
+      setIsDarkMode(false)
+      document.documentElement.classList.remove('dark')
     }
   }, [])
+
+  const toggleDarkMode = () => {
+    setIsDarkMode((prev) => {
+      const next = !prev
+      if (next) {
+        document.documentElement.classList.add('dark')
+        localStorage.setItem('theme', 'dark')
+      } else {
+        document.documentElement.classList.remove('dark')
+        localStorage.setItem('theme', 'light')
+      }
+      return next
+    })
+  }
 
   const handleLogin = async (e) => {
     e.preventDefault()
@@ -50,7 +69,7 @@ export default function Login() {
         {/* Dark Mode Toggle */}
         <div className="absolute top-8 right-12 z-10">
           <button
-            onClick={() => setIsDarkMode(!isDarkMode)}
+            onClick={toggleDarkMode}
             className="flex items-center gap-2 text-gray-800 dark:text-gray-300 hover:opacity-80 transition"
           >
             {isDarkMode ? (

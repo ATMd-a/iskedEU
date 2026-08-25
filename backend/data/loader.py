@@ -162,33 +162,52 @@ def load_subjects_from_excel(file_path):
 
 
 def load_subjects_from_excel(file_path):
-    subjects = []
+    all_programs = {}
     wb = openpyxl.load_workbook(file_path, data_only=True)
-    ws = wb.active
-    headers = [str(c.value).strip().lower() if c.value else "" for c in ws[1]]
-
-    for row in ws.iter_rows(min_row=2, values_only=True):
-        data = dict(zip(headers, row))
-        if not data.get("code"):
+    
+    for sheet_name in wb.sheetnames:
+        ws = wb[sheet_name]
+        
+        # Skip empty sheets
+        if not ws.max_row or ws.max_row < 2:
+            continue
+            
+        # Check if row 1 has valid data
+        first_row = [c.value for c in ws[1]]
+        if not any(first_row):
+            continue
+            
+        headers = [str(c).strip().lower() if c else "" for c in first_row]
+        
+        # Ensure it's a valid subjects sheet by checking for a 'code' column
+        if 'code' not in headers:
             continue
 
-        specializations = str(data.get("specializations") or "").split(",")
-        room_tags = str(data.get("room_tags") or "").split(",")
+        subjects = []
+        for row in ws.iter_rows(min_row=2, values_only=True):
+            data = dict(zip(headers, row))
+            if not data.get("code"):
+                continue
 
-        subjects.append(Subject(
-            code=str(data["code"]).strip(),
-            name=str(data.get("name") or "").strip(),
-            specializations=[s.strip().lower() for s in specializations if s.strip()],
-            room_tags=[t.strip().lower() for t in room_tags if t.strip()],
-            units=int(data.get("units") or 0),
-            priority=str(data.get("priority") or ""),
-            allow_cross_dept=bool(data.get("allow_cross-dept") or data.get("allow_cross_dept") or 0),
-            subject_type=str(data.get("subject_type") or ""),
-            year=int(data.get("year") or 0),
-            sem=int(data.get("sem") or 0),
-        ))
+            specializations = str(data.get("specializations") or "").split(",")
+            room_tags = str(data.get("room_tags") or "").split(",")
 
-    return subjects
+            subjects.append(Subject(
+                code=str(data["code"]).strip(),
+                name=str(data.get("name") or "").strip(),
+                specializations=[s.strip().lower() for s in specializations if s.strip()],
+                room_tags=[t.strip().lower() for t in room_tags if t.strip()],
+                units=int(data.get("units") or 0),
+                priority=str(data.get("priority") or ""),
+                allow_cross_dept=bool(data.get("allow_cross-dept") or data.get("allow_cross_dept") or 0),
+                subject_type=str(data.get("subject_type") or ""),
+                year=int(data.get("year") or 0),
+                sem=int(data.get("sem") or 0),
+            ))
+        
+        all_programs[sheet_name.strip()] = subjects
+
+    return all_programs
 
 
 def load_faculty_from_excel(file_path):

@@ -2,12 +2,10 @@ from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from database import get_db
-from models_db import Program, FacultyData, RoomData, DeptReady
+from models_db import Program, FacultyData, RoomData, DeptReady, BlockData, User, DeptScheduleConfig, AuditLog
 from auth import get_current_user, require_secretary
-from models_db import User
 from data.loader import load_subjects_from_excel, load_faculty_from_excel, load_rooms_from_excel
 from agents.departmental_assistant_agent import DepartmentalAssistantAgent
-from models_db import DeptScheduleConfig
 import os, shutil
 
 from dataclasses import asdict
@@ -21,37 +19,75 @@ def get_dept(current_user: User = Depends(get_current_user)) -> str:
     return current_user.dept_code
 
 
-@router.post("/{dept}/upload/subjects/{program}")
-def upload_subjects(dept: str, program: str, file: UploadFile = File(...),
-                    db: Session = Depends(get_db),
-                    current_user: User = Depends(get_current_user)):
+@router.post("/{dept}/upload/subjects")
+def upload_subjects_all(dept: str, file: UploadFile = File(...),
+                        db: Session = Depends(get_db),
+                        current_user: User = Depends(get_current_user)):
     dept = dept.upper()
-    program = program.upper()
 
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
 
-    temp_path = os.path.join("data", f"_uploaded_{dept}_{program}_subjects.xlsx")
+    temp_path = os.path.join("data", f"_uploaded_{dept}_subjects_master.xlsx")
     with open(temp_path, "wb") as f:
         shutil.copyfileobj(file.file, f)
 
-    subjects = load_subjects_from_excel(temp_path)
-    year_levels = sorted({s.year for s in subjects if s.year})
+    all_programs = load_subjects_from_excel(temp_path)
+    total_count = 0
+    programs_loaded = []
 
-    subjects_json = [asdict(s) for s in subjects]
+    for program, subjects in all_programs.items():
+        program = program.upper()
+        year_levels = sorted({s.year for s in subjects if s.year})
+        subjects_json = [asdict(s) for s in subjects]
 
-    row = db.query(Program).filter_by(dept_code=dept, program_code=program).first()
-    if row:
-        row.subjects = subjects_json
-        row.year_levels = year_levels
-        row.block_counts = {}
-    else:
-        row = Program(dept_code=dept, program_code=program,
-                      subjects=subjects_json, year_levels=year_levels, block_counts={})
-        db.add(row)
+        row = db.query(Program).filter_by(dept_code=dept, program_code=program).first()
+        if row:
+            row.subjects = subjects_json
+            row.year_levels = year_levels
+            row.block_counts = {}
+        else:
+            row = Program(dept_code=dept, program_code=program,
+                          subjects=subjects_json, year_levels=year_levels, block_counts={})
+            db.add(row)
+        
+        total_count += len(subjects)
+        programs_loaded.append(program)
+
     db.commit()
 
-    return {"status": "uploaded", "count": len(subjects), "program": program, "year_levels": year_levels}
+    return {"status": "uploaded", "count": total_count, "programs": programs_loaded}
+
+@router.get("/{dept}/programs")
+def get_programs(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    
+    programs = db.query(Program).filter_by(dept_code=dept).all()
+    
+    return [
+        {
+            "id": p.id,
+            "program_code": p.program_code,
+            "year_levels": p.year_levels,
+            "subjects": p.subjects,
+            "updated_at": str(p.updated_at)
+        } for p in programs
+    ]
+
+@router.delete("/{dept}/subjects")
+def delete_all_subjects(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    # Delete all programs/subjects for the department
+    db.query(Program).filter_by(dept_code=dept).delete()
+    db.commit()
+
+    return {"status": "deleted_all_subjects"}
 
 
 @router.delete("/{dept}/programs/{program}")
@@ -136,6 +172,102 @@ def upload_rooms(dept: str, file: UploadFile = File(...),
     return {"status": "uploaded", "count": len(rooms)}
 
 
+@router.get("/{dept}/faculty")
+def get_faculty(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    row = db.query(FacultyData).filter_by(dept_code=dept).first()
+    return row.data if row else []
+
+
+@router.delete("/{dept}/faculty")
+def delete_faculty(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    db.query(FacultyData).filter_by(dept_code=dept).delete()
+    ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
+    if ready_row:
+        ready_row.is_ready = False
+    db.commit()
+    return {"status": "deleted"}
+
+
+@router.get("/{dept}/rooms")
+def get_rooms(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    row = db.query(RoomData).filter_by(dept_code=dept).first()
+    return row.data if row else []
+
+
+@router.delete("/{dept}/rooms")
+def delete_rooms(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    db.query(RoomData).filter_by(dept_code=dept).delete()
+    ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
+    if ready_row:
+        ready_row.is_ready = False
+    db.commit()
+    return {"status": "deleted"}
+
+
+@router.get("/{dept}/blocks")
+def get_blocks(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    row = db.query(BlockData).filter_by(dept_code=dept).first()
+    return row.data if row else []
+
+
+class ManualBlockData(BaseModel):
+    block_code: str
+    program: str
+    track: str
+    year_level: int
+    semester: int
+    students: int
+    parent_block: str
+
+
+@router.post("/{dept}/blocks/manual")
+def add_block_manual(dept: str, req: ManualBlockData, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    row = db.query(BlockData).filter_by(dept_code=dept).first()
+    if not row:
+        row = BlockData(dept_code=dept, data=[])
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+    
+    new_data = list(row.data)
+    new_data.append(req.dict())
+    
+    from sqlalchemy.orm.attributes import flag_modified
+    row.data = new_data
+    flag_modified(row, "data")
+    db.commit()
+    return {"status": "added"}
+
+
+@router.delete("/{dept}/blocks")
+def delete_blocks(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    db.query(BlockData).filter_by(dept_code=dept).delete()
+    ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
+    if ready_row:
+        ready_row.is_ready = False
+    db.commit()
+    return {"status": "deleted"}
 class ReadyRequest(BaseModel):
     program_block_counts: dict
 
@@ -239,13 +371,99 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
             ],
             "conflicts": [
                 {
+                    "id": c.id,
                     "block": c.block_code,
                     "subject": c.subject_code,
-                    "reason": c.reason
+                    "reason": c.reason,
+                    "resolutions": c.resolutions,
+                    "details": c.details
                 } for c in conflicts
             ]
         })
     return result
+
+class ConflictResolutionRequest(BaseModel):
+    conflict_id: int
+    resolution: dict
+
+@router.post("/{dept}/schedule/resolve")
+def resolve_conflict(dept: str, req: ConflictResolutionRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    
+    from models_db import ScheduleConflict
+    from services.outcome_memory import record
+    
+    conflict_record = db.query(ScheduleConflict).filter_by(id=req.conflict_id, dept_code=dept).first()
+    if not conflict_record:
+        raise HTTPException(status_code=404, detail="Conflict not found")
+    
+    conflict_data = {
+        "block": conflict_record.block_code,
+        "subject": conflict_record.subject_code,
+        "reason": conflict_record.reason
+    }
+    
+    record(conflict=conflict_data, chosen_option=req.resolution, resolved_by=current_user.username, outcome="pending")
+    
+    db.add(AuditLog(
+        dept_code=dept,
+        actor=current_user.role.capitalize(),
+        action_type="Conflict Resolution",
+        description=f"Resolved conflict for {conflict_record.subject_code} / {conflict_record.block_code}. Selected option: {req.resolution.get('title', 'Manual Override')}."
+    ))
+    db.commit()
+    
+    return {"status": "success", "message": "Resolution saved to memory"}
+
+class ManualSubjectRequest(BaseModel):
+    code: str
+    name: str
+    units: int
+    lab_hours: int = 0
+    lec_hours: int = 0
+    specializations: str = ""
+    room_tags: str = ""
+    priority: str = ""
+    program: str
+
+
+@router.post("/{dept}/subjects/manual")
+def add_subject_manual(dept: str, req: ManualSubjectRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and (current_user.dept_code or "").upper() != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    program_code = req.program.upper()
+    row = db.query(Program).filter_by(dept_code=dept, program_code=program_code).first()
+    
+    subject_type = "Laboratory" if req.lab_hours > 0 else "Lecture"
+    new_subj = {
+        "code": req.code,
+        "name": req.name,
+        "units": req.units,
+        "lab_hours": req.lab_hours,
+        "lec_hours": req.lec_hours,
+        "specializations": req.specializations,
+        "room_tags": req.room_tags,
+        "priority": req.priority,
+        "subject_type": subject_type
+    }
+
+    if row:
+        subjects = list(row.subjects or [])
+        subjects.append(new_subj)
+        row.subjects = subjects
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(row, "subjects")
+    else:
+        row = Program(dept_code=dept, program_code=program_code, subjects=[new_subj], year_levels=[], block_counts={})
+        db.add(row)
+        
+    db.commit()
+    return {"status": "added", "subject": req.code}
+
 
 @router.get("/{dept}/subjects")
 def get_dept_subjects(dept: str, db: Session = Depends(get_db),
@@ -262,7 +480,13 @@ def get_dept_subjects(dept: str, db: Session = Depends(get_db),
                 "code": s.get("code"),
                 "name": s.get("name"),
                 "subject_type": s.get("subject_type", "Lecture"),
-                "program": prog.program_code
+                "program": prog.program_code,
+                "units": s.get("units", 0),
+                "lab": s.get("units", 0) if str(s.get("subject_type", "")).lower() == "laboratory" else 0,
+                "lec": 0 if str(s.get("subject_type", "")).lower() == "laboratory" else s.get("units", 0),
+                "spec": s.get("specializations", ""),
+                "tags": s.get("room_tags", ""),
+                "cat": s.get("priority", "")
             })
     return all_subjects
 
@@ -321,4 +545,28 @@ def get_schedule_config(dept: str, db: Session = Depends(get_db),
         "lab_days": row.lab_days,
         "saturday_subjects": row.saturday_subjects,
         "sunday_subjects": row.sunday_subjects
+    }
+
+@router.get("/{dept}/audit-logs")
+def get_audit_logs(dept: str, skip: int = 0, limit: int = 100, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    
+    logs = db.query(AuditLog).filter_by(dept_code=dept).order_by(AuditLog.created_at.desc()).offset(skip).limit(limit).all()
+    total = db.query(AuditLog).filter_by(dept_code=dept).count()
+    
+    return {
+        "items": [
+            {
+                "id": log.id,
+                "time": str(log.created_at),
+                "actor": log.actor,
+                "type": log.action_type,
+                "description": log.description
+            } for log in logs
+        ],
+        "total": total,
+        "skip": skip,
+        "limit": limit
     }

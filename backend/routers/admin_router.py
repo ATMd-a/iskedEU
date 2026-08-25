@@ -4,7 +4,7 @@ from pydantic import BaseModel
 from database import get_db
 from auth import require_admin, hash_password
 from models_db import (User, Program, FacultyData, RoomData, DeptReady,
-                        ScheduleRun, ScheduleAssignment, ScheduleConflict)
+                        ScheduleRun, ScheduleAssignment, ScheduleConflict, AuditLog)
 from core.builder import build_curricula, build_blocks
 from agents.orchestrator_agent import OrchestratorAgent
 from core.models import Subject, Faculty, Room, TimeRange
@@ -194,9 +194,25 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
             time_end=a.time.end
         ))
 
-    for c in conflicts:
+    subject_map_db = {s.code: s for s in all_subjects}
+    block_map_db = {b.block_code: b for b in all_blocks}
+
+    for idx, c in enumerate(conflicts):
         block_code = c.get("block")
         subject_code = c.get("subject")
+        
+        # Get details
+        subject_obj = subject_map_db.get(subject_code)
+        block_obj = block_map_db.get(block_code)
+        
+        details = {
+            "specialization": subject_obj.specializations if subject_obj else "Unknown",
+            "block_size": getattr(block_obj, 'students', "Unknown") if block_obj else "Unknown",
+            "room_required": subject_obj.room_tags if subject_obj else "Unknown"
+        }
+        
+        resolutions_for_c = resolved_conflicts[idx] if idx < len(resolved_conflicts) else None
+
         dept_code = None
         if block_code:
             for dept in DEPARTMENTS:
@@ -210,8 +226,17 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
             run_id=run.id, dept_code=dept_code,
             block_code=block_code,
             subject_code=subject_code,
-            reason=c.get("reason")
+            reason=c.get("reason"),
+            resolutions=resolutions_for_c,
+            details=details
         ))
+
+    db.add(AuditLog(
+        dept_code=req.dept_code if req.dept_code != "ALL" else "CCMS",
+        actor="Orchestrator Agent",
+        action_type="Generation Run",
+        description=f"Generated schedule for {req.semester} sem. {len(result)} assigned, {len(conflicts)} conflicts."
+    ))
 
     db.commit()
 
