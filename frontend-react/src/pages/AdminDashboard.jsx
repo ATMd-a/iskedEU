@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import Navbar from '../components/Navbar'
 import ScheduleTabs from '../components/ScheduleTabs'
 import AgentInsights from '../components/AgentInsights'
+import logo from '../assets/logoisked.png'
 import API from '../api'
 import {
   RefreshCw, Play, Plus, Trash2, Users, Calendar, BarChart3,
@@ -19,7 +20,6 @@ export default function AdminDashboard() {
   const [msg, setMsg] = useState('')
   const [resetConfirm, setResetConfirm] = useState('')
   const [newUser, setNewUser] = useState({ username: '', password: '', role: 'secretary', dept_code: '' })
-
   const [sidebarOpen, setSidebarOpen] = useState(true)
 
   useEffect(() => { loadStatus() }, [])
@@ -117,41 +117,39 @@ export default function AdminDashboard() {
     if (newTab === 'Settings') loadUsers()
   }
 
-  // Derive stats from status
   const totalSubjects = Object.values(status).reduce((acc, curr) => acc + (curr.total_subjects || 0), 0)
   const totalFaculty = Object.values(status).reduce((acc, curr) => acc + (curr.faculty || 0), 0)
   const totalRooms = Object.values(status).reduce((acc, curr) => acc + (curr.rooms || 0), 0)
-  // Backend doesn't provide total blocks currently in status, just mocking with a placeholder or 'N/A'
   const totalBlocks = '—'
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden font-sans">
 
-      {/* SIDEBAR */}
-      <div className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-maroon-800 text-white transition-all duration-300 flex flex-col`}>
-        {/* Logo / Header */}
+        {/* SIDEBAR */}
+        <div className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-maroon-800 text-white transition-all duration-300 flex flex-col`}>
         <div className="h-16 flex items-center px-4 gap-3 border-b border-maroon-700">
-          <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-1 hover:bg-maroon-700 rounded transition">
+            <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-1 hover:bg-maroon-700 rounded transition shrink-0">
             <Menu className="w-5 h-5 text-white" />
-          </button>
-          {sidebarOpen && (
-            <div className="font-bold text-lg flex items-center gap-1">
-              Isked <span className="text-yellow-400">⚡</span> EU
+            </button>
+            {sidebarOpen && (
+            <div className="flex-1 flex items-center justify-left overflow-hidden">
+                <img 
+                src={logo} 
+                alt="IskedEU Logo" 
+                className="h-8 w-auto object-contain max-w-full" 
+                />
             </div>
-          )}
+            )}
         </div>
 
-        {/* Navigation Links */}
         <div className="flex-1 overflow-y-auto py-4 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           <div className="space-y-6">
-            {/* Main Section */}
             <div className="space-y-1">
               <SidebarItem icon={Home} label="Home" active={tab === 'Home'} onClick={() => handleTabChange('Home')} expanded={sidebarOpen} />
               <SidebarItem icon={Play} label="Scheduler" active={tab === 'Scheduler'} onClick={() => handleTabChange('Scheduler')} expanded={sidebarOpen} />
               <SidebarItem icon={Building} label="Departments" active={tab === 'Departments'} onClick={() => handleTabChange('Departments')} expanded={sidebarOpen} />
             </div>
 
-            {/* Records Section */}
             <div className="space-y-1">
               {sidebarOpen && <div className="px-5 text-xs font-semibold text-maroon-300 uppercase tracking-wider mb-2">Records</div>}
               <SidebarItem icon={BookOpen} label="Courses" active={tab === 'Courses'} onClick={() => handleTabChange('Courses')} expanded={sidebarOpen} />
@@ -160,7 +158,6 @@ export default function AdminDashboard() {
               <SidebarItem icon={Building} label="Room" active={tab === 'Room'} onClick={() => handleTabChange('Room')} expanded={sidebarOpen} />
             </div>
 
-            {/* Reports Section */}
             <div className="space-y-1">
               {sidebarOpen && <div className="px-5 text-xs font-semibold text-maroon-300 uppercase tracking-wider mb-2">Reports</div>}
               <SidebarItem icon={Calendar} label="Schedule" active={tab === 'Schedule'} onClick={() => handleTabChange('Schedule')} expanded={sidebarOpen} />
@@ -168,7 +165,6 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* Bottom Section */}
           <div className="p-4 mt-6 border-t border-maroon-700 space-y-1">
             <SidebarItem icon={Settings} label="Settings" active={tab === 'Settings'} onClick={() => handleTabChange('Settings')} expanded={sidebarOpen} />
             <SidebarItem icon={Moon} label="Dark Mode" onClick={() => { }} expanded={sidebarOpen} />
@@ -177,13 +173,10 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* MAIN CONTENT AREA */}
+      {/* MAIN CONTENT */}
       <div className="flex-1 flex flex-col h-full overflow-hidden relative">
-        {/* Top Header */}
-        <header className="h-16 bg-maroon-800 border-b border-maroon-700 shrink-0">
-        </header>
+        <header className="h-16 bg-maroon-800 border-b border-maroon-700 shrink-0" />
 
-        {/* Scrollable Content */}
         <main className="flex-1 overflow-y-auto p-6 md:p-8">
 
           {msg && (
@@ -193,17 +186,16 @@ export default function AdminDashboard() {
             </div>
           )}
 
-          {/* ROUTING LOGIC */}
+          {/* HOME TAB */}
           {tab === 'Home' && (
             <div className="space-y-8 max-w-6xl">
-              {/* Home Header */}
               <div>
                 <h1 className="text-3xl font-bold text-gray-900">Welcome, Admin</h1>
                 <p className="text-gray-500 mt-1">Your AI-powered class scheduling assistant. Let's build your department's schedule together.</p>
                 <div className="mt-6 font-bold text-gray-800">1st Semester – SY 2026-2027</div>
               </div>
 
-              {/* Stats Cards */}
+              {/* Stats */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <StatCard value={totalSubjects || '0'} label="Sections" />
                 <StatCard value={totalBlocks || '0'} label="Blocks" />
@@ -211,77 +203,68 @@ export default function AdminDashboard() {
                 <StatCard value={totalRooms || '0'} label="Rooms" />
               </div>
 
-              {/* 3 Columns Layout */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Main Layout: Left = Stacked Left Section (3 cols), Right = Thin Quick Export (1 col) */}
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
 
-                {/* Column 1: Recent Activity */}
+            {/* LEFT: Department Readiness (Top) & Recent Activity (Bottom) */}
+            <div className="lg:col-span-3 flex flex-col gap-6">
+
+                {/* Top Row: Department Readiness */}
                 <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
-                  <h3 className="font-bold text-gray-800 mb-4 text-sm">Recent Activity</h3>
-                  <div className="space-y-4">
+                <div className="flex justify-between items-center mb-4">
+                    <h3 className="font-bold text-gray-800 text-sm">Department Readiness</h3>
+                    <button onClick={loadStatus} className="text-gray-400 hover:text-maroon-600">
+                    <RefreshCw className="w-4 h-4" />
+                    </button>
+                </div>
+                <div className="space-y-3">
+                    {Object.entries(status).length === 0 && (
+                    <div className="text-sm text-gray-400 py-4 text-center">No department data.</div>
+                    )}
+                    {Object.entries(status).map(([dept, d]) => (
+                    <div key={dept} className="flex items-center justify-between p-3 border border-gray-100 rounded-lg hover:bg-gray-50 transition">
+                        <div>
+                        <div className="font-bold text-gray-800">{dept}</div>
+                        <div className="text-xs text-gray-500">
+                            {d.programs?.join(', ') || 'Department'}
+                        </div>
+                        </div>
+                        <span className={`text-xs px-3 py-1 rounded-full font-bold ${d.ready ? 'bg-green-600 text-white' : 'bg-red-700 text-white'}`}>
+                        {d.ready ? 'Ready' : 'Not Ready'}
+                        </span>
+                    </div>
+                    ))}
+                </div>
+                </div>
+
+                {/* Bottom Row: Recent Activity */}
+                <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+                <h3 className="font-bold text-gray-800 mb-4 text-sm">Recent Activity</h3>
+                <div className="space-y-4">
                     <ActivityItem title="Department set the status as Ready" date="Mar 12, 2025 11:00 am" />
                     <ActivityItem title="Fix the lack of faculty in Animation" date="Mar 12, 2025 11:00 am" />
                     <ActivityItem title="Uploaded a Faculty File" date="Mar 12, 2025 11:00 am" />
-                  </div>
+                </div>
                 </div>
 
-                {/* Column 2: Department Readiness */}
-                <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="font-bold text-gray-800 text-sm">Department Readiness</h3>
-                    <button onClick={loadStatus} className="text-gray-400 hover:text-maroon-600">
-                      <RefreshCw className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <div className="space-y-3">
-                    {Object.entries(status).length === 0 && (
-                      <div className="text-sm text-gray-400 py-4 text-center">No department data.</div>
-                    )}
-                    {Object.entries(status).map(([dept, d]) => (
-                      <div key={dept} className="flex items-center justify-between p-3 border border-gray-100 rounded-lg hover:bg-gray-50 transition">
-                        <div>
-                          <div className="font-bold text-gray-800">{dept}</div>
-                          <div className="text-xs text-gray-500 truncate w-32 md:w-48">
-                            {d.programs?.join(', ') || 'Department'}
-                          </div>
-                        </div>
-                        <span className={`text-xs px-3 py-1 rounded-full font-bold ${d.ready ? 'bg-green-600 text-white' : 'bg-red-700 text-white'
-                          }`}>
-                          {d.ready ? 'Ready' : 'Not Ready'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+            </div>
+
+            {/* RIGHT: Thin Quick Export */}
+            <div className="lg:col-span-1 bg-white rounded-xl border border-gray-200 p-4 shadow-sm h-fit">
+                <h3 className="font-bold text-gray-800 mb-4 text-sm">Quick Export</h3>
+                <div className="space-y-2">
+                <QuickLink title="Courses" subtitle="Recorded data" icon={<BookOpen className="w-4 h-4 text-red-500" />} />
+                <QuickLink title="Faculty" subtitle="Recorded data" icon={<Users className="w-4 h-4 text-red-500" />} />
+                <QuickLink title="Block" subtitle="Recorded data" icon={<Layers className="w-4 h-4 text-red-500" />} />
+                <QuickLink title="Room" subtitle="Recorded data" icon={<Building className="w-4 h-4 text-red-500" />} />
                 </div>
+            </div>
 
-                {/* Column 3: Quick Setup & Export */}
-                <div className="space-y-6">
-                  {/* Quick Set up */}
-                  <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
-                    <h3 className="font-bold text-gray-800 mb-4 text-sm">Quick Set up</h3>
-                    <div className="space-y-2">
-                      <QuickLink title="Academic Term" subtitle="Manage in Settings" />
-                      <QuickLink title="Academic Term" subtitle="Manage in Settings" />
-                      <QuickLink title="LLM API" subtitle="Manage in Settings" />
-                      <QuickLink title="Others" subtitle="Manage in Settings" />
-                    </div>
-                  </div>
-
-                  {/* Quick Export */}
-                  <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
-                    <h3 className="font-bold text-gray-800 mb-4 text-sm">Quick Export</h3>
-                    <div className="space-y-2">
-                      <QuickLink title="Courses" subtitle="Recorded data" icon={<BookOpen className="w-4 h-4 text-red-500" />} />
-                      <QuickLink title="Faculty" subtitle="Recorded data" icon={<Users className="w-4 h-4 text-red-500" />} />
-                      <QuickLink title="Block" subtitle="Recorded data" icon={<Layers className="w-4 h-4 text-red-500" />} />
-                      <QuickLink title="Room" subtitle="Recorded data" icon={<Building className="w-4 h-4 text-red-500" />} />
-                    </div>
-                  </div>
-                </div>
-
-              </div>
+            </div>
             </div>
           )}
 
+          {/* SCHEDULER TAB */}
           {tab === 'Scheduler' && (
             <div className="space-y-6 max-w-4xl">
               <h2 className="text-2xl font-bold text-gray-800">Scheduler Engine</h2>
@@ -365,6 +348,7 @@ export default function AdminDashboard() {
             </div>
           )}
 
+          {/* DEPARTMENTS TAB */}
           {tab === 'Departments' && (
             <div className="space-y-6 max-w-6xl">
               <div className="flex items-center justify-between">
@@ -382,8 +366,7 @@ export default function AdminDashboard() {
                   <div key={dept} className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
                     <div className="flex items-center justify-between mb-4">
                       <h3 className="font-bold text-maroon-800 text-xl">{dept}</h3>
-                      <span className={`text-xs px-3 py-1 rounded-full font-medium ${d.ready ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
-                        }`}>
+                      <span className={`text-xs px-3 py-1 rounded-full font-medium ${d.ready ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                         {d.ready ? '✅ Ready' : '⏳ Not Ready'}
                       </span>
                     </div>
@@ -410,6 +393,7 @@ export default function AdminDashboard() {
             </div>
           )}
 
+          {/* SCHEDULE TAB */}
           {tab === 'Schedule' && (
             <div className="space-y-6 max-w-6xl">
               <h2 className="text-2xl font-bold text-gray-800">Schedule Results</h2>
@@ -425,10 +409,7 @@ export default function AdminDashboard() {
                         <span className="font-medium text-red-600">{scheduleData.conflicts?.length}</span> conflicts
                       </div>
                     </div>
-                    <ScheduleTabs
-                      assignments={scheduleData.assignments || []}
-                      conflicts={scheduleData.conflicts || []}
-                    />
+                    <ScheduleTabs assignments={scheduleData.assignments || []} conflicts={scheduleData.conflicts || []} />
                   </div>
                   <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
                     <AgentInsights data={scheduleData} />
@@ -446,6 +427,7 @@ export default function AdminDashboard() {
             </div>
           )}
 
+          {/* AUDIT TRAIL TAB */}
           {tab === 'Audit Trail' && (
             <div className="space-y-6 max-w-5xl">
               <h2 className="text-2xl font-bold text-gray-800">Audit Trail</h2>
@@ -464,13 +446,11 @@ export default function AdminDashboard() {
                     <tbody className="divide-y divide-gray-100">
                       {runs.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="px-6 py-12 text-center text-gray-400">
-                            No runs recorded yet.
-                          </td>
+                          <td colSpan={5} className="px-6 py-12 text-center text-gray-400">No runs recorded yet.</td>
                         </tr>
                       ) : runs.map(r => (
                         <tr key={r.run_id} className="hover:bg-gray-50 transition">
-                          <td className="px-6 py-4 text-gray-500 font-mono text-xs">{r.run_id.slice(0, 8)}...</td>
+                          <td className="px-6 py-4 text-gray-500 font-mono text-xs">{String(r.run_id).slice(0, 8)}</td>
                           <td className="px-6 py-4 font-medium text-gray-900">{r.label}</td>
                           <td className="px-6 py-4">
                             <span className="bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full text-xs font-medium">
@@ -488,12 +468,12 @@ export default function AdminDashboard() {
             </div>
           )}
 
+          {/* SETTINGS TAB */}
           {tab === 'Settings' && (
             <div className="space-y-8 max-w-5xl">
               <h2 className="text-2xl font-bold text-gray-800">Settings & Users</h2>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Create User Card */}
                 <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 h-fit">
                   <h3 className="font-semibold text-gray-800 mb-5 flex items-center gap-2 border-b border-gray-100 pb-3">
                     <Plus className="w-5 h-5 text-maroon-600" /> Create New User
@@ -549,17 +529,12 @@ export default function AdminDashboard() {
                   </div>
                 </div>
 
-                {/* Users List Card */}
                 <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col">
                   <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-gray-50">
                     <h3 className="font-semibold text-gray-800 flex items-center gap-2">
                       <Users className="w-5 h-5 text-maroon-600" /> Managed Users
                     </h3>
-                    <button
-                      onClick={loadUsers}
-                      className="text-gray-500 hover:text-maroon-600 transition p-1"
-                      title="Refresh Users"
-                    >
+                    <button onClick={loadUsers} className="text-gray-500 hover:text-maroon-600 transition p-1" title="Refresh Users">
                       <RefreshCw className="w-4 h-4" />
                     </button>
                   </div>
@@ -578,10 +553,7 @@ export default function AdminDashboard() {
                           <tr key={u.id} className="hover:bg-gray-50 transition group">
                             <td className="px-4 py-3 font-medium text-gray-900">{u.username}</td>
                             <td className="px-4 py-3">
-                              <span className={`text-[10px] uppercase tracking-wider px-2 py-1 rounded font-bold ${u.role === 'admin'
-                                ? 'bg-purple-100 text-purple-700'
-                                : 'bg-blue-100 text-blue-700'
-                                }`}>
+                              <span className={`text-[10px] uppercase tracking-wider px-2 py-1 rounded font-bold ${u.role === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>
                                 {u.role}
                               </span>
                             </td>
@@ -605,7 +577,7 @@ export default function AdminDashboard() {
             </div>
           )}
 
-          {/* Placeholders for Records */}
+          {/* PLACEHOLDER TABS */}
           {['Courses', 'Blocks', 'Faculty', 'Room'].includes(tab) && (
             <div className="flex flex-col items-center justify-center h-64 text-gray-400">
               <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-4">

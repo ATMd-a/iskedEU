@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import API from '../api'
 import { GraduationCap, Zap, Moon, Sun } from 'lucide-react'
+import logo from '../assets/logoisked.png'
 
 export default function Login() {
   const [username, setUsername] = useState('')
@@ -69,23 +70,26 @@ export default function Login() {
 
         {/* Left Section: Branding & Features */}
         <div className="w-full md:w-[55%] p-12 md:pl-24 md:pr-12 flex flex-col justify-center">
-          <div className="mb-12 flex items-center">
-            <GraduationCap className="w-8 h-8 mr-2 text-yellow-500" />
-            <span className="text-4xl font-bold tracking-tight text-orange-400">Isked</span>
-            <Zap className="w-8 h-8 text-yellow-500 mx-1" fill="currentColor" />
-            <span className="text-4xl font-bold tracking-tight text-red-800 dark:text-red-700">EU</span>
+        
+        {/* Logo Container */}
+          <div className="mb-8 flex items-center">
+            <img 
+            src={logo} 
+            alt="IskedEU Logo" 
+            className="h-20 w-auto object-contain max-w-[680px]" 
+            />
           </div>
 
-          <h1 className="text-5xl md:text-6xl font-bold text-black dark:text-white mb-6 uppercase tracking-tight">
+          <h1 className="text-8xl md:text-6xl font-bold text-black dark:text-white mb-6 uppercase tracking-tight">
             Welcome to IskedEU
           </h1>
-          <p className="text-lg text-gray-900 dark:text-gray-200 mb-16 max-w-lg leading-relaxed">
+          <p className="text-xl text-gray-900 dark:text-gray-200 mb-16 max-w-lg leading-relaxed">
             Generate optimized class schedules, manage faculty and resources, and resolve conflicts in one system
           </p>
 
           <div>
-            <h3 className="text-sm text-gray-700 dark:text-gray-400 mb-2">Features</h3>
-            <ul className="space-y-1 text-sm text-gray-900 dark:text-gray-300 list-disc list-inside ml-1">
+            <h3 className="text-base text-gray-700 dark:text-gray-400 mb-2">Features</h3>
+            <ul className="space-y-1 text-base text-gray-900 dark:text-gray-300 list-disc list-inside ml-1">
               <li>Automated schedule generation</li>
               <li>Conflict detection and resolution</li>
               <li>Real-time validation</li>
@@ -98,7 +102,7 @@ export default function Login() {
           
           <div className="w-full max-w-md bg-[#fafafa] dark:bg-[#1a1a1a] rounded-xl shadow-2xl border border-gray-300 dark:border-gray-700 mb-8 overflow-hidden transition-colors duration-300">
             <div className="px-8 py-5 border-b border-gray-300 dark:border-gray-700">
-              <h2 className="text-gray-800 dark:text-gray-200 text-sm font-medium">Log in to your department account</h2>
+              <h2 className="text-gray-800 dark:text-gray-200 text-base font-medium">Log in to your department account</h2>
             </div>
             
             <form onSubmit={handleLogin} className="p-8 space-y-6">

@@ -13,7 +13,7 @@ from models_db import DeptPattern, DeptScheduleConfig
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
-DEPARTMENTS = ["CAS", "CBA", "CCMS"]
+DEPARTMENTS = []
 
 
 @router.get("/status")
