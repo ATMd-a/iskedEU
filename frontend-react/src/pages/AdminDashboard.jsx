@@ -3,6 +3,7 @@ import Navbar from '../components/Navbar'
 import ScheduleTabs from '../components/ScheduleTabs'
 import AgentInsights from '../components/AgentInsights'
 import API from '../api'
+import logo from '../assets/logoisked.png'
 import {
   RefreshCw, Play, Plus, Trash2, Users, Calendar, BarChart3,
   Home, Building, BookOpen, Layers, Clock, Settings, Moon, Sun, LogOut,
@@ -148,22 +149,25 @@ export default function AdminDashboard() {
   const totalSubjects = Object.values(status).reduce((acc, curr) => acc + (curr.total_subjects || 0), 0)
   const totalFaculty = Object.values(status).reduce((acc, curr) => acc + (curr.faculty || 0), 0)
   const totalRooms = Object.values(status).reduce((acc, curr) => acc + (curr.rooms || 0), 0)
-  const totalBlocks = '—'
+  const totalBlocks = Object.values(status).reduce((acc, curr) => acc + (curr.total_blocks || 0), 0)
 
   return (
     <div className={`min-h-screen font-sans`}>
       <div className="flex h-screen bg-gray-50 dark:bg-[#111111] overflow-hidden transition-colors duration-300">
 
         {/* SIDEBAR */}
-        <div className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-maroon-800 dark:bg-[#1a1a1a] text-white transition-all duration-300 flex flex-col shrink-0 z-20 border-r border-transparent dark:border-[#222]`}>
-          {/* Logo / Header */}
-          <div className="h-16 flex items-center px-4 gap-3 border-b border-maroon-700 dark:border-[#333]">
-            <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-1 hover:bg-maroon-700 dark:hover:bg-[#333] rounded transition">
+        <div className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-maroon-800 text-white transition-all duration-300 flex flex-col`}>
+          <div className="h-16 flex items-center px-4 gap-3 border-b border-maroon-700">
+            <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-1 hover:bg-maroon-700 rounded transition shrink-0">
               <Menu className="w-5 h-5 text-white" />
             </button>
             {sidebarOpen && (
-              <div className="font-bold text-lg flex items-center gap-1">
-                Isked <span className="text-yellow-400">⚡</span> EU
+              <div className="flex-1 flex items-center justify-start overflow-hidden">
+                <img 
+                  src={logo} 
+                  alt="IskedEU Logo" 
+                  className="h-8 w-auto object-contain max-w-full" 
+                />
               </div>
             )}
           </div>
@@ -244,55 +248,59 @@ export default function AdminDashboard() {
                   <StatCard value={totalRooms || '0'} label="Rooms" />
                 </div>
 
-                {/* 3 Columns Layout */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* Main Content Layout: Left = Department Readiness (Top) + Recent Activity (Bottom), Right = Thin Quick Setup & Export */}
+                <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
 
-                  {/* Column 1: Recent Activity */}
-                  <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm transition-colors duration-300">
-                    <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Recent Activity</h3>
-                    <div className="space-y-4">
-                      <ActivityItem title="Department set the status as Ready" date="Mar 12, 2025 11:00 am" />
-                      <ActivityItem title="Fix the lack of faculty in Animation" date="Mar 12, 2025 11:00 am" />
-                      <ActivityItem title="Uploaded a Faculty File" date="Mar 12, 2025 11:00 am" />
-                    </div>
-                  </div>
+                  {/* LEFT SECTION (Row-by-Row Stack) — Takes 3 columns */}
+                  <div className="lg:col-span-3 flex flex-col gap-6">
 
-                  {/* Column 2: Department Readiness */}
-                  <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm transition-colors duration-300">
-                    <div className="flex justify-between items-center mb-4">
-                      <h3 className="font-bold text-gray-800 dark:text-white text-sm">Department Readiness</h3>
-                      <button onClick={loadStatus} className="text-gray-400 dark:text-gray-500 hover:text-maroon-600 dark:hover:text-white transition">
-                        <RefreshCw className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <div className="space-y-3">
-                      {Object.entries(status).length === 0 && (
-                        <div className="text-sm text-gray-400 dark:text-gray-500 py-4 text-center">No department data.</div>
-                      )}
-                      {Object.entries(status).map(([dept, d]) => (
-                        <div key={dept} className="flex items-center justify-between p-3 border border-gray-100 dark:border-[#333] rounded-lg hover:bg-gray-50 dark:hover:bg-[#222] transition">
-                          <div>
-                            <div className="font-bold text-gray-800 dark:text-white">{dept}</div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400 truncate w-32 md:w-48">
-                              {d.programs?.join(', ') || 'Department'}
-                            </div>
-                          </div>
-                          <span className={`text-xs px-3 py-1 rounded-full font-bold ${d.ready ? 'bg-green-600 dark:bg-green-900/50 text-white dark:text-green-400' : 'bg-red-700 dark:bg-red-900/50 text-white dark:text-red-400'
-                            }`}>
-                            {d.ready ? 'Ready' : 'Not Ready'}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Column 3: Quick Setup & Export */}
-                  <div className="space-y-6">
-                    {/* Quick Set up */}
+                    {/* 1. Department Readiness (Top) */}
                     <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm transition-colors duration-300">
+                      <div className="flex justify-between items-center mb-4">
+                        <h3 className="font-bold text-gray-800 dark:text-white text-sm">Department Readiness</h3>
+                        <button onClick={loadStatus} className="text-gray-400 dark:text-gray-500 hover:text-maroon-600 dark:hover:text-white transition">
+                          <RefreshCw className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div className="space-y-3">
+                        {Object.entries(status).length === 0 && (
+                          <div className="text-sm text-gray-400 dark:text-gray-500 py-4 text-center">No department data.</div>
+                        )}
+                        {Object.entries(status).map(([dept, d]) => (
+                          <div key={dept} className="flex items-center justify-between p-3 border border-gray-100 dark:border-[#333] rounded-lg hover:bg-gray-50 dark:hover:bg-[#222] transition">
+                            <div>
+                              <div className="font-bold text-gray-800 dark:text-white">{dept}</div>
+                              <div className="text-xs text-gray-500 dark:text-gray-400">
+                                {d.programs?.join(', ') || 'Department'}
+                              </div>
+                            </div>
+                            <span className={`text-xs px-3 py-1 rounded-full font-bold ${d.ready ? 'bg-green-600 dark:bg-green-900/50 text-white dark:text-green-400' : 'bg-red-700 dark:bg-red-900/50 text-white dark:text-red-400'
+                              }`}>
+                              {d.ready ? 'Ready' : 'Not Ready'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* 2. Recent Activity (Bottom) */}
+                    <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm transition-colors duration-300">
+                      <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Recent Activity</h3>
+                      <div className="space-y-4">
+                        <ActivityItem title="Department set the status as Ready" date="Mar 12, 2025 11:00 am" />
+                        <ActivityItem title="Fix the lack of faculty in Animation" date="Mar 12, 2025 11:00 am" />
+                        <ActivityItem title="Uploaded a Faculty File" date="Mar 12, 2025 11:00 am" />
+                      </div>
+                    </div>
+
+                  </div>
+
+                  {/* RIGHT SECTION: Quick Set up & Quick Export — Takes 1 column */}
+                  <div className="lg:col-span-1 space-y-6">
+                    {/* Quick Set up */}
+                    <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-4 shadow-sm transition-colors duration-300">
                       <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Quick Set up</h3>
                       <div className="space-y-2">
-                        <QuickLink title="Academic Term" subtitle="Manage in Settings" />
                         <QuickLink title="Academic Term" subtitle="Manage in Settings" />
                         <QuickLink title="LLM API" subtitle="Manage in Settings" />
                         <QuickLink title="Others" subtitle="Manage in Settings" />
@@ -300,7 +308,7 @@ export default function AdminDashboard() {
                     </div>
 
                     {/* Quick Export */}
-                    <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm transition-colors duration-300">
+                    <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-4 shadow-sm transition-colors duration-300">
                       <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Quick Export</h3>
                       <div className="space-y-2">
                         <QuickLink title="Courses" subtitle="Recorded data" icon={<BookOpen className="w-4 h-4 text-red-500 dark:text-red-400" />} />

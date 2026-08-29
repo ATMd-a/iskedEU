@@ -146,7 +146,7 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
                     "reason": "SUBJECT_NOT_FOUND"
                 })
 
-        block_subjects.sort(key=lambda s: PRIORITY_MAP.get(s.priority, 99))
+        block_subjects.sort(key=lambda s: PRIORITY_MAP.get((s.priority or "").lower(), 99))
 
         subject_dept = block.dept_code
         dept_cfg = dept_configs.get(subject_dept, {})

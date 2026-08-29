@@ -1,6 +1,6 @@
 from services.metrics import SYSTEM_METRICS
 
-DEBUG = True
+DEBUG = False
 
 def check_room_access(subject, room):
     if subject.dept_code == room.dept_code:
@@ -50,8 +50,8 @@ class CSP:
         # -------------------------
         # 1. faculty specialization
         # -------------------------
-        faculty_set = set([x.strip().lower() for x in f.specialization])
-        subject_set = set([x.strip().lower() for x in s.specializations])
+        faculty_set = set([x.strip().lower() for x in (f.specialization or [])])
+        subject_set = set([x.strip().lower() for x in (s.specializations or [])])
 
         if not faculty_set & subject_set:
             if DEBUG: print("FAIL: specialization")
@@ -60,8 +60,8 @@ class CSP:
         # -------------------------
         # 2. room must match subject tag
         # -------------------------
-        room_set = set([x.strip().lower() for x in r.room_tag])
-        subject_room_set = set([x.strip().lower() for x in s.room_tags])
+        room_set = set([x.strip().lower() for x in (r.room_tag or [])])
+        subject_room_set = set([x.strip().lower() for x in (s.room_tags or [])])
 
         if not room_set & subject_room_set:
             if DEBUG:
@@ -88,7 +88,7 @@ class CSP:
             # Allow ±30 min tolerance on start boundary, exact on end
             return (a_start <= s_start + 30) and (a_end >= s_end)
 
-        if not any(avail_covers_slot(avail, t) for avail in f.availability):
+        if f.availability and not any(avail_covers_slot(avail, t) for avail in f.availability):
             return False, "faculty unavailable"
 
         # -------------------------
