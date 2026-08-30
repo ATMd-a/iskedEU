@@ -50,45 +50,76 @@ class CSP:
         # -------------------------
         # 1. faculty specialization
         # -------------------------
-        faculty_set = set([x.strip().lower() for x in (f.specialization or [])])
+        # Only enforce this when the SUBJECT actually requires a
+        # specialization. Most subjects (general ed, core courses) have no
+        # specialization tag at all — that means "any qualified faculty is
+        # fine," not "impossible to satisfy." An empty requirement list must
+        # never be treated as a requirement of zero overlap.
         subject_set = set([x.strip().lower() for x in (s.specializations or [])])
-
-        if not faculty_set & subject_set:
-            if DEBUG: print("FAIL: specialization")
-            return False, "faculty-subject mismatch"
+        if subject_set:
+            faculty_set = set([x.strip().lower() for x in (f.specialization or [])])
+            if not faculty_set & subject_set:
+                if DEBUG: print("FAIL: specialization")
+                return False, "faculty-subject mismatch"
 
         # -------------------------
         # 2. room must match subject tag
         # -------------------------
-        room_set = set([x.strip().lower() for x in (r.room_tag or [])])
+        # Same principle: only enforce a room-tag match when the subject
+        # actually requires one (e.g. "lab"). A subject with no room_tags
+        # can be held in any suitable room.
         subject_room_set = set([x.strip().lower() for x in (s.room_tags or [])])
+        if subject_room_set:
+            room_set = set([x.strip().lower() for x in (r.room_tag or [])])
+            if not room_set & subject_room_set:
+                if DEBUG:
+                    print(f"FAIL: room tag | subject={s.code} needs={s.room_tags} room={r.name} has={r.room_tag}")
+                return False, "room not suitable"
 
-        if not room_set & subject_room_set:
-            if DEBUG:
-                print(f"FAIL: room tag | subject={s.code} needs={s.room_tags} room={r.name} has={r.room_tag}")
-            return False, "room not suitable"
-
-# -------------------------
+        # -------------------------
         # 3. faculty availability (RANGE CHECK)
         # -------------------------
+        # A class slot's day code is a fixed meeting pattern: MW always
+        # means "meets Monday AND Wednesday," TTH always means "meets
+        # Tuesday AND Thursday." Faculty availability is entered per
+        # individual day (M, T, W, TH, F, SAT, SUN), since one faculty
+        # member's free hours can genuinely differ day to day. To satisfy
+        # a compound slot, the faculty needs a matching window on EVERY
+        # individual day in that pattern — not a string match against the
+        # compound code itself, which single-day entries could never pass.
         def to_minutes(t):
             h, m = map(int, t.split(":"))
             return h * 60 + m
 
-        def avail_covers_slot(avail, slot):
-            # Normalize compound day codes: MWF → MW, TTH stays TTH
-            avail_day = avail.day.replace("F", "").replace("MWF", "MW").replace("TTHF", "TTH")
-            slot_day = slot.day
-            if avail_day != slot_day:
-                return False
-            a_start = to_minutes(avail.start)
-            a_end   = to_minutes(avail.end)
-            s_start = to_minutes(slot.start)
-            s_end   = to_minutes(slot.end)
-            # Allow ±30 min tolerance on start boundary, exact on end
-            return (a_start <= s_start + 30) and (a_end >= s_end)
+        COMPOUND_DAYS = {
+            "MW": ["M", "W"],
+            "TTH": ["T", "TH"],
+            "F": ["F"],
+            "SAT": ["SAT"],
+            "SUN": ["SUN"],
+        }
 
-        if f.availability and not any(avail_covers_slot(avail, t) for avail in f.availability):
+        def avail_covers_slot(faculty_availability, slot):
+            required_days = COMPOUND_DAYS.get(slot.day, [slot.day])
+            s_start = to_minutes(slot.start)
+            s_end = to_minutes(slot.end)
+
+            for req_day in required_days:
+                covered = False
+                for avail in faculty_availability:
+                    if avail.day.strip().upper() != req_day:
+                        continue
+                    a_start = to_minutes(avail.start)
+                    a_end = to_minutes(avail.end)
+                    # Allow ±30 min tolerance on start boundary, exact on end
+                    if a_start <= s_start + 30 and a_end >= s_end:
+                        covered = True
+                        break
+                if not covered:
+                    return False
+            return True
+
+        if f.availability and not avail_covers_slot(f.availability, t):
             return False, "faculty unavailable"
 
         # -------------------------
