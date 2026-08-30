@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
-import API from '../api'
+import { useAuth } from '../../context/AuthContext'
+import API from '../../api'
 import { GraduationCap, Zap, Moon, Sun } from 'lucide-react'
 
 export default function Login() {

@@ -1,18 +1,18 @@
 import { useState, useEffect, useRef } from 'react'
-import { useAuth } from '../context/AuthContext'
-import API from '../api'
+import { useAuth } from '../../context/AuthContext'
+import API from '../../api'
 import {
   Home, Play, BookOpen, Layers, Users, Building,
   Calendar, AlertTriangle, Clock, Moon, Sun, LogOut, Menu,
   Plus, ChevronRight, MessageSquare, Download, Pencil, Trash2, ChevronDown, Search, X, Upload
 } from 'lucide-react'
-import FacultyTab from '../components/FacultyTab'
-import RoomTab from '../components/RoomTab'
-import BlocksTab from '../components/BlocksTab'
-import ScheduleTab from '../components/ScheduleTab'
-import ConflictsTab from '../components/ConflictsTab'
-import AuditTab from '../components/AuditTab'
-import SchedulerFlow from '../components/SchedulerFlow'
+import FacultyTab from '../../components/secretary/FacultyTab'
+import RoomTab from '../../components/secretary/RoomTab'
+import BlocksTab from '../../components/secretary/BlocksTab'
+import ScheduleTab from '../../components/shared/ScheduleTab'
+import ConflictsTab from '../../components/secretary/ConflictsTab'
+import AuditTab from '../../components/shared/AuditTab'
+import SchedulerFlow from '../../components/secretary/SchedulerFlow'
 
 const DEPT_NAMES = {
   'CCMS': 'College of Computing and Multimedia Studies',

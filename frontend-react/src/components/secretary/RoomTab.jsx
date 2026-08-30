@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import API from '../api'
+import API from '../../api'
 import { Plus, Download, Trash2, Search, X, Upload, Pencil } from 'lucide-react'
 
 export default function RoomTab({ dept }) {

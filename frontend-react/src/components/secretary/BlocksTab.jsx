@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import API from '../api'
+import API from '../../api'
 import { Plus, Download, Trash2, Search, X, Pencil } from 'lucide-react'
 
 export default function BlocksTab({ dept }) {
@@ -7,7 +7,7 @@ export default function BlocksTab({ dept }) {
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
-  
+
   const [formData, setFormData] = useState({
     block_code: '',
     program: '',
@@ -98,14 +98,14 @@ export default function BlocksTab({ dept }) {
             <Download className="w-4 h-4" />
             Export
           </button>
-          <button 
+          <button
             onClick={handleDeleteAll}
             className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm"
           >
             <Trash2 className="w-4 h-4" />
             Clear Data
           </button>
-          <button 
+          <button
             onClick={() => setShowAddModal(true)}
             className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm"
           >
@@ -117,16 +117,16 @@ export default function BlocksTab({ dept }) {
 
       {/* Main Table Card */}
       <div className="bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-xl shadow-sm overflow-hidden flex flex-col transition-colors duration-300">
-        
+
         {/* Filters */}
         <div className="p-4 border-b border-gray-200 dark:border-[#333] flex flex-wrap gap-4 bg-white dark:bg-[#1a1a1a]">
           <div className="relative flex-1 min-w-[200px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input 
-              type="text" 
+            <input
+              type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Blocks..." 
+              placeholder="Search Blocks..."
               className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
             />
           </div>
@@ -188,19 +188,19 @@ export default function BlocksTab({ dept }) {
         {/* Pagination / Footer */}
         <div className="p-4 border-t border-gray-200 dark:border-[#333] flex justify-between items-center bg-gray-50 dark:bg-[#1a1a1a] transition-colors">
           <span className="text-xs text-gray-500 dark:text-gray-400">
-            {filteredBlocks.length > 0 
-              ? `Showing ${(currentPage - 1) * rowsPerPage + 1} to ${Math.min(currentPage * rowsPerPage, filteredBlocks.length)} of ${filteredBlocks.length} entries` 
+            {filteredBlocks.length > 0
+              ? `Showing ${(currentPage - 1) * rowsPerPage + 1} to ${Math.min(currentPage * rowsPerPage, filteredBlocks.length)} of ${filteredBlocks.length} entries`
               : 'No entries'}
           </span>
           <div className="flex gap-2">
-            <button 
+            <button
               onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
               disabled={currentPage === 1 || filteredBlocks.length === 0}
               className="bg-white dark:bg-[#222] border border-gray-300 dark:border-[#444] text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#333] text-xs font-medium px-4 py-2 rounded-lg transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Previous
             </button>
-            <button 
+            <button
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
               disabled={currentPage >= totalPages || filteredBlocks.length === 0}
               className="bg-red-800 dark:bg-red-700 hover:bg-red-900 dark:hover:bg-red-600 text-white text-xs font-medium px-4 py-2 rounded-lg transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
@@ -213,48 +213,56 @@ export default function BlocksTab({ dept }) {
 
       {/* Add Block Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-xl w-full max-w-2xl border border-gray-200 dark:border-[#333]">
-            <div className="flex justify-between items-center p-6 border-b border-gray-200 dark:border-[#333]">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Add Block</h2>
-              <button onClick={() => setShowAddModal(false)} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
-                <X className="w-5 h-5" />
-              </button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col">
+            <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Add a Block</h2>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setShowAddModal(false)}
+                  className="px-5 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222] transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAddBlock}
+                  className="px-5 py-2 bg-maroon-800 hover:bg-maroon-900 text-white rounded-lg font-bold shadow-sm transition-colors"
+                >
+                  Save
+                </button>
+              </div>
             </div>
-            <form onSubmit={handleAddBlock} className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+
+            <form onSubmit={handleAddBlock} className="p-8">
+              <div className="grid grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Block Code</label>
-                  <input required type="text" value={formData.block_code} onChange={e => setFormData({...formData, block_code: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Block Code</label>
+                  <input required type="text" placeholder="e.g. CSSTSE01" value={formData.block_code} onChange={e => setFormData({ ...formData, block_code: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Program</label>
-                  <input required type="text" value={formData.program} onChange={e => setFormData({...formData, program: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Number of Students</label>
+                  <input required type="number" placeholder="40" value={formData.students} onChange={e => setFormData({ ...formData, students: parseInt(e.target.value) })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Track</label>
-                  <input type="text" value={formData.track} onChange={e => setFormData({...formData, track: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Program</label>
+                  <input required type="text" placeholder="e.g. BSCS" value={formData.program} onChange={e => setFormData({ ...formData, program: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Year Level</label>
-                  <input required type="number" value={formData.year_level} onChange={e => setFormData({...formData, year_level: parseInt(e.target.value)})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Track</label>
+                  <input type="text" placeholder="e.g. SE" value={formData.track} onChange={e => setFormData({ ...formData, track: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Semester</label>
-                  <input required type="number" value={formData.semester} onChange={e => setFormData({...formData, semester: parseInt(e.target.value)})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Year Level</label>
+                  <input required type="number" placeholder="1" value={formData.year_level} onChange={e => setFormData({ ...formData, year_level: parseInt(e.target.value) })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Students</label>
-                  <input required type="number" value={formData.students} onChange={e => setFormData({...formData, students: parseInt(e.target.value)})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Semester</label>
+                  <input required type="number" placeholder="1" value={formData.semester} onChange={e => setFormData({ ...formData, semester: parseInt(e.target.value) })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Parent Block</label>
-                  <input type="text" value={formData.parent_block} onChange={e => setFormData({...formData, parent_block: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Parent Block</label>
+                  <input type="text" placeholder="Optional" value={formData.parent_block} onChange={e => setFormData({ ...formData, parent_block: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
                 </div>
-              </div>
-              <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-[#333]">
-                <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#222] rounded-lg transition">Cancel</button>
-                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm">Save Block</button>
               </div>
             </form>
           </div>

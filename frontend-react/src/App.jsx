@@ -1,8 +1,8 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
-import Login from './pages/Login'
-import AdminDashboard from './pages/AdminDashboard'
-import SecretaryDashboard from './pages/SecretaryDashboard'
+import Login from './pages/auth/Login'
+import AdminDashboard from './pages/admin/AdminDashboard'
+import SecretaryDashboard from './pages/secretary/SecretaryDashboard'
 
 function ProtectedRoute({ children, role }) {
   const { user } = useAuth()

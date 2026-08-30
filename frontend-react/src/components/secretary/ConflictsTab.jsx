@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import API from '../api'
+import API from '../../api'
 import { AlertTriangle, ChevronRight, MessageSquare, Check, RotateCw, AlertCircle } from 'lucide-react'
 
 export default function ConflictsTab({ dept }) {

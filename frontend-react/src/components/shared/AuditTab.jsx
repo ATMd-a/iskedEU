@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import API from '../api'
+import API from '../../api'
 import { AlertTriangle, Download, ChevronRight, ChevronLeft } from 'lucide-react'
 
 export default function AuditTab({ dept }) {

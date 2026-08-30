@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
-import Navbar from '../components/Navbar'
-import ScheduleTabs from '../components/ScheduleTabs'
-import AgentInsights from '../components/AgentInsights'
-import API from '../api'
+import Navbar from '../../components/shared/Navbar'
+import ScheduleTabs from '../../components/admin/ScheduleTabs'
+import AgentInsights from '../../components/admin/AgentInsights'
+import API from '../../api'
 import {
   RefreshCw, Play, Plus, Trash2, Users, Calendar, BarChart3,
   Home, Building, BookOpen, Layers, Clock, Settings, Moon, Sun, LogOut,
