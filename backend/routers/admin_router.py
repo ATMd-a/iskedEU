@@ -188,6 +188,17 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
                    "faculty/rooms and click Ready before running the schedule."
         )
 
+    # Diagnostic: print exactly what's about to be scheduled. If the run
+    # finishes instantly with no assignments, one of these counts being 0
+    # tells us immediately which piece is missing, instead of guessing.
+    print(
+        f"[run_schedule] ready_depts={ready_depts} "
+        f"subjects={len(all_subjects)} blocks={len(all_blocks)} "
+        f"curricula={len(all_curricula)} "
+        f"faculty={ {d: len(v) for d, v in faculty_by_dept.items()} } "
+        f"rooms={ {d: len(v) for d, v in rooms_by_dept.items()} }"
+    )
+
     orchestrator = OrchestratorAgent()
     result, trace, conflicts, metrics, agent_output = orchestrator.run(
         all_subjects, faculty_by_dept, rooms_by_dept,
@@ -395,4 +406,3 @@ def reset_all(db: Session = Depends(get_db), current_user=Depends(require_admin)
     db.query(DeptReady).delete()
     db.commit()
     return {"status": "cleared", "message": "All schedule data, faculty, rooms, and ready status cleared"}
-

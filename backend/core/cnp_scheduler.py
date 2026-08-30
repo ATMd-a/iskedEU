@@ -87,6 +87,7 @@ def get_timeslots_for_subject(subject, dept_config, pattern):
 def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semester, dept_configs=None):
 
     print("START CNP")
+    print(f"[run_cnp] subjects={len(subjects)} blocks={len(blocks)} curricula={len(curricula)} semester={semester}")
 
     SYSTEM_METRICS["schedule_start"] = time.time()
 
