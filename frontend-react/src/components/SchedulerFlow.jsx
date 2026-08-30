@@ -20,6 +20,7 @@ export default function SchedulerFlow({ dept }) {
   // --- Curriculum Step ---
   const [curricula, setCurricula] = useState([])
   const [activeCurriculaCodes, setActiveCurriculaCodes] = useState([])
+  const [selectedCurriculumCode, setSelectedCurriculumCode] = useState(null)
   const [courses, setCourses] = useState([])
   const [showLoadModal, setShowLoadModal] = useState(false)
   const [showUploadModal, setShowUploadModal] = useState(false)
@@ -35,6 +36,7 @@ export default function SchedulerFlow({ dept }) {
   // --- Blocks Step ---
   // blockCounts: { [programCode]: { [year]: number } }
   const [blockCounts, setBlockCounts] = useState({})
+  const [selectedBlockCode, setSelectedBlockCode] = useState(null)
 
   // --- Faculty Step ---
   const [faculty, setFaculty] = useState([])
@@ -84,6 +86,8 @@ export default function SchedulerFlow({ dept }) {
 
   useEffect(() => { fetchCurricula() }, [dept])
 
+  useEffect(() => { setCurrPage(1) }, [selectedCurriculumCode, yearFilter, semFilter])
+
   useEffect(() => {
     if (currentStep === 2) fetchFaculty()
     if (currentStep === 3) fetchRooms()
@@ -101,6 +105,12 @@ export default function SchedulerFlow({ dept }) {
       })
       setCourses(combined)
 
+      // Default the active tab to the first loaded curriculum, or keep the
+      // current one if it's still in the loaded set.
+      setSelectedCurriculumCode(prev =>
+        prev && activeCurriculaCodes.includes(prev) ? prev : activeCurriculaCodes[0]
+      )
+
       // Init block counts from year levels found in courses
       const newCounts = {}
       activeCurriculaCodes.forEach(code => {
@@ -111,8 +121,15 @@ export default function SchedulerFlow({ dept }) {
         }
       })
       setBlockCounts(newCounts)
+
+      // Default the blocks-step tab too, same rule as the curriculum tab.
+      setSelectedBlockCode(prev =>
+        prev && activeCurriculaCodes.includes(prev) ? prev : activeCurriculaCodes[0]
+      )
     } else {
       setCourses([])
+      setSelectedCurriculumCode(null)
+      setSelectedBlockCode(null)
     }
   }, [activeCurriculaCodes, curricula])
 
@@ -142,7 +159,17 @@ export default function SchedulerFlow({ dept }) {
     }
   }
 
+  // Specializations/room_tags come back as an array from file-uploaded
+  // subjects, but as a raw string from manually-added ones (schema
+  // mismatch on the backend) — handle both so the table never crashes.
+  const tagsToText = (val) => {
+    if (Array.isArray(val)) return val.length ? val.join(', ') : '—'
+    if (typeof val === 'string') return val.trim() ? val : '—'
+    return '—'
+  }
+
   const filteredCourses = courses.filter(c => {
+    if (selectedCurriculumCode && c._sourceProgram !== selectedCurriculumCode) return false
     if (yearFilter && c.year !== yearFilter) return false
     if (semFilter && c.sem !== semFilter) return false
     return true
@@ -308,12 +335,23 @@ export default function SchedulerFlow({ dept }) {
                   </button>
                 </div>
                 <div className="space-y-3">
-                  {curricula.filter(c => activeCurriculaCodes.includes(c.program_code)).map(prog => (
-                    <div key={prog.program_code} className="p-4 rounded-xl border bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-900/50">
-                      <h3 className="font-bold text-maroon-800 dark:text-red-400">{prog.program_code}</h3>
-                      <p className="text-xs text-gray-500 mt-1">{prog.subjects?.length || 0} courses</p>
-                    </div>
-                  ))}
+                  {curricula.filter(c => activeCurriculaCodes.includes(c.program_code)).map(prog => {
+                    const isSelected = selectedCurriculumCode === prog.program_code
+                    return (
+                      <button
+                        key={prog.program_code}
+                        onClick={() => setSelectedCurriculumCode(prog.program_code)}
+                        className={`w-full text-left p-4 rounded-xl border transition ${
+                          isSelected
+                            ? 'bg-maroon-800 border-maroon-800 shadow-sm'
+                            : 'bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-900/50 hover:border-maroon-400'
+                        }`}
+                      >
+                        <h3 className={`font-bold ${isSelected ? 'text-white' : 'text-maroon-800 dark:text-red-400'}`}>{prog.program_code}</h3>
+                        <p className={`text-xs mt-1 ${isSelected ? 'text-red-100' : 'text-gray-500'}`}>{prog.subjects?.length || 0} courses</p>
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
 
@@ -322,8 +360,8 @@ export default function SchedulerFlow({ dept }) {
                 <div className="p-5 border-b border-gray-100 dark:border-[#333]">
                   <div className="flex justify-between items-start mb-4">
                     <div>
-                      <h2 className="text-lg font-bold text-gray-900 dark:text-white">{activeCurriculaCodes.join(', ')}</h2>
-                      <p className="text-sm text-gray-500">{courses.length} courses total</p>
+                      <h2 className="text-lg font-bold text-gray-900 dark:text-white">{selectedCurriculumCode || activeCurriculaCodes.join(', ')}</h2>
+                      <p className="text-sm text-gray-500">{filteredCourses.length} of {courses.filter(c => c._sourceProgram === selectedCurriculumCode).length} courses shown</p>
                     </div>
                     <button onClick={() => setActiveCurriculaCodes([])} className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition">
                       <Trash2 className="w-5 h-5" />
@@ -374,9 +412,9 @@ export default function SchedulerFlow({ dept }) {
                             <div className="font-medium text-gray-800 dark:text-gray-200">{c.name}</div>
                             <div className="text-xs text-gray-500">{c.units} units</div>
                           </td>
-                          <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{c.specialization || '—'}</td>
+                          <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{tagsToText(c.specializations)}</td>
                           <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{c.subject_type || '—'}</td>
-                          <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{c.room_tag || '—'}</td>
+                          <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{tagsToText(c.room_tags)}</td>
                           <td className="px-5 py-3 flex gap-1 opacity-0 group-hover:opacity-100 transition">
                             <button onClick={() => setEditingCourse(c)} className="p-1 text-gray-400 hover:text-blue-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444]"><Edit2 className="w-3 h-3" /></button>
                             <button onClick={() => handleDeleteCourse(c.code)} className="p-1 text-gray-400 hover:text-red-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444]"><Trash2 className="w-3 h-3" /></button>
@@ -411,11 +449,20 @@ export default function SchedulerFlow({ dept }) {
                   {activeCurriculaCodes.map(code => {
                     const prog = curricula.find(c => c.program_code === code)
                     const years = [...new Set((prog?.subjects || []).map(s => s.year).filter(Boolean))].sort()
+                    const isSelected = selectedBlockCode === code
                     return (
-                      <div key={code} className="p-4 rounded-xl border bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-900/50">
-                        <h3 className="font-bold text-maroon-800 dark:text-red-400 mb-2">{code}</h3>
-                        <p className="text-xs text-gray-500">{years.length} year levels</p>
-                      </div>
+                      <button
+                        key={code}
+                        onClick={() => setSelectedBlockCode(code)}
+                        className={`w-full text-left p-4 rounded-xl border transition ${
+                          isSelected
+                            ? 'bg-maroon-800 border-maroon-800 shadow-sm'
+                            : 'bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-900/50 hover:border-maroon-400'
+                        }`}
+                      >
+                        <h3 className={`font-bold ${isSelected ? 'text-white' : 'text-maroon-800 dark:text-red-400'}`}>{code}</h3>
+                        <p className={`text-xs ${isSelected ? 'text-red-100' : 'text-gray-500'}`}>{years.length} year levels</p>
+                      </button>
                     )
                   })}
                 </div>
@@ -423,61 +470,60 @@ export default function SchedulerFlow({ dept }) {
 
               <div className="flex-1 bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-2xl shadow-sm overflow-hidden">
                 <div className="flex justify-between items-center p-5 border-b border-gray-100 dark:border-[#333]">
-                  <h2 className="font-bold text-gray-900 dark:text-white">Blocks per Year Level</h2>
+                  <h2 className="font-bold text-gray-900 dark:text-white">Blocks per Year Level — {selectedBlockCode}</h2>
                   <button onClick={() => setCurrentStep(2)} disabled={!canAdvance()} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
                     Confirm & Next →
                   </button>
                 </div>
-                <div className="p-6 space-y-8">
-                  {activeCurriculaCodes.map(code => {
+                <div className="p-6">
+                  {(() => {
+                    const code = selectedBlockCode
                     const prog = curricula.find(c => c.program_code === code)
                     const years = [...new Set((prog?.subjects || []).map(s => s.year).filter(Boolean))].sort()
+                    if (!code) return <p className="text-sm text-gray-400">No curriculum selected.</p>
                     return (
-                      <div key={code}>
-                        <h3 className="font-bold text-maroon-800 dark:text-red-400 text-lg mb-4">{code}</h3>
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                          {years.map(y => (
-                            <div key={y} className="bg-gray-50 dark:bg-[#222] rounded-xl border border-gray-200 dark:border-[#333] p-4 flex flex-col items-center gap-3">
-                              <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">
-                                Year {y} {y===1?'(1st)':y===2?'(2nd)':y===3?'(3rd)':'(4th)'}
-                              </span>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  onClick={() => {
-                                    const cur = blockCounts[code]?.[y] || 1
-                                    if (cur <= 1) return
-                                    setBlockCounts(prev => ({ ...prev, [code]: { ...prev[code], [y]: cur - 1 } }))
-                                  }}
-                                  className="w-8 h-8 rounded-full bg-white dark:bg-[#333] border border-gray-300 dark:border-[#444] font-bold text-lg flex items-center justify-center hover:bg-gray-100 transition"
-                                >−</button>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  value={blockCounts[code]?.[y] || 1}
-                                  onChange={e => {
-                                    const val = Math.max(1, parseInt(e.target.value) || 1)
-                                    setBlockCounts(prev => ({ ...prev, [code]: { ...prev[code], [y]: val } }))
-                                  }}
-                                  className="w-14 text-center border border-gray-300 dark:border-[#444] rounded-lg py-1.5 text-sm font-bold dark:bg-[#111] dark:text-white focus:outline-none focus:ring-2 focus:ring-maroon-500"
-                                />
-                                <button
-                                  onClick={() => {
-                                    const cur = blockCounts[code]?.[y] || 1
-                                    setBlockCounts(prev => ({ ...prev, [code]: { ...prev[code], [y]: cur + 1 } }))
-                                  }}
-                                  className="w-8 h-8 rounded-full bg-white dark:bg-[#333] border border-gray-300 dark:border-[#444] font-bold text-lg flex items-center justify-center hover:bg-gray-100 transition"
-                                >+</button>
-                              </div>
-                              <span className="text-xs text-gray-400">
-                                {blockCounts[code]?.[y] || 1} block{(blockCounts[code]?.[y] || 1) > 1 ? 's' : ''}
-                                {' '}(A{blockCounts[code]?.[y] > 1 ? `–${String.fromCharCode(64+(blockCounts[code]?.[y]||1))}` : ''})
-                              </span>
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        {years.map(y => (
+                          <div key={y} className="bg-gray-50 dark:bg-[#222] rounded-xl border border-gray-200 dark:border-[#333] p-4 flex flex-col items-center gap-3">
+                            <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+                              Year {y} {y===1?'(1st)':y===2?'(2nd)':y===3?'(3rd)':'(4th)'}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => {
+                                  const cur = blockCounts[code]?.[y] || 1
+                                  if (cur <= 1) return
+                                  setBlockCounts(prev => ({ ...prev, [code]: { ...prev[code], [y]: cur - 1 } }))
+                                }}
+                                className="w-8 h-8 rounded-full bg-white dark:bg-[#333] border border-gray-300 dark:border-[#444] font-bold text-lg flex items-center justify-center hover:bg-gray-100 transition"
+                              >−</button>
+                              <input
+                                type="number"
+                                min={1}
+                                value={blockCounts[code]?.[y] || 1}
+                                onChange={e => {
+                                  const val = Math.max(1, parseInt(e.target.value) || 1)
+                                  setBlockCounts(prev => ({ ...prev, [code]: { ...prev[code], [y]: val } }))
+                                }}
+                                className="w-14 text-center border border-gray-300 dark:border-[#444] rounded-lg py-1.5 text-sm font-bold dark:bg-[#111] dark:text-white focus:outline-none focus:ring-2 focus:ring-maroon-500"
+                              />
+                              <button
+                                onClick={() => {
+                                  const cur = blockCounts[code]?.[y] || 1
+                                  setBlockCounts(prev => ({ ...prev, [code]: { ...prev[code], [y]: cur + 1 } }))
+                                }}
+                                className="w-8 h-8 rounded-full bg-white dark:bg-[#333] border border-gray-300 dark:border-[#444] font-bold text-lg flex items-center justify-center hover:bg-gray-100 transition"
+                              >+</button>
                             </div>
-                          ))}
-                        </div>
+                            <span className="text-xs text-gray-400">
+                              {blockCounts[code]?.[y] || 1} block{(blockCounts[code]?.[y] || 1) > 1 ? 's' : ''}
+                              {' '}(A{blockCounts[code]?.[y] > 1 ? `–${String.fromCharCode(64+(blockCounts[code]?.[y]||1))}` : ''})
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     )
-                  })}
+                  })()}
                 </div>
               </div>
             </div>
