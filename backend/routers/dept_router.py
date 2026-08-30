@@ -286,6 +286,17 @@ def set_ready(dept: str, req: ReadyRequest, db: Session = Depends(get_db),
         if row:
             row.block_counts = block_counts
             db.commit()
+        else:
+            # Previously this silently did nothing: the department still
+            # got marked Ready with zero block_counts saved, which makes
+            # the scheduler produce zero blocks and finish instantly with
+            # no visible error. Surface it instead.
+            raise HTTPException(
+                status_code=400,
+                detail=f"No program '{program}' found under department '{dept}'. "
+                       f"Block counts were not saved — check that the program code "
+                       f"matches exactly what was uploaded in the subjects file."
+            )
 
     ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
     if ready_row:

@@ -63,6 +63,7 @@ class Curriculum:
     year_level: int
     semester: int
     subject_codes: List[str]
+    
 
 
 @dataclass

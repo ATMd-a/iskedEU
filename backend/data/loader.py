@@ -261,7 +261,7 @@ def load_rooms_from_excel(file_path):
         room_tags = [t.strip().lower() for t in str(data.get("room_tags") or "").split(",") if t.strip()]
 
         cross_raw = data.get("cross_dept_allowed")
-        cross_dept_allowed = str(cross_raw).strip() in ("1", "True", "true", "TRUE")
+        cross_dept_allowed = str(cross_raw).strip() in ("1", "True", "true", "TRUE", "1.0")
 
         rooms.append(Room(
             room_code=str(data["room_code"]).strip(),
