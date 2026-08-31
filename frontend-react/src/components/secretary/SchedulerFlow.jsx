@@ -976,8 +976,143 @@ export default function SchedulerFlow({ dept }) {
             </div>
           )}
           
+          {/* Step 5: Review */}
+          {currentStep === 5 && (
+            <div className="flex flex-col lg:flex-row gap-8 animate-in fade-in slide-in-from-right-4 duration-500 max-w-7xl mx-auto w-full">
+              {/* Left Sidebar: Summary */}
+              <div className="w-full lg:w-96 shrink-0 flex flex-col gap-4">
+                <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">Review</h1>
+                <p className="text-sm text-gray-600 dark:text-gray-400 mb-6 leading-relaxed">
+                  Here, you can review your inputted data and check if everything is ready for scheduling. The system analyzes your data and highlights any issues that need attention. Click "Mark as Ready" if you are done with the needed data.
+                </p>
+
+                <div className="bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-2xl shadow-sm overflow-hidden">
+                  <div className="p-5 border-b border-gray-100 dark:border-[#333]">
+                    <h2 className="text-lg font-bold text-gray-900 dark:text-white">Summary</h2>
+                  </div>
+                  <div className="p-5 flex flex-col gap-4 text-sm">
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-600 dark:text-gray-400">Semester</span>
+                      <span className="font-bold text-gray-900 dark:text-white">1st Semester</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-600 dark:text-gray-400">Pattern</span>
+                      <span className="font-bold text-gray-900 dark:text-white">MW-TTh</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-600 dark:text-gray-400">Number of Curriculum</span>
+                      <span className="font-bold text-gray-900 dark:text-white">6</span>
+                    </div>
+                    
+                    <div className="pt-3 mt-1 border-t border-gray-100 dark:border-[#333]">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="font-bold text-gray-700 dark:text-gray-300">Number of Blocks</span>
+                        <span className="font-bold text-gray-900 dark:text-white">10</span>
+                      </div>
+                      <div className="flex flex-col gap-2 pl-4 text-gray-500">
+                        <div className="flex justify-between"><span>1st year</span><span className="text-gray-900 dark:text-white font-medium">2</span></div>
+                        <div className="flex justify-between"><span>2nd year</span><span className="text-gray-900 dark:text-white font-medium">2</span></div>
+                        <div className="flex justify-between"><span>3rd year</span><span className="text-gray-900 dark:text-white font-medium">2</span></div>
+                        <div className="flex justify-between"><span>4th year</span><span className="text-gray-900 dark:text-white font-medium">2</span></div>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 mt-1 border-t border-gray-100 dark:border-[#333]">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="font-bold text-gray-700 dark:text-gray-300">Number of Faculty</span>
+                        <span className="font-bold text-gray-900 dark:text-white">10</span>
+                      </div>
+                      <div className="flex flex-col gap-2 pl-4 text-gray-500">
+                        <div className="flex justify-between"><span>Full-time</span><span className="text-gray-900 dark:text-white font-medium">2</span></div>
+                        <div className="flex justify-between"><span>Part-time</span><span className="text-gray-900 dark:text-white font-medium">2</span></div>
+                        <div className="flex justify-between"><span>Adjunct</span><span className="text-gray-900 dark:text-white font-medium">2</span></div>
+                        <div className="flex justify-between"><span>Contractual</span><span className="text-gray-900 dark:text-white font-medium">2</span></div>
+                        <div className="flex justify-between"><span>Provisionary</span><span className="text-gray-900 dark:text-white font-medium">2</span></div>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 mt-1 border-t border-gray-100 dark:border-[#333]">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="font-bold text-gray-700 dark:text-gray-300">Number of Rooms</span>
+                        <span className="font-bold text-gray-900 dark:text-white">10</span>
+                      </div>
+                      <div className="flex flex-col gap-2 pl-4 text-gray-500">
+                        <div className="flex justify-between"><span>Lecture rooms</span><span className="text-gray-900 dark:text-white font-medium">2</span></div>
+                        <div className="flex justify-between"><span>Laboratory</span><span className="text-gray-900 dark:text-white font-medium">2</span></div>
+                        <div className="flex justify-between"><span>Others</span><span className="text-gray-900 dark:text-white font-medium">2</span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Panel: Readiness Check */}
+              <div className="flex-1 flex flex-col gap-6">
+                <div className="bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-2xl shadow-sm flex flex-col overflow-hidden">
+                  <div className="p-6 border-b border-gray-100 dark:border-[#333]">
+                    <h2 className="text-xl font-bold text-gray-900 dark:text-white">Data Readiness Check</h2>
+                  </div>
+                  
+                  <div className="p-8 flex flex-col gap-8">
+                    {/* Needs Fixing */}
+                    <div>
+                      <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-4">Needs Fixing</h3>
+                      <div className="flex flex-col gap-3">
+                        <div className="bg-gray-50 dark:bg-[#222] border-l-4 border-l-red-600 rounded-r-xl p-5 shadow-sm">
+                          <h4 className="font-bold text-gray-900 dark:text-white text-base mb-2">Pathology has no teacher assigned</h4>
+                          <p className="text-gray-600 dark:text-gray-400 text-sm mb-3">Nobody in your faculty list can teach this subject. It will not be scheduled at all.</p>
+                          <button className="text-red-600 hover:text-red-700 font-medium text-sm flex items-center gap-1 transition-colors">
+                            <span className="text-lg leading-none">&rarr;</span> Add a qualified faculty member
+                          </button>
+                        </div>
+                        <div className="bg-gray-50 dark:bg-[#222] border-l-4 border-l-red-600 rounded-r-xl p-5 shadow-sm">
+                          <h4 className="font-bold text-gray-900 dark:text-white text-base mb-2">Chemistry lacks faculty</h4>
+                          <p className="text-gray-600 dark:text-gray-400 text-sm mb-3">Dr. Reyes cannot take all chemistry section due to full units.</p>
+                          <button className="text-red-600 hover:text-red-700 font-medium text-sm flex items-center gap-1 transition-colors">
+                            <span className="text-lg leading-none">&rarr;</span> Assign or add another qualified teacher.
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Be Aware */}
+                    <div>
+                      <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-4">Be aware — system will handle these</h3>
+                      <div className="bg-gray-50 dark:bg-[#222] border-l-4 border-l-yellow-400 rounded-r-xl p-5 shadow-sm">
+                        <h4 className="font-bold text-gray-900 dark:text-white text-base mb-2">Science lab is in high demand</h4>
+                        <p className="text-gray-600 dark:text-gray-400 text-sm mb-3">8 subjects need it but only 3 slots are available at once. Some subjects will end up at less ideal hours.</p>
+                        <button className="text-red-600 hover:text-red-700 font-medium text-sm flex items-center gap-1 transition-colors">
+                          <span className="text-lg leading-none">&rarr;</span> No action needed. Expect some afternoon or evening lab slots.
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* All Good */}
+                    <div>
+                      <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-4">All Good</h3>
+                      <div className="bg-gray-50 dark:bg-[#222] border-l-4 border-l-green-500 rounded-r-xl p-5 shadow-sm">
+                        <h4 className="font-bold text-gray-900 dark:text-white text-base mb-2">Rooms capacity is sufficient</h4>
+                        <p className="text-gray-600 dark:text-gray-400 text-sm mb-3">You have ample lecture and laboratory rooms to accommodate all scheduled blocks comfortably.</p>
+                        <button className="text-green-600 hover:text-green-700 font-medium text-sm flex items-center gap-1 transition-colors">
+                          <span className="text-lg leading-none">&check;</span> Looks great!
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <button 
+                  onClick={() => alert('Marked as ready! Backend logic goes here.')}
+                  className="w-full bg-maroon-800 hover:bg-maroon-900 text-white py-4 rounded-xl font-bold text-lg shadow-md transition-colors"
+                >
+                  Mark as ready
+                </button>
+              </div>
+            </div>
+          )}
+          
           {/* Next Button Positioned at bottom right if step > 0 or data confirmed */}
-          {currentStep > 0 && (
+          {currentStep > 0 && currentStep < 5 && (
             <div className="mt-8 flex justify-end w-full">
               <button 
                 onClick={() => setCurrentStep(prev => Math.min(5, prev + 1))}
