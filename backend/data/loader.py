@@ -210,6 +210,26 @@ def load_subjects_from_excel(file_path):
     return all_programs
 
 
+def _normalize_end_time(start_str: str, end_str: str) -> str:
+    """
+    Faculty availability is often written by hand with a 12-hour-style end
+    time and no AM/PM marker, e.g. "07:30-3:00" meaning 7:30 AM to 3:00 PM.
+    Read literally as 24-hour time, "3:00" is 3:00 AM — before the start
+    time — which makes the window invalid and fails every class-slot check
+    for that day. If the end hour would put the window before its own
+    start, and the hour is a plausible bare-PM value (1-7), reinterpret it
+    as PM instead of rejecting or silently breaking every match downstream.
+    """
+    try:
+        sh, sm = map(int, start_str.split(":"))
+        eh, em = map(int, end_str.split(":"))
+    except ValueError:
+        return end_str
+    if eh * 60 + em <= sh * 60 + sm and 1 <= eh <= 7:
+        eh += 12
+    return f"{eh:02d}:{em:02d}"
+
+
 def load_faculty_from_excel(file_path):
     faculty = []
     wb = openpyxl.load_workbook(file_path, data_only=True)
@@ -231,7 +251,9 @@ def load_faculty_from_excel(file_path):
             if "-" not in time_range:
                 continue
             start, end = time_range.split("-")
-            availability.append(TimeRange(day=day.strip(), start=start.strip(), end=end.strip()))
+            start = start.strip()
+            end = _normalize_end_time(start, end.strip())
+            availability.append(TimeRange(day=day.strip(), start=start, end=end))
 
         faculty.append(Faculty(
             faculty_code=str(data["faculty_code"]).strip(),
