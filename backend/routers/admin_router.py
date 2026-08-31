@@ -276,6 +276,12 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
                 ):
                     dept_code = dept
                     break
+
+        # Attach dept_code onto the conflict dict itself too, not just the
+        # DB row — the frontend needs this to support filtering the
+        # Schedule tab by department.
+        c["dept_code"] = dept_code
+
         db.add(ScheduleConflict(
             run_id=run.id, dept_code=dept_code,
             block_code=block_code,
@@ -304,6 +310,7 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
         "assignments": [
             {
                 "block": a.block.block_code,
+                "dept": a.block.dept_code,
                 "subject": a.subject.code,
                 "faculty": a.faculty.name,
                 "room": a.room.name,

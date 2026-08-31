@@ -14,6 +14,7 @@ export default function AdminDashboard() {
   const [tab, setTab] = useState('Home')
   const [status, setStatus] = useState({})
   const [scheduleData, setScheduleData] = useState(null)
+  const [scheduleDeptFilter, setScheduleDeptFilter] = useState('ALL')
   const [runs, setRuns] = useState([])
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(false)
@@ -455,26 +456,52 @@ export default function AdminDashboard() {
               <div className="space-y-6 max-w-6xl">
                 <h2 className="text-2xl font-bold text-gray-800 dark:text-white">Schedule Results</h2>
                 {scheduleData ? (
-                  <>
-                    <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] p-6 transition-colors duration-300">
-                      <div className="flex items-center justify-between mb-6 border-b border-gray-100 dark:border-[#333] pb-4">
-                        <h3 className="text-lg font-bold text-gray-800 dark:text-white flex items-center gap-2">
-                          <BarChart3 className="w-5 h-5 text-maroon-600 dark:text-red-400" /> {scheduleData.label}
-                        </h3>
-                        <div className="text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-[#222] px-3 py-1 rounded-lg border border-gray-200 dark:border-[#333]">
-                          <span className="font-medium text-gray-700 dark:text-gray-200">{scheduleData.assignments?.length}</span> assignments ·{' '}
-                          <span className="font-medium text-red-600 dark:text-red-400">{scheduleData.conflicts?.length}</span> conflicts
+                  (() => {
+                    // Every department here is a real secretary account
+                    // (see get_all_dept_codes on the backend) — filtering
+                    // by dept means filtering by which secretary's data
+                    // an assignment/conflict belongs to.
+                    const deptOptions = Object.keys(status).sort()
+                    const filteredAssignments = scheduleDeptFilter === 'ALL'
+                      ? (scheduleData.assignments || [])
+                      : (scheduleData.assignments || []).filter(a => a.dept === scheduleDeptFilter)
+                    const filteredConflicts = scheduleDeptFilter === 'ALL'
+                      ? (scheduleData.conflicts || [])
+                      : (scheduleData.conflicts || []).filter(c => c.dept_code === scheduleDeptFilter)
+
+                    return (
+                      <>
+                        <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] p-6 transition-colors duration-300">
+                          <div className="flex flex-wrap items-center justify-between gap-3 mb-6 border-b border-gray-100 dark:border-[#333] pb-4">
+                            <h3 className="text-lg font-bold text-gray-800 dark:text-white flex items-center gap-2">
+                              <BarChart3 className="w-5 h-5 text-maroon-600 dark:text-red-400" /> {scheduleData.label}
+                            </h3>
+                            <div className="flex items-center gap-3">
+                              <div className="text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-[#222] px-3 py-1 rounded-lg border border-gray-200 dark:border-[#333]">
+                                <span className="font-medium text-gray-700 dark:text-gray-200">{filteredAssignments.length}</span> assignments ·{' '}
+                                <span className="font-medium text-red-600 dark:text-red-400">{filteredConflicts.length}</span> conflicts
+                              </div>
+                              <select
+                                value={scheduleDeptFilter}
+                                onChange={e => setScheduleDeptFilter(e.target.value)}
+                                className="text-sm border border-gray-300 dark:border-[#444] rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-maroon-400 bg-white dark:bg-[#111] dark:text-white"
+                              >
+                                <option value="ALL">All Departments</option>
+                                {deptOptions.map(d => <option key={d} value={d}>{d}</option>)}
+                              </select>
+                            </div>
+                          </div>
+                          <ScheduleTabs
+                            assignments={filteredAssignments}
+                            conflicts={filteredConflicts}
+                          />
                         </div>
-                      </div>
-                      <ScheduleTabs
-                        assignments={scheduleData.assignments || []}
-                        conflicts={scheduleData.conflicts || []}
-                      />
-                    </div>
-                    <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] p-6 transition-colors duration-300">
-                      <AgentInsights data={scheduleData} />
-                    </div>
-                  </>
+                        <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] p-6 transition-colors duration-300">
+                          <AgentInsights data={scheduleData} />
+                        </div>
+                      </>
+                    )
+                  })()
                 ) : (
                   <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-12 text-center flex flex-col items-center justify-center transition-colors duration-300">
                     <div className="w-16 h-16 bg-gray-50 dark:bg-[#222] rounded-full flex items-center justify-center mb-4 transition-colors">
