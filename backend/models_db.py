@@ -44,6 +44,15 @@ class RoomData(Base):
     uploaded_at = Column(DateTime, server_default=func.now())
 
 
+class BlockData(Base):
+    __tablename__ = "block_data"
+
+    id = Column(Integer, primary_key=True, index=True)
+    dept_code = Column(String, unique=True, nullable=False)
+    data = Column(JSON, default=[])
+    uploaded_at = Column(DateTime, server_default=func.now())
+
+
 class DeptReady(Base):
     __tablename__ = "dept_ready"
 
@@ -87,6 +96,8 @@ class ScheduleConflict(Base):
     block_code = Column(String, nullable=True)
     subject_code = Column(String, nullable=True)
     reason = Column(String)
+    resolutions = Column(JSON, nullable=True)   # NEW
+    details = Column(JSON, nullable=True)        # NEW
 
 class DeptPattern(Base):
     __tablename__ = "dept_patterns"
@@ -107,3 +118,14 @@ class DeptScheduleConfig(Base):
     saturday_subjects = Column(JSON, default=[])
     sunday_subjects = Column(JSON, default=[])
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    dept_code = Column(String, nullable=True)
+    actor = Column(String, nullable=True)
+    action_type = Column(String, nullable=True)
+    description = Column(String, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())

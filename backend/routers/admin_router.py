@@ -4,7 +4,7 @@ from pydantic import BaseModel
 from database import get_db
 from auth import require_admin, hash_password
 from models_db import (User, Program, FacultyData, RoomData, DeptReady,
-                        ScheduleRun, ScheduleAssignment, ScheduleConflict)
+                        ScheduleRun, ScheduleAssignment, ScheduleConflict, AuditLog)
 from core.builder import build_curricula, build_blocks
 from agents.orchestrator_agent import OrchestratorAgent
 from core.models import Subject, Faculty, Room, TimeRange
@@ -13,13 +13,40 @@ from models_db import DeptPattern, DeptScheduleConfig
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
-DEPARTMENTS = ["CAS", "CBA", "CCMS"]
+
+def get_all_dept_codes(db: Session) -> list[str]:
+    """
+    A department exists for the admin only if there is a live secretary
+    account for it. This is the single source of truth: no seed lists, no
+    stray rows from a deleted account, no orphaned uploads. If the admin
+    hasn't created a secretary account for a dept, it will not appear here
+    even if old data happens to be sitting in the database — and if the
+    admin deletes a secretary account, that department disappears from the
+    dashboard immediately, regardless of what data it left behind.
+    """
+    codes = (
+        db.query(User.dept_code)
+        .filter(User.role == "secretary", User.dept_code.isnot(None))
+        .distinct()
+        .all()
+    )
+    return sorted({c[0] for c in codes if c[0]})
+
+
+def count_blocks(block_counts):
+    total = 0
+    for v in (block_counts or {}).values():
+        if isinstance(v, int):
+            total += v
+        elif isinstance(v, dict):
+            total += sum(int(x) for x in v.values())
+    return total
 
 
 @router.get("/status")
 def admin_status(db: Session = Depends(get_db), current_user=Depends(require_admin)):
     result = {}
-    for dept in DEPARTMENTS:
+    for dept in get_all_dept_codes(db):
         programs = db.query(Program).filter_by(dept_code=dept).all()
         faculty = db.query(FacultyData).filter_by(dept_code=dept).first()
         rooms = db.query(RoomData).filter_by(dept_code=dept).first()
@@ -29,6 +56,7 @@ def admin_status(db: Session = Depends(get_db), current_user=Depends(require_adm
             "ready": ready.is_ready if ready else False,
             "programs": [p.program_code for p in programs],
             "total_subjects": sum(len(p.subjects) for p in programs),
+            "total_blocks": sum(count_blocks(p.block_counts) for p in programs),
             "faculty": len(faculty.data) if faculty else 0,
             "rooms": len(rooms.data) if rooms else 0,
             "pattern": pattern_row.pattern if pattern_row else "standard"
@@ -58,13 +86,17 @@ def rebuild_faculty(faculty_json):
     for f in faculty_json:
         avail = []
         for a in (f.get("availability") or []):
+            if not a or not a.get("day") or not a.get("start") or not a.get("end"):
+                continue
             avail.append(TimeRange(day=a["day"], start=a["start"], end=a["end"]))
         result.append(Faculty(
             faculty_code=f["faculty_code"], name=f["name"],
             dept_code=f["dept_code"],
-            specialization=f["specialization"],
-            max_load=f["max_load"], current_load=f["current_load"],
-            availability=avail, type=f["type"]
+            specialization=f.get("specialization") or [],
+            max_load=f.get("max_load") or 0,
+            current_load=f.get("current_load") or 0,
+            availability=avail,
+            type=f.get("type") or ""
         ))
     return result
 
@@ -121,10 +153,14 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
     all_curricula = []
     dept_subject_map = {}
 
-    for dept in DEPARTMENTS:
+    dept_codes = get_all_dept_codes(db)
+    ready_depts = []
+
+    for dept in dept_codes:
         ready = db.query(DeptReady).filter_by(dept_code=dept).first()
         if not ready or not ready.is_ready:
             continue
+        ready_depts.append(dept)
 
         faculty_row = db.query(FacultyData).filter_by(dept_code=dept).first()
         rooms_row = db.query(RoomData).filter_by(dept_code=dept).first()
@@ -144,6 +180,24 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
             ))
             for s in dept_subjects:
                 dept_subject_map[s.code] = dept
+
+    if not ready_depts:
+        raise HTTPException(
+            status_code=400,
+            detail="No departments are marked Ready yet. Ask secretaries to upload "
+                   "faculty/rooms and click Ready before running the schedule."
+        )
+
+    # Diagnostic: print exactly what's about to be scheduled. If the run
+    # finishes instantly with no assignments, one of these counts being 0
+    # tells us immediately which piece is missing, instead of guessing.
+    print(
+        f"[run_schedule] ready_depts={ready_depts} "
+        f"subjects={len(all_subjects)} blocks={len(all_blocks)} "
+        f"curricula={len(all_curricula)} "
+        f"faculty={ {d: len(v) for d, v in faculty_by_dept.items()} } "
+        f"rooms={ {d: len(v) for d, v in rooms_by_dept.items()} }"
+    )
 
     orchestrator = OrchestratorAgent()
     result, trace, conflicts, metrics, agent_output = orchestrator.run(
@@ -194,24 +248,59 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
             time_end=a.time.end
         ))
 
-    for c in conflicts:
+    subject_map_db = {s.code: s for s in all_subjects}
+    block_map_db = {b.block_code: b for b in all_blocks}
+
+    for idx, c in enumerate(conflicts):
         block_code = c.get("block")
         subject_code = c.get("subject")
+        
+        # Get details
+        subject_obj = subject_map_db.get(subject_code)
+        block_obj = block_map_db.get(block_code)
+        
+        details = {
+            "specialization": subject_obj.specializations if subject_obj else "Unknown",
+            "block_size": getattr(block_obj, 'students', "Unknown") if block_obj else "Unknown",
+            "room_required": subject_obj.room_tags if subject_obj else "Unknown"
+        }
+        
+        resolutions_for_c = resolved_conflicts[idx] if idx < len(resolved_conflicts) else None
+
         dept_code = None
         if block_code:
-            for dept in DEPARTMENTS:
+            for dept in dept_codes:
                 if block_code.startswith(dept) or any(
                     block_code.startswith(p.program_code)
                     for p in db.query(Program).filter_by(dept_code=dept).all()
                 ):
                     dept_code = dept
                     break
+
+        # Attach dept_code onto the conflict dict itself too, not just the
+        # DB row — the frontend needs this to support filtering the
+        # Schedule tab by department.
+        c["dept_code"] = dept_code
+
         db.add(ScheduleConflict(
             run_id=run.id, dept_code=dept_code,
             block_code=block_code,
             subject_code=subject_code,
-            reason=c.get("reason")
+            reason=c.get("reason"),
+            resolutions=resolutions_for_c,
+            details=details
         ))
+
+    db.add(AuditLog(
+        dept_code=ready_depts[0] if len(ready_depts) == 1 else "ALL",
+        actor="Orchestrator Agent",
+        action_type="Generation Run",
+        description=(
+            f"Generated schedule for semester {req.semester} across "
+            f"{len(ready_depts)} ready dept(s) ({', '.join(ready_depts)}). "
+            f"{len(result)} assigned, {len(conflicts)} conflicts."
+        )
+    ))
 
     db.commit()
 
@@ -221,6 +310,7 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
         "assignments": [
             {
                 "block": a.block.block_code,
+                "dept": a.block.dept_code,
                 "subject": a.subject.code,
                 "faculty": a.faculty.name,
                 "room": a.room.name,

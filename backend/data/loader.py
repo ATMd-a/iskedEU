@@ -162,33 +162,72 @@ def load_subjects_from_excel(file_path):
 
 
 def load_subjects_from_excel(file_path):
-    subjects = []
+    all_programs = {}
     wb = openpyxl.load_workbook(file_path, data_only=True)
-    ws = wb.active
-    headers = [str(c.value).strip().lower() if c.value else "" for c in ws[1]]
-
-    for row in ws.iter_rows(min_row=2, values_only=True):
-        data = dict(zip(headers, row))
-        if not data.get("code"):
+    
+    for sheet_name in wb.sheetnames:
+        ws = wb[sheet_name]
+        
+        # Skip empty sheets
+        if not ws.max_row or ws.max_row < 2:
+            continue
+            
+        # Check if row 1 has valid data
+        first_row = [c.value for c in ws[1]]
+        if not any(first_row):
+            continue
+            
+        headers = [str(c).strip().lower() if c else "" for c in first_row]
+        
+        # Ensure it's a valid subjects sheet by checking for a 'code' column
+        if 'code' not in headers:
             continue
 
-        specializations = str(data.get("specializations") or "").split(",")
-        room_tags = str(data.get("room_tags") or "").split(",")
+        subjects = []
+        for row in ws.iter_rows(min_row=2, values_only=True):
+            data = dict(zip(headers, row))
+            if not data.get("code"):
+                continue
 
-        subjects.append(Subject(
-            code=str(data["code"]).strip(),
-            name=str(data.get("name") or "").strip(),
-            specializations=[s.strip().lower() for s in specializations if s.strip()],
-            room_tags=[t.strip().lower() for t in room_tags if t.strip()],
-            units=int(data.get("units") or 0),
-            priority=str(data.get("priority") or ""),
-            allow_cross_dept=bool(data.get("allow_cross-dept") or data.get("allow_cross_dept") or 0),
-            subject_type=str(data.get("subject_type") or ""),
-            year=int(data.get("year") or 0),
-            sem=int(data.get("sem") or 0),
-        ))
+            specializations = str(data.get("specializations") or "").split(",")
+            room_tags = str(data.get("room_tags") or "").split(",")
 
-    return subjects
+            subjects.append(Subject(
+                code=str(data["code"]).strip(),
+                name=str(data.get("name") or "").strip(),
+                specializations=[s.strip().lower() for s in specializations if s.strip()],
+                room_tags=[t.strip().lower() for t in room_tags if t.strip()],
+                units=int(data.get("units") or 0),
+                priority=str(data.get("priority") or ""),
+                allow_cross_dept=bool(data.get("allow_cross-dept") or data.get("allow_cross_dept") or 0),
+                subject_type=str(data.get("subject_type") or ""),
+                year=int(data.get("year") or 0),
+                sem=int(data.get("sem") or 0),
+            ))
+        
+        all_programs[sheet_name.strip()] = subjects
+
+    return all_programs
+
+
+def _normalize_end_time(start_str: str, end_str: str) -> str:
+    """
+    Faculty availability is often written by hand with a 12-hour-style end
+    time and no AM/PM marker, e.g. "07:30-3:00" meaning 7:30 AM to 3:00 PM.
+    Read literally as 24-hour time, "3:00" is 3:00 AM — before the start
+    time — which makes the window invalid and fails every class-slot check
+    for that day. If the end hour would put the window before its own
+    start, and the hour is a plausible bare-PM value (1-7), reinterpret it
+    as PM instead of rejecting or silently breaking every match downstream.
+    """
+    try:
+        sh, sm = map(int, start_str.split(":"))
+        eh, em = map(int, end_str.split(":"))
+    except ValueError:
+        return end_str
+    if eh * 60 + em <= sh * 60 + sm and 1 <= eh <= 7:
+        eh += 12
+    return f"{eh:02d}:{em:02d}"
 
 
 def load_faculty_from_excel(file_path):
@@ -212,7 +251,9 @@ def load_faculty_from_excel(file_path):
             if "-" not in time_range:
                 continue
             start, end = time_range.split("-")
-            availability.append(TimeRange(day=day.strip(), start=start.strip(), end=end.strip()))
+            start = start.strip()
+            end = _normalize_end_time(start, end.strip())
+            availability.append(TimeRange(day=day.strip(), start=start, end=end))
 
         faculty.append(Faculty(
             faculty_code=str(data["faculty_code"]).strip(),
@@ -242,7 +283,7 @@ def load_rooms_from_excel(file_path):
         room_tags = [t.strip().lower() for t in str(data.get("room_tags") or "").split(",") if t.strip()]
 
         cross_raw = data.get("cross_dept_allowed")
-        cross_dept_allowed = str(cross_raw).strip() in ("1", "True", "true", "TRUE")
+        cross_dept_allowed = str(cross_raw).strip() in ("1", "True", "true", "TRUE", "1.0")
 
         rooms.append(Room(
             room_code=str(data["room_code"]).strip(),

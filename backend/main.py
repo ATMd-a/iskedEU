@@ -9,6 +9,7 @@ from database import engine, Base
 from models_db import User
 from auth import hash_password
 from database import SessionLocal
+from sqlalchemy import inspect, text
 
 from routers.auth_router import router as auth_router
 from routers.dept_router import router as dept_router
@@ -28,34 +29,81 @@ app.add_middleware(
 
 FRONTEND_DIR = os.environ.get("FRONTEND_DIR", "/frontend")
 
-app.mount(
-    "/ui",
-    StaticFiles(directory=FRONTEND_DIR, html=True),
-    name="ui"
-)
+if os.path.isdir(FRONTEND_DIR):
+    app.mount(
+        "/ui",
+        StaticFiles(directory=FRONTEND_DIR, html=True),
+        name="ui"
+    )
+else:
+    print(f"Warning: FRONTEND_DIR '{FRONTEND_DIR}' does not exist. The React UI will not be served by FastAPI. This is normal during local development.")
 
 app.include_router(auth_router)
 app.include_router(dept_router)
 app.include_router(admin_router)
 
 
+def _patch_missing_columns():
+    """
+    Adds any columns that exist on the SQLAlchemy models but not yet on the
+    live table, using ALTER TABLE ... ADD COLUMN. Safe to run every startup:
+    it only adds what's missing and never touches existing columns or rows.
+    Works for both SQLite and Postgres.
+    """
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+
+    for table in Base.metadata.sorted_tables:
+        if table.name not in existing_tables:
+            continue  # brand-new table — create_all already handled it
+        existing_cols = {c["name"] for c in inspector.get_columns(table.name)}
+        for column in table.columns:
+            if column.name in existing_cols:
+                continue
+            col_type = column.type.compile(dialect=engine.dialect)
+            ddl = f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {col_type}'
+            print(f"[migration] {table.name}: adding missing column '{column.name}'")
+            with engine.begin() as conn:
+                conn.execute(text(ddl))
+
+
 @app.on_event("startup")
 def startup():
+    # create_all only adds tables that don't exist yet — it never patches
+    # columns onto a table that's already there. Since this app's models
+    # have grown over time (audit_logs, block_data, and two new columns on
+    # schedule_conflicts), a database created from an older version of the
+    # code will be missing those and every schedule run will fail at the
+    # final save-to-db step. This patches an existing database up to match
+    # the current models, without touching any existing data.
     Base.metadata.create_all(bind=engine)
+    _patch_missing_columns()
 
     db = SessionLocal()
     try:
-        existing = db.query(User).filter_by(username="admin").first()
-        if not existing:
-            admin = User(
-                username="admin",
-                password_hash=hash_password("admin123"),
-                role="admin",
-                dept_code=None
-            )
+        # Create or update prototype ADMIN
+        admin = db.query(User).filter_by(username="admin").first()
+        if not admin:
+            admin = User(username="admin", role="admin", dept_code=None)
             db.add(admin)
-            db.commit()
-            print("Default admin created: admin / admin123")
+        admin.password_hash = hash_password("admin")
+
+        # Create or update prototype CCMS (Secretary)
+        ccms = db.query(User).filter_by(username="ccms").first()
+        if not ccms:
+            ccms = User(username="ccms", role="secretary", dept_code="CCMS")
+            db.add(ccms)
+        ccms.password_hash = hash_password("ccms")
+
+        # Create or update prototype CAS/CED (Secretary)
+        casced = db.query(User).filter_by(username="casced").first()
+        if not casced:
+            casced = User(username="casced", role="secretary", dept_code="CASCED")
+            db.add(casced)
+        casced.password_hash = hash_password("casced")
+
+        db.commit()
+        print("Prototype accounts ensured in database.")
     finally:
         db.close()
 
