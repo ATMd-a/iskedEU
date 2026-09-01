@@ -438,6 +438,8 @@ class ManualSubjectRequest(BaseModel):
     room_tags: str = ""
     priority: str = ""
     program: str
+    year: int = 0
+    sem: int = 0
 
 
 @router.post("/{dept}/subjects/manual")
@@ -459,7 +461,9 @@ def add_subject_manual(dept: str, req: ManualSubjectRequest, db: Session = Depen
         "specializations": req.specializations,
         "room_tags": req.room_tags,
         "priority": req.priority,
-        "subject_type": subject_type
+        "subject_type": subject_type,
+        "year": req.year,
+        "sem": req.sem
     }
 
     if row:
@@ -497,7 +501,9 @@ def get_dept_subjects(dept: str, db: Session = Depends(get_db),
                 "lec": 0 if str(s.get("subject_type", "")).lower() == "laboratory" else s.get("units", 0),
                 "spec": s.get("specializations", ""),
                 "tags": s.get("room_tags", ""),
-                "cat": s.get("priority", "")
+                "cat": s.get("priority", ""),
+                "year": s.get("year", 0),
+                "sem": s.get("sem", 0)
             })
     return all_subjects
 

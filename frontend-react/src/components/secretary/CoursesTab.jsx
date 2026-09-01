@@ -1,0 +1,418 @@
+import { useState, useEffect, useRef } from "react";
+import API from "../../api";
+import { Download, Pencil, Trash2, ChevronDown, Search, X, Upload, Plus } from "lucide-react";
+
+export default function CoursesTab({ dept }) {
+  const [courses, setCourses] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  // Filters
+  const [selectedProgram, setSelectedProgram] = useState('')
+  const [selectedYear, setSelectedYear] = useState('')
+  const [selectedSemester, setSelectedSemester] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1)
+  const rowsPerPage = 10
+
+  // Modals
+  const [showAddModal, setShowAddModal] = useState(false)
+  const [showImportModal, setShowImportModal] = useState(false)
+  
+  // File upload
+  const fileInputRef = useRef(null)
+  
+  // Form Data
+  const [formData, setFormData] = useState({
+    code: '', name: '', units: '', lab_hours: '', lec_hours: '',
+    specializations: '', room_tags: '', priority: '', program: '', year: '', sem: ''
+  })
+
+  // Dropdown options
+  const programs = [...new Set(courses.map(c => c.program))]
+  
+  const getYearLabel = (y) => {
+    if (y === 1) return '1st year';
+    if (y === 2) return '2nd year';
+    if (y === 3) return '3rd year';
+    return `${y}th year`;
+  }
+  
+  const getSemLabel = (s) => {
+    if (s === 1) return '1st Semester';
+    if (s === 2) return '2nd Semester';
+    if (s === 3) return 'Summer';
+    return `${s}th Semester`;
+  }
+
+  // Sync available years and semesters with the selected program
+  const availableCourses = selectedProgram 
+    ? courses.filter(c => c.program === selectedProgram)
+    : courses;
+
+  const years = [...new Set(availableCourses.map(c => c.year))].filter(Boolean).sort().map(getYearLabel);
+  const semesters = [...new Set(availableCourses.map(c => c.sem))].filter(Boolean).sort().map(getSemLabel);
+
+  const fetchCourses = async () => {
+    try {
+      const res = await API.get(`/dept/${dept}/subjects`)
+      setCourses(res.data)
+    } catch (err) {
+      console.error("Failed to load courses:", err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchCourses()
+  }, [dept])
+
+  const handleAddSubject = async (e) => {
+    e.preventDefault()
+    try {
+      await API.post(`/dept/${dept}/subjects/manual`, formData)
+      setShowAddModal(false)
+      setFormData({
+        code: '', name: '', units: '', lab_hours: '', lec_hours: '',
+        specializations: '', room_tags: '', priority: '', program: '', year: '', sem: ''
+      })
+      fetchCourses()
+    } catch (err) {
+      console.error("Failed to add subject:", err)
+      alert("Failed to add subject.")
+    }
+  }
+
+  const handleImportExcel = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    const formDataUpload = new FormData()
+    formDataUpload.append("file", file)
+    
+    try {
+      await API.post(`/dept/${dept}/upload/subjects`, formDataUpload)
+      setShowImportModal(false)
+      fetchCourses()
+    } catch (err) {
+      console.error("Failed to upload excel:", err)
+      alert("Failed to upload Excel file.")
+    }
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  const handleDeleteAll = async () => {
+    if (!window.confirm("Are you sure you want to delete all uploaded subjects? This action cannot be undone.")) return;
+    try {
+      await API.delete(`/dept/${dept}/subjects`)
+      fetchCourses()
+    } catch (err) {
+      console.error("Failed to delete subjects:", err)
+      alert("Failed to delete subjects.")
+    }
+  }
+
+  const filteredCourses = courses.filter(c => {
+    if (selectedProgram && c.program !== selectedProgram) return false
+    
+    if (selectedYear) {
+      const yearInt = parseInt(selectedYear.charAt(0));
+      if (c.year !== yearInt) return false;
+    }
+    
+    if (selectedSemester) {
+      let semInt = 1;
+      if (selectedSemester === '2nd Semester') semInt = 2;
+      if (selectedSemester === 'Summer') semInt = 3;
+      if (c.sem !== semInt) return false;
+    }
+
+    if (searchQuery && !c.code.toLowerCase().includes(searchQuery.toLowerCase()) && !c.name.toLowerCase().includes(searchQuery.toLowerCase())) return false
+    return true
+  })
+
+  const totalPages = Math.ceil(filteredCourses.length / rowsPerPage)
+  const currentTableData = filteredCourses.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage
+  )
+
+  // Reset pagination when filters change
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [searchQuery, selectedProgram, selectedYear, selectedSemester])
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Department Courses</h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your courses here.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
+          <button className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
+            <Download className="w-4 h-4" />
+            Export
+          </button>
+          <button 
+            onClick={handleDeleteAll}
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm"
+          >
+            <Trash2 className="w-4 h-4" />
+            Clear Data
+          </button>
+          <button 
+            onClick={() => setShowImportModal(true)}
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm"
+          >
+            <Upload className="w-4 h-4" />
+            Import Excel
+          </button>
+          <button 
+            onClick={() => setShowAddModal(true)}
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            Add Subject
+          </button>
+        </div>
+      </div>
+
+      {/* Main Table Card */}
+      <div className="bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-xl shadow-sm overflow-hidden flex flex-col transition-colors duration-300">
+        
+        {/* Filters */}
+        <div className="p-4 border-b border-gray-200 dark:border-[#333] flex flex-wrap gap-4 bg-white dark:bg-[#1a1a1a]">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <input 
+              type="text" 
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search Course..." 
+              className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
+            />
+          </div>
+          
+          <div className="relative min-w-[140px]">
+            <select 
+              value={selectedProgram}
+              onChange={(e) => setSelectedProgram(e.target.value)}
+              className={`w-full appearance-none pl-4 pr-10 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors cursor-pointer ${selectedProgram ? 'border-red-500' : 'border-gray-300 dark:border-[#444]'}`}
+            >
+              <option value="">-Select- (Program)</option>
+              {programs.map((p, i) => <option key={i} value={p}>{p}</option>)}
+            </select>
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+          </div>
+
+          <div className="relative min-w-[120px]">
+            <select 
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(e.target.value)}
+              className={`w-full appearance-none pl-4 pr-10 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors cursor-pointer ${selectedYear ? 'border-red-500' : 'border-gray-300 dark:border-[#444]'}`}
+            >
+              <option value="">-Select- (Year)</option>
+              {years.map((y, i) => <option key={i} value={y}>{y}</option>)}
+            </select>
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+          </div>
+
+          <div className="relative min-w-[140px]">
+            <select 
+              value={selectedSemester}
+              onChange={(e) => setSelectedSemester(e.target.value)}
+              className={`w-full appearance-none pl-4 pr-10 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors cursor-pointer ${selectedSemester ? 'border-red-500' : 'border-gray-300 dark:border-[#444]'}`}
+            >
+              <option value="">-Select- (Semester)</option>
+              {semesters.map((s, i) => <option key={i} value={s}>{s}</option>)}
+            </select>
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+          </div>
+        </div>
+
+        {/* Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="text-xs text-gray-500 dark:text-gray-400 uppercase bg-gray-50 dark:bg-[#222] border-b border-gray-200 dark:border-[#333]">
+              <tr>
+                <th className="px-6 py-4 font-semibold tracking-wider">Code</th>
+                <th className="px-6 py-4 font-semibold tracking-wider">Name</th>
+                <th className="px-6 py-4 font-semibold tracking-wider">Units</th>
+                <th className="px-6 py-4 font-semibold tracking-wider">Lab Hours</th>
+                <th className="px-6 py-4 font-semibold tracking-wider">Lec Hours</th>
+                <th className="px-6 py-4 font-semibold tracking-wider">Year</th>
+                <th className="px-6 py-4 font-semibold tracking-wider">Semester</th>
+                <th className="px-6 py-4 font-semibold tracking-wider">Specialization</th>
+                <th className="px-6 py-4 font-semibold tracking-wider">Room Tags</th>
+                <th className="px-6 py-4 font-semibold tracking-wider">Category</th>
+                <th className="px-6 py-4 font-semibold tracking-wider text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-[#333]">
+              {loading ? (
+                <tr>
+                  <td colSpan="11" className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                    Loading courses...
+                  </td>
+                </tr>
+              ) : filteredCourses.length === 0 ? (
+                <tr>
+                  <td colSpan="11" className="px-6 py-12 text-center text-gray-500 dark:text-gray-400 bg-gray-50/50 dark:bg-[#1a1a1a]">
+                    No data found
+                  </td>
+                </tr>
+              ) : (
+                currentTableData.map((d, i) => (
+                  <tr key={i} className="hover:bg-gray-50 dark:hover:bg-[#222] transition-colors">
+                    <td className="px-6 py-4 font-medium text-gray-800 dark:text-gray-200">{d.code}</td>
+                    <td className="px-6 py-4 text-gray-800 dark:text-gray-200">{d.name}</td>
+                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.units}</td>
+                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.lab}</td>
+                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.lec}</td>
+                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.year > 0 ? getYearLabel(d.year) : ''}</td>
+                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.sem > 0 ? getSemLabel(d.sem) : ''}</td>
+                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.spec}</td>
+                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.tags}</td>
+                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.cat}</td>
+                    <td className="px-6 py-4 flex justify-center gap-3">
+                      <button className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition">
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination / Footer */}
+        <div className="p-4 border-t border-gray-200 dark:border-[#333] flex justify-between items-center bg-gray-50 dark:bg-[#1a1a1a] transition-colors">
+          <span className="text-xs text-gray-500 dark:text-gray-400">
+            {filteredCourses.length > 0 
+              ? `Showing ${(currentPage - 1) * rowsPerPage + 1} to ${Math.min(currentPage * rowsPerPage, filteredCourses.length)} of ${filteredCourses.length} entries` 
+              : 'No entries'}
+          </span>
+          <div className="flex gap-2">
+            <button 
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              disabled={currentPage === 1 || filteredCourses.length === 0}
+              className="bg-white dark:bg-[#222] border border-gray-300 dark:border-[#444] text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#333] text-xs font-medium px-4 py-2 rounded-lg transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Previous
+            </button>
+            <button 
+              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              disabled={currentPage >= totalPages || filteredCourses.length === 0}
+              className="bg-red-800 dark:bg-red-700 hover:bg-red-900 dark:hover:bg-red-600 text-white text-xs font-medium px-4 py-2 rounded-lg transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Add Subject Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-xl w-full max-w-2xl border border-gray-200 dark:border-[#333]">
+            <div className="flex justify-between items-center p-6 border-b border-gray-200 dark:border-[#333]">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Add Subject</h2>
+              <button onClick={() => setShowAddModal(false)} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleAddSubject} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Program (Required)</label>
+                  <input required type="text" value={formData.program} onChange={e => setFormData({...formData, program: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. BSCS-STSE" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Code</label>
+                  <input required type="text" value={formData.code} onChange={e => setFormData({...formData, code: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. CS101" />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Name</label>
+                  <input required type="text" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. Introduction to Programming" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Units</label>
+                  <input required type="number" min="0" value={formData.units} onChange={e => setFormData({...formData, units: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Lab Hours</label>
+                  <input type="number" min="0" value={formData.lab_hours} onChange={e => setFormData({...formData, lab_hours: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Lec Hours</label>
+                  <input type="number" min="0" value={formData.lec_hours} onChange={e => setFormData({...formData, lec_hours: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Year</label>
+                  <input type="number" min="1" max="5" value={formData.year} onChange={e => setFormData({...formData, year: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. 1" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Semester</label>
+                  <input type="number" min="1" max="3" value={formData.sem} onChange={e => setFormData({...formData, sem: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. 1" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Category / Priority</label>
+                  <input type="text" value={formData.priority} onChange={e => setFormData({...formData, priority: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. Core, GE" />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Specialization</label>
+                  <input type="text" value={formData.specializations} onChange={e => setFormData({...formData, specializations: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. python, programming" />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room Tags</label>
+                  <input type="text" value={formData.room_tags} onChange={e => setFormData({...formData, room_tags: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. comp_lab" />
+                </div>
+              </div>
+              <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-[#333]">
+                <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#222] rounded-lg transition">Cancel</button>
+                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm">Save Subject</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Import Excel Modal */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-xl w-full max-w-md border border-gray-200 dark:border-[#333] p-6">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Import Excel</h2>
+              <button onClick={() => setShowImportModal(false)} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                  Upload an Excel file containing subjects. Each tab/sheet in the file should be named after the program (e.g., BSCS-STSE) and contain the subjects for that program.
+                </p>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Select Excel File</label>
+                <input 
+                  type="file" 
+                  accept=".xlsx, .xls"
+                  ref={fileInputRef}
+                  onChange={handleImportExcel}
+                  className="w-full text-sm text-gray-500 dark:text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-red-50 file:text-red-700 hover:file:bg-red-100 dark:file:bg-red-900/30 dark:file:text-red-400 dark:hover:file:bg-red-900/50"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

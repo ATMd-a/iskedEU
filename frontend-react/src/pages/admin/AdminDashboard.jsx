@@ -4,6 +4,10 @@ import ScheduleTabs from '../../components/admin/ScheduleTabs'
 import AgentInsights from '../../components/admin/AgentInsights'
 import API from '../../api'
 import logo from '../../assets/logoisked.png'
+import CoursesTab from '../../components/secretary/CoursesTab'
+import BlocksTab from '../../components/secretary/BlocksTab'
+import FacultyTab from '../../components/secretary/FacultyTab'
+import RoomTab from '../../components/secretary/RoomTab'
 import {
   RefreshCw, Play, Plus, Trash2, Users, Calendar, BarChart3,
   Home, Building, BookOpen, Layers, Clock, Settings, Moon, Sun, LogOut,
@@ -24,6 +28,13 @@ export default function AdminDashboard() {
 
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [isDarkMode, setIsDarkMode] = useState(false)
+  const [selectedRecordDept, setSelectedRecordDept] = useState('')
+
+  useEffect(() => {
+    if (Object.keys(status).length > 0 && !selectedRecordDept) {
+      setSelectedRecordDept(Object.keys(status).sort()[0])
+    }
+  }, [status, selectedRecordDept])
 
 
   useEffect(() => {
@@ -674,14 +685,34 @@ export default function AdminDashboard() {
               </div>
             )}
 
-            {/* Placeholders for Records */}
+            {/* Records for Admin */}
             {['Courses', 'Blocks', 'Faculty', 'Room'].includes(tab) && (
-              <div className="flex flex-col items-center justify-center h-64 text-gray-400 dark:text-gray-500">
-                <div className="w-16 h-16 bg-gray-50 dark:bg-[#1a1a1a] rounded-full flex items-center justify-center mb-4 transition-colors">
-                  <BookOpen className="w-8 h-8 text-gray-300 dark:text-gray-600" />
+              <div className="space-y-6">
+                <div className="flex justify-between items-center bg-white dark:bg-[#1a1a1a] p-4 rounded-xl border border-gray-200 dark:border-[#333] shadow-sm">
+                  <div className="flex items-center gap-2 text-sm font-medium text-gray-600 dark:text-gray-400">
+                    <Building className="w-4 h-4" /> Select Department to View:
+                  </div>
+                  <select 
+                    value={selectedRecordDept} 
+                    onChange={e => setSelectedRecordDept(e.target.value)}
+                    className="border border-gray-300 dark:border-[#444] rounded-lg px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-maroon-400 bg-gray-50 dark:bg-[#111] dark:text-white"
+                  >
+                    {Object.keys(status).length > 0 ? Object.keys(status).sort().map(d => (
+                      <option key={d} value={d}>{d}</option>
+                    )) : <option value="">Loading...</option>}
+                  </select>
                 </div>
-                <h2 className="text-xl font-semibold text-gray-600 dark:text-gray-300">{tab} Placeholder</h2>
-                <p className="text-sm mt-2">This section is currently under construction.</p>
+                
+                {selectedRecordDept ? (
+                  <>
+                    {tab === 'Courses' && <CoursesTab dept={selectedRecordDept} />}
+                    {tab === 'Blocks' && <BlocksTab dept={selectedRecordDept} />}
+                    {tab === 'Faculty' && <FacultyTab dept={selectedRecordDept} />}
+                    {tab === 'Room' && <RoomTab dept={selectedRecordDept} />}
+                  </>
+                ) : (
+                  <div className="text-center p-8 text-gray-500">Please select a department above to view {tab} data.</div>
+                )}
               </div>
             )}
 
