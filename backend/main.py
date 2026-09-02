@@ -14,6 +14,7 @@ from sqlalchemy import inspect, text
 from routers.auth_router import router as auth_router
 from routers.dept_router import router as dept_router
 from routers.admin_router import router as admin_router
+from routers.dev_router import router as dev_router
 
 load_dotenv()
 
@@ -41,6 +42,7 @@ else:
 app.include_router(auth_router)
 app.include_router(dept_router)
 app.include_router(admin_router)
+app.include_router(dev_router)
 
 
 def _patch_missing_columns():
@@ -81,29 +83,19 @@ def startup():
 
     db = SessionLocal()
     try:
-        # Create or update prototype ADMIN
+        # Only the admin account is fixed/prototype. Department secretary
+        # accounts are NOT hardcoded here — use the "Seed 10 Department
+        # Accounts" developer button on the Admin Settings tab instead.
+        # That covers the real department list (CAFA, CAS, CBA, CCMS,
+        # CCJC, CED, CENG, CIHTM, CME, CNAHS) instead of two placeholders.
         admin = db.query(User).filter_by(username="admin").first()
         if not admin:
             admin = User(username="admin", role="admin", dept_code=None)
             db.add(admin)
         admin.password_hash = hash_password("admin")
 
-        # Create or update prototype CCMS (Secretary)
-        ccms = db.query(User).filter_by(username="ccms").first()
-        if not ccms:
-            ccms = User(username="ccms", role="secretary", dept_code="CCMS")
-            db.add(ccms)
-        ccms.password_hash = hash_password("ccms")
-
-        # Create or update prototype CAS/CED (Secretary)
-        casced = db.query(User).filter_by(username="casced").first()
-        if not casced:
-            casced = User(username="casced", role="secretary", dept_code="CASCED")
-            db.add(casced)
-        casced.password_hash = hash_password("casced")
-
         db.commit()
-        print("Prototype accounts ensured in database.")
+        print("Admin account ensured in database.")
     finally:
         db.close()
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo, memo } from 'react'
 
 // Class meeting patterns are stored compound (a subject on "MW" meets
 // BOTH Monday and Wednesday at the same time). For list-style display
@@ -65,7 +65,7 @@ function buildPivot(assignments, groupField) {
   return byGroup
 }
 
-function FullTable({ assignments, conflicts }) {
+const FullTable = memo(function FullTable({ assignments, conflicts }) {
   return (
     <div>
       <div className="overflow-x-auto rounded-lg border border-gray-200">
@@ -110,14 +110,14 @@ function FullTable({ assignments, conflicts }) {
       )}
     </div>
   )
-}
+})
 
 // Shared pivot grid used by Faculty / Room / Block views — one row per
 // entity, one column per real weekday + time slot.
-function PivotTable({ assignments, groupField, groupLabel, detailFields }) {
-  const daySlots = getDaySlots(assignments)
-  const byGroup = buildPivot(assignments, groupField)
-  const groups = Object.keys(byGroup).sort()
+const PivotTable = memo(function PivotTable({ assignments, groupField, groupLabel, detailFields }) {
+  const daySlots = useMemo(() => getDaySlots(assignments), [assignments])
+  const byGroup = useMemo(() => buildPivot(assignments, groupField), [assignments, groupField])
+  const groups = useMemo(() => Object.keys(byGroup).sort(), [byGroup])
 
   return (
     <div className="overflow-x-auto rounded-lg border border-gray-200">
@@ -163,9 +163,9 @@ function PivotTable({ assignments, groupField, groupLabel, detailFields }) {
       </table>
     </div>
   )
-}
+})
 
-export default function ScheduleTabs({ assignments = [], conflicts = [] }) {
+function ScheduleTabs({ assignments = [], conflicts = [] }) {
   const [tab, setTab] = useState('full')
   const tabs = [
     { id: 'full', label: '📋 Full Schedule' },
@@ -204,3 +204,5 @@ export default function ScheduleTabs({ assignments = [], conflicts = [] }) {
     </div>
   )
 }
+
+export default memo(ScheduleTabs)

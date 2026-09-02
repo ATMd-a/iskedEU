@@ -280,6 +280,19 @@ def set_ready(dept: str, req: ReadyRequest, db: Session = Depends(get_db),
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
 
+    # A department with no faculty uploaded can still be marked Ready, but
+    # every subject would then get zero bids and the scheduler would fail
+    # with a wall of NO_BIDS conflicts and no obvious cause. Catch it here
+    # instead, at the one normal entry point for flipping Ready on.
+    faculty_row = db.query(FacultyData).filter_by(dept_code=dept).first()
+    if not faculty_row or not faculty_row.data:
+        raise HTTPException(
+            status_code=400,
+            detail=f"'{dept}' has no faculty uploaded yet. Upload a faculty file "
+                   f"before marking this department Ready — otherwise every "
+                   f"subject will fail to schedule with a NO_BIDS conflict."
+        )
+
     for program, block_counts in req.program_block_counts.items():
         program = program.upper()
         row = db.query(Program).filter_by(dept_code=dept, program_code=program).first()
@@ -438,6 +451,8 @@ class ManualSubjectRequest(BaseModel):
     room_tags: str = ""
     priority: str = ""
     program: str
+    year: int = 0
+    sem: int = 0
 
 
 @router.post("/{dept}/subjects/manual")
@@ -459,7 +474,9 @@ def add_subject_manual(dept: str, req: ManualSubjectRequest, db: Session = Depen
         "specializations": req.specializations,
         "room_tags": req.room_tags,
         "priority": req.priority,
-        "subject_type": subject_type
+        "subject_type": subject_type,
+        "year": req.year,
+        "sem": req.sem
     }
 
     if row:
@@ -487,17 +504,36 @@ def get_dept_subjects(dept: str, db: Session = Depends(get_db),
     all_subjects = []
     for prog in programs:
         for s in (prog.subjects or []):
+            # Manually-added subjects (see /subjects/manual below) carry a
+            # real lab_hours/lec_hours split entered by the secretary.
+            # Excel-uploaded subjects never have these fields at all, so
+            # only fall back to inferring lab/lec purely from subject_type
+            # when the real split genuinely isn't there — otherwise a
+            # subject entered as "2 lab / 3 lec" would incorrectly show up
+            # as "5 lab / 0 lec" just because its subject_type is Laboratory.
+            lab_hours = s.get("lab_hours")
+            lec_hours = s.get("lec_hours")
+            if lab_hours is not None or lec_hours is not None:
+                lab_val = lab_hours or 0
+                lec_val = lec_hours or 0
+            else:
+                is_lab = str(s.get("subject_type", "")).lower() == "laboratory"
+                lab_val = s.get("units", 0) if is_lab else 0
+                lec_val = 0 if is_lab else s.get("units", 0)
+
             all_subjects.append({
                 "code": s.get("code"),
                 "name": s.get("name"),
                 "subject_type": s.get("subject_type", "Lecture"),
                 "program": prog.program_code,
                 "units": s.get("units", 0),
-                "lab": s.get("units", 0) if str(s.get("subject_type", "")).lower() == "laboratory" else 0,
-                "lec": 0 if str(s.get("subject_type", "")).lower() == "laboratory" else s.get("units", 0),
+                "lab": lab_val,
+                "lec": lec_val,
                 "spec": s.get("specializations", ""),
                 "tags": s.get("room_tags", ""),
-                "cat": s.get("priority", "")
+                "cat": s.get("priority", ""),
+                "year": s.get("year", 0),
+                "sem": s.get("sem", 0)
             })
     return all_subjects
 

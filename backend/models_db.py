@@ -70,6 +70,10 @@ class ScheduleRun(Base):
     semester = Column(Integer, nullable=False)
     created_by = Column(String, nullable=False)
     created_at = Column(DateTime, server_default=func.now())
+    reflection = Column(JSON, nullable=True)
+    metrics = Column(JSON, nullable=True)
+    trace = Column(JSON, nullable=True)
+    scheduling_brief = Column(JSON, nullable=True)
 
 
 class ScheduleAssignment(Base):

@@ -231,7 +231,11 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
     sem_labels = {1: "1st Sem", 2: "2nd Sem", 3: "Summer"}
     label = f"{sem_labels.get(req.semester, str(req.semester))} - {datetime.now().strftime('%Y-%m-%d %H:%M')}"
 
-    run = ScheduleRun(label=label, semester=req.semester, created_by=current_user.username)
+    run = ScheduleRun(
+        label=label, semester=req.semester, created_by=current_user.username,
+        reflection=reflection_report, metrics=metrics, trace=trace,
+        scheduling_brief=agent_output.get("brief")
+    )
     db.add(run)
     db.flush()
 
@@ -307,7 +311,8 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
                 "subject": a.subject.code,
                 "faculty": a.faculty.name,
                 "room": a.room.name,
-                "time": f"{a.time.day} {a.time.start}-{a.time.end}"
+                "time": f"{a.time.day} {a.time.start}-{a.time.end}",
+                "dept": a.block.dept_code
             } for a in result
         ],
         "conflicts": conflicts,
@@ -332,6 +337,47 @@ def get_all_runs(db: Session = Depends(get_db), current_user=Depends(require_adm
             "created_by": r.created_by
         } for r in runs
     ]
+
+
+@router.get("/schedule/runs/{run_id}")
+def get_run_detail(run_id: int, db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    run = db.query(ScheduleRun).filter_by(id=run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Schedule run not found")
+
+    assignments = db.query(ScheduleAssignment).filter_by(run_id=run.id).all()
+    conflicts = db.query(ScheduleConflict).filter_by(run_id=run.id).all()
+
+    return {
+        "run_id": run.id,
+        "label": run.label,
+        "assignments": [
+            {
+                "block": a.block_code,
+                "subject": a.subject_code,
+                "faculty": a.faculty_name,
+                "room": a.room_name,
+                "time": f"{a.time_day} {a.time_start}-{a.time_end}",
+                "dept": a.dept_code
+            } for a in assignments
+        ],
+        "conflicts": [
+            {
+                "id": c.id,
+                "dept_code": c.dept_code,
+                "block": c.block_code,
+                "subject": c.subject_code,
+                "reason": c.reason,
+                "resolutions": c.resolutions,
+                "details": c.details
+            } for c in conflicts
+        ],
+        "resolved_conflicts": [c.resolutions for c in conflicts if c.resolutions],
+        "reflection": run.reflection,
+        "metrics": run.metrics,
+        "trace": run.trace,
+        "scheduling_brief": run.scheduling_brief,
+    }
 
 
 # -------------------------

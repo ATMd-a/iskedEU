@@ -1,8 +1,20 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, memo } from 'react'
 import API from '../../api'
 import { Download, Calendar, Layers, Users, Building } from 'lucide-react'
 
 const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']
+
+// Class meeting patterns are stored compound (e.g. "MW" meets BOTH Monday
+// and Wednesday at the same time) — the calendar grid needs one column per
+// real weekday, so each compound code expands to every day it covers.
+const DAY_EXPAND = {
+  MW: ['MONDAY', 'WEDNESDAY'],
+  TTH: ['TUESDAY', 'THURSDAY'],
+  F: ['FRIDAY'],
+  SAT: ['SATURDAY'],
+  SUN: ['SUNDAY'],
+}
+
 const TIMES = []
 for (let h = 6; h <= 20; h++) {
   TIMES.push(`${h}:00`)
@@ -30,7 +42,7 @@ const getColorForString = (str) => {
   return COLORS[Math.abs(hash) % COLORS.length]
 }
 
-export default function ScheduleTab({ dept }) {
+function ScheduleTab({ dept }) {
   const [runs, setRuns] = useState([])
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState('Overall') // Overall, Block, Faculty, Room
@@ -55,9 +67,9 @@ export default function ScheduleTab({ dept }) {
   const assignments = latestRun?.assignments || []
 
   // Extract unique values for dropdowns
-  const blocks = [...new Set(assignments.map(a => a.block))].sort()
-  const faculties = [...new Set(assignments.map(a => a.faculty))].sort()
-  const rooms = [...new Set(assignments.map(a => a.room))].sort()
+  const blocks = useMemo(() => [...new Set(assignments.map(a => a.block))].sort(), [assignments])
+  const faculties = useMemo(() => [...new Set(assignments.map(a => a.faculty))].sort(), [assignments])
+  const rooms = useMemo(() => [...new Set(assignments.map(a => a.room))].sort(), [assignments])
 
   // Set default filter value when tab changes
   useEffect(() => {
@@ -77,11 +89,13 @@ export default function ScheduleTab({ dept }) {
   }
 
   const parseTime = (timeStr) => {
-    // timeStr format: "MONDAY 7:30-9:00"
+    // timeStr format: "MW 7:30-9:00" — the first token is a compound day
+    // code (MW/TTH/F/SAT/SUN), not a single weekday.
     if (!timeStr) return null
     const parts = timeStr.split(' ')
     if (parts.length !== 2) return null
-    const day = parts[0].toUpperCase()
+    const code = parts[0].toUpperCase()
+    const days = DAY_EXPAND[code] || [code]
     const [start, end] = parts[1].split('-')
 
     const timeToRow = (t) => {
@@ -90,11 +104,23 @@ export default function ScheduleTab({ dept }) {
     }
 
     return {
-      day,
+      days,
       startRow: timeToRow(start) + 1, // +1 because row 1 is header
       endRow: timeToRow(end) + 1
     }
   }
+
+  const gridLines = useMemo(() => (
+    TIMES.map((_, i) => (
+      DAYS.map((_, j) => (
+        <div
+          key={`grid-${i}-${j}`}
+          className="border-r border-b border-gray-100 dark:border-[#222]"
+          style={{ gridColumn: j + 2, gridRow: i + 2 }}
+        />
+      ))
+    ))
+  ), [])
 
   const renderCalendar = () => {
     return (
@@ -127,41 +153,36 @@ export default function ScheduleTab({ dept }) {
           ))}
 
           {/* Grid Lines */}
-          {TIMES.map((_, i) => (
-            DAYS.map((_, j) => (
-              <div 
-                key={`grid-${i}-${j}`} 
-                className="border-r border-b border-gray-100 dark:border-[#222]"
-                style={{ gridColumn: j + 2, gridRow: i + 2 }}
-              />
-            ))
-          ))}
+          {gridLines}
 
           {/* Events */}
-          {filteredAssignments.map((event, idx) => {
+          {filteredAssignments.flatMap((event, idx) => {
             const parsed = parseTime(event.time)
-            if (!parsed) return null
-            const dayCol = DAYS.indexOf(parsed.day) + 2
-            if (dayCol < 2) return null
+            if (!parsed) return []
 
             const colorClass = getColorForString(event.subject)
 
-            return (
-              <div 
-                key={idx}
-                className={`m-[2px] p-2 rounded text-xs leading-tight shadow-sm flex flex-col justify-start overflow-hidden ${colorClass}`}
-                style={{ 
-                  gridColumn: dayCol, 
-                  gridRow: `${parsed.startRow} / ${parsed.endRow}`,
-                  zIndex: 10
-                }}
-              >
-                <div className="font-bold truncate">{event.block} - {event.subject}</div>
-                <div className="opacity-80 truncate">{event.faculty}</div>
-                <div className="opacity-80 truncate">{event.room}</div>
-                <div className="text-red-700 dark:text-red-400 font-bold mt-1 truncate">{event.block}</div>
-              </div>
-            )
+            return parsed.days.map(day => {
+              const dayCol = DAYS.indexOf(day) + 2
+              if (dayCol < 2) return null
+
+              return (
+                <div
+                  key={`${idx}-${day}`}
+                  className={`m-[2px] p-2 rounded text-xs leading-tight shadow-sm flex flex-col justify-start overflow-hidden ${colorClass}`}
+                  style={{
+                    gridColumn: dayCol,
+                    gridRow: `${parsed.startRow} / ${parsed.endRow}`,
+                    zIndex: 10
+                  }}
+                >
+                  <div className="font-bold truncate">{event.block} - {event.subject}</div>
+                  <div className="opacity-80 truncate">{event.faculty}</div>
+                  <div className="opacity-80 truncate">{event.room}</div>
+                  <div className="text-red-700 dark:text-red-400 font-bold mt-1 truncate">{event.block}</div>
+                </div>
+              )
+            })
           })}
         </div>
       </div>
@@ -312,3 +333,5 @@ export default function ScheduleTab({ dept }) {
     </div>
   )
 }
+
+export default memo(ScheduleTab)
