@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from database import get_db
@@ -10,6 +11,7 @@ from agents.orchestrator_agent import OrchestratorAgent
 from core.models import Subject, Faculty, Room, TimeRange
 from datetime import datetime
 from models_db import DeptPattern, DeptScheduleConfig
+from services.export_service import generate_export_zip
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -406,3 +408,17 @@ def reset_all(db: Session = Depends(get_db), current_user=Depends(require_admin)
     db.query(DeptReady).delete()
     db.commit()
     return {"status": "cleared", "message": "All schedule data, faculty, rooms, and ready status cleared"}
+
+@router.get("/schedule/export/{run_id}")
+def export_schedule_run(run_id: int, db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    run = db.query(ScheduleRun).filter(ScheduleRun.id == run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Schedule run not found")
+        
+    zip_buffer = generate_export_zip(run_id, db)
+    
+    return StreamingResponse(
+        zip_buffer, 
+        media_type="application/zip",
+        headers={"Content-Disposition": f"attachment; filename=Schedule_Export_Run_{run_id}.zip"}
+    )

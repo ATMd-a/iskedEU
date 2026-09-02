@@ -87,9 +87,34 @@ export default function AdminDashboard() {
       const res = await API.post('/admin/run_schedule', { semester })
       setScheduleData(res.data)
       setMsg(`Schedule complete — ${res.data.label}`)
+      loadRuns()
       setTab('Schedule')
     } catch { setMsg('Scheduling failed') }
     finally { setLoading(false) }
+  }
+
+  const handleExportZip = async (runId) => {
+    if (!runId) {
+      setMsg('No run selected to export');
+      return;
+    }
+    setLoading(true);
+    setMsg('Generating export zip...');
+    try {
+      const response = await API.get(`/admin/schedule/export/${runId}`, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Schedule_Export_Run_${runId}.zip`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      setMsg('Export downloaded');
+    } catch (error) {
+      setMsg('Export failed');
+    } finally {
+      setLoading(false);
+    }
   }
 
   const loadRuns = async () => {
@@ -359,6 +384,25 @@ export default function AdminDashboard() {
                         <Play className="w-4 h-4 fill-current" /> {label}
                       </button>
                     ))}
+                  </div>
+                </div>
+
+                {/* EXPORT SECTION */}
+                <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] p-6 transition-colors duration-300">
+                  <h3 className="font-semibold text-gray-700 dark:text-gray-200 mb-4 flex items-center gap-2">
+                    <BookOpen className="w-5 h-5 text-maroon-600 dark:text-red-400" /> Export Schedule Data
+                  </h3>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
+                    Download the latest generated schedule as a formatted ZIP file containing the Master Schedule and departmental breakdowns.
+                  </p>
+                  <div className="flex flex-wrap gap-4">
+                      <button
+                        onClick={() => runs.length > 0 ? handleExportZip(runs[0].run_id) : setMsg('No runs available to export')}
+                        disabled={loading || runs.length === 0}
+                        className="flex items-center gap-2 bg-maroon-600 hover:bg-maroon-700 disabled:opacity-50 text-white px-6 py-3 rounded-lg text-sm font-medium transition shadow-sm"
+                      >
+                        Export Latest Schedule (ZIP)
+                      </button>
                   </div>
                 </div>
 
