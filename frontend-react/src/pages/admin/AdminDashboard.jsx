@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import Navbar from '../../components/shared/Navbar'
 import ScheduleTabs from '../../components/admin/ScheduleTabs'
 import AgentInsights from '../../components/admin/AgentInsights'
@@ -19,6 +19,8 @@ export default function AdminDashboard() {
   const [status, setStatus] = useState({})
   const [scheduleData, setScheduleData] = useState(null)
   const [scheduleDeptFilter, setScheduleDeptFilter] = useState('ALL')
+  const [devLoading, setDevLoading] = useState(null)
+  const [devResult, setDevResult] = useState(null)
   const [runs, setRuns] = useState([])
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(false)
@@ -35,10 +37,24 @@ export default function AdminDashboard() {
       setSelectedRecordDept(Object.keys(status).sort()[0])
     }
   }, [status, selectedRecordDept])
+  const filteredAssignments = useMemo(() => {
+    const assignments = scheduleData?.assignments || []
+    return scheduleDeptFilter === 'ALL'
+      ? assignments
+      : assignments.filter(a => a.dept === scheduleDeptFilter)
+  }, [scheduleData, scheduleDeptFilter])
+
+  const filteredConflicts = useMemo(() => {
+    const conflicts = scheduleData?.conflicts || []
+    return scheduleDeptFilter === 'ALL'
+      ? conflicts
+      : conflicts.filter(c => c.dept_code === scheduleDeptFilter)
+  }, [scheduleData, scheduleDeptFilter])
 
 
   useEffect(() => {
     loadStatus()
+    loadLatestSchedule()
     // Check local storage for dark mode
     const saved = localStorage.getItem('theme')
     const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -117,6 +133,16 @@ export default function AdminDashboard() {
     }
   }
 
+  const loadLatestSchedule = async () => {
+    try {
+      const res = await API.get('/admin/schedule/runs')
+      if (res.data.length > 0) {
+        const detail = await API.get(`/admin/schedule/runs/${res.data[0].run_id}`)
+        setScheduleData(detail.data)
+      }
+    } catch { /* no prior schedule to restore, or not reachable — ignore */ }
+  }
+
   const loadRuns = async () => {
     try {
       const res = await API.get('/admin/schedule/runs')
@@ -146,6 +172,26 @@ export default function AdminDashboard() {
       setMsg('🗑 User deleted')
       loadUsers()
     } catch { setMsg('Failed to delete user') }
+  }
+
+  // Developer-only setup actions — see backend/routers/dev_router.py for
+  // exactly what each one does and where it reads files from
+  // (backend/dev_data/<DEPT_CODE>/).
+  const runDevAction = async (action, label) => {
+    setDevLoading(action)
+    setMsg(`${label}...`)
+    try {
+      const res = await API.post(`/admin/dev/${action}`)
+      setDevResult({ action, data: res.data })
+      setMsg(`${label} — done`)
+      loadUsers()
+      loadStatus()
+    } catch (err) {
+      setDevResult({ action, error: err?.response?.data?.detail || 'Request failed' })
+      setMsg(`${label} — failed`)
+    } finally {
+      setDevLoading(null)
+    }
   }
 
   const resetScheduleData = async () => {
@@ -518,12 +564,6 @@ export default function AdminDashboard() {
                     // by dept means filtering by which secretary's data
                     // an assignment/conflict belongs to.
                     const deptOptions = Object.keys(status).sort()
-                    const filteredAssignments = scheduleDeptFilter === 'ALL'
-                      ? (scheduleData.assignments || [])
-                      : (scheduleData.assignments || []).filter(a => a.dept === scheduleDeptFilter)
-                    const filteredConflicts = scheduleDeptFilter === 'ALL'
-                      ? (scheduleData.conflicts || [])
-                      : (scheduleData.conflicts || []).filter(c => c.dept_code === scheduleDeptFilter)
 
                     return (
                       <>
@@ -725,6 +765,80 @@ export default function AdminDashboard() {
                       </table>
                     </div>
                   </div>
+                </div>
+
+                {/* Developer Tools */}
+                <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] p-6 transition-colors duration-300">
+                  <h3 className="font-semibold text-gray-800 dark:text-white mb-1 flex items-center gap-2">
+                    <Settings className="w-5 h-5 text-maroon-600 dark:text-red-400" /> Developer Setup Tools
+                  </h3>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mb-5">
+                    Fast-forwards through manual setup for testing. Reads from files placed in{' '}
+                    <code className="bg-gray-100 dark:bg-[#222] px-1 py-0.5 rounded">backend/dev_data/&lt;DEPT_CODE&gt;/</code>{' '}
+                    on disk — not for normal day-to-day use.
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <button
+                      onClick={() => runDevAction('seed_accounts', 'Creating 10 department accounts')}
+                      disabled={devLoading !== null}
+                      className="text-left p-4 rounded-xl border border-gray-200 dark:border-[#333] hover:border-maroon-400 disabled:opacity-50 transition"
+                    >
+                      <div className="font-semibold text-sm text-gray-800 dark:text-white mb-1">1. Seed 10 Department Accounts</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400">Creates a secretary account for CAFA, CAS, CBA, CCMS, CCJC, CED, CENG, CIHTM, CME, CNAHS.</div>
+                      {devLoading === 'seed_accounts' && <div className="text-xs text-maroon-600 mt-2">Running…</div>}
+                    </button>
+                    <button
+                      onClick={() => runDevAction('seed_curricula', 'Loading curriculum/subject files')}
+                      disabled={devLoading !== null}
+                      className="text-left p-4 rounded-xl border border-gray-200 dark:border-[#333] hover:border-maroon-400 disabled:opacity-50 transition"
+                    >
+                      <div className="font-semibold text-sm text-gray-800 dark:text-white mb-1">2. Load All Curriculum Files</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400">Uploads every subject/curriculum file for every department in one click.</div>
+                      {devLoading === 'seed_curricula' && <div className="text-xs text-maroon-600 mt-2">Running…</div>}
+                    </button>
+                    <button
+                      onClick={() => runDevAction('seed_faculty_rooms', 'Loading faculty & room files')}
+                      disabled={devLoading !== null}
+                      className="text-left p-4 rounded-xl border border-gray-200 dark:border-[#333] hover:border-maroon-400 disabled:opacity-50 transition"
+                    >
+                      <div className="font-semibold text-sm text-gray-800 dark:text-white mb-1">3. Load All Faculty & Rooms</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400">Uploads each department's faculty file and rooms file in one click.</div>
+                      {devLoading === 'seed_faculty_rooms' && <div className="text-xs text-maroon-600 mt-2">Running…</div>}
+                    </button>
+                    <button
+                      onClick={() => runDevAction('mark_all_ready', 'Marking all departments Ready')}
+                      disabled={devLoading !== null}
+                      className="text-left p-4 rounded-xl border border-gray-200 dark:border-[#333] hover:border-maroon-400 disabled:opacity-50 transition"
+                    >
+                      <div className="font-semibold text-sm text-gray-800 dark:text-white mb-1">4. Mark All Departments Ready</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400">Ready-flags every department that has at least one uploaded program.</div>
+                      {devLoading === 'mark_all_ready' && <div className="text-xs text-maroon-600 mt-2">Running…</div>}
+                    </button>
+                    <button
+                      onClick={() => runDevAction('seed_ccms_blocks', 'Seeding CCMS only — 24 blocks, 1st sem')}
+                      disabled={devLoading !== null}
+                      className="text-left p-4 rounded-xl border border-gray-200 dark:border-[#333] hover:border-maroon-400 disabled:opacity-50 transition"
+                    >
+                      <div className="font-semibold text-sm text-gray-800 dark:text-white mb-1">5. Seed CCMS Only — 24 Blocks</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400">Loads only CCMS's curriculum/faculty/rooms, spreads a total of 24 blocks across its curriculum, and marks CCMS Ready — for a fast 1st-sem test run.</div>
+                      {devLoading === 'seed_ccms_blocks' && <div className="text-xs text-maroon-600 mt-2">Running…</div>}
+                    </button>
+                  </div>
+
+                  {devResult && (
+                    <div className="mt-5 bg-gray-50 dark:bg-[#111] border border-gray-200 dark:border-[#333] rounded-lg p-4">
+                      <div className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2 uppercase tracking-wide">
+                        Result — {devResult.action}
+                      </div>
+                      {devResult.error ? (
+                        <div className="text-sm text-red-600">{devResult.error}</div>
+                      ) : (
+                        <pre className="text-xs text-gray-700 dark:text-gray-300 overflow-x-auto whitespace-pre-wrap">
+                          {JSON.stringify(devResult.data, null, 2)}
+                        </pre>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

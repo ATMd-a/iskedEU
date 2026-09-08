@@ -6,6 +6,18 @@ export default function CoursesTab({ dept }) {
   const [courses, setCourses] = useState([])
   const [loading, setLoading] = useState(true)
 
+  // specializations/room_tags come back as an array from Excel-uploaded
+  // subjects, but as a plain comma-separated string from manually-added
+  // ones (the manual-add form stores them as a raw string). Rendering an
+  // array directly in JSX concatenates its items with no separator at all
+  // (e.g. ["python","programming"] shows as "pythonprogramming") — this
+  // normalizes either shape into a readable, comma-joined string.
+  const tagsToText = (val) => {
+    if (Array.isArray(val)) return val.length ? val.join(', ') : '—'
+    if (typeof val === 'string') return val.trim() ? val : '—'
+    return '—'
+  }
+
   // Filters
   const [selectedProgram, setSelectedProgram] = useState('')
   const [selectedYear, setSelectedYear] = useState('')
@@ -275,8 +287,8 @@ export default function CoursesTab({ dept }) {
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.lec}</td>
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.year > 0 ? getYearLabel(d.year) : ''}</td>
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.sem > 0 ? getSemLabel(d.sem) : ''}</td>
-                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.spec}</td>
-                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.tags}</td>
+                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{tagsToText(d.spec)}</td>
+                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{tagsToText(d.tags)}</td>
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.cat}</td>
                     <td className="px-6 py-4 flex justify-center gap-3">
                       <button className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition">
