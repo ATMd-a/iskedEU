@@ -4,6 +4,7 @@ __pycache__/
 .env
 *.db
 *.xlsx
+!backend/dev_data/**/*.xlsx
 *.csv
 pgdata/
 .DS_Store
