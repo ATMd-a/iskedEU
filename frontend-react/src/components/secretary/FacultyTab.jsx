@@ -2,12 +2,13 @@ import { useState, useEffect, useRef } from 'react'
 import API from '../../api'
 import { Plus, Download, Trash2, Search, X, Upload, Pencil } from 'lucide-react'
 
-export default function FacultyTab({ dept }) {
+export default function FacultyTab({ dept, isGEProvider }) {
   const [faculty, setFaculty] = useState([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
+  const [facultyView, setFacultyView] = useState('own') // 'own' | 'ge' — two separate rosters, never merged
   const fileInputRef = useRef(null)
 
   // Pagination
@@ -17,7 +18,7 @@ export default function FacultyTab({ dept }) {
   const fetchFaculty = async () => {
     try {
       setLoading(true)
-      const res = await API.get(`/dept/${dept}/faculty`)
+      const res = await API.get(`/dept/${dept}/faculty`, { params: { pool: facultyView } })
       setFaculty(res.data)
     } catch (err) {
       console.error("Failed to fetch faculty:", err)
@@ -28,7 +29,7 @@ export default function FacultyTab({ dept }) {
 
   useEffect(() => {
     fetchFaculty()
-  }, [dept])
+  }, [dept, facultyView])
 
   const handleImportExcel = async (e) => {
     const file = e.target.files?.[0]
@@ -36,7 +37,8 @@ export default function FacultyTab({ dept }) {
 
     const formDataUpload = new FormData()
     formDataUpload.append("file", file)
-    
+    formDataUpload.append("pool", facultyView)
+
     try {
       await API.post(`/dept/${dept}/upload/faculty`, formDataUpload)
       setShowImportModal(false)
@@ -49,9 +51,10 @@ export default function FacultyTab({ dept }) {
   }
 
   const handleDeleteAll = async () => {
-    if (!window.confirm("Are you sure you want to delete all uploaded faculty? This action cannot be undone.")) return;
+    const label = facultyView === 'ge' ? 'GE faculty' : 'department faculty'
+    if (!window.confirm(`Are you sure you want to delete all uploaded ${label}? This action cannot be undone.`)) return;
     try {
-      await API.delete(`/dept/${dept}/faculty`)
+      await API.delete(`/dept/${dept}/faculty`, { params: { pool: facultyView } })
       fetchFaculty()
     } catch (err) {
       console.error("Failed to delete faculty:", err)
@@ -79,10 +82,26 @@ export default function FacultyTab({ dept }) {
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Department Faculty</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your faculty here.</p>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
+            {facultyView === 'ge' ? 'GE Faculty' : 'Department Faculty'}
+          </h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+            {facultyView === 'ge'
+              ? 'Faculty who teach GE/minor subjects across every department — kept separate from your own department faculty.'
+              : 'Manage your faculty here.'}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
+          {isGEProvider && (
+            <select
+              value={facultyView}
+              onChange={e => setFacultyView(e.target.value)}
+              className="text-sm font-medium border border-gray-300 dark:border-[#444] rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#1a1a1a] dark:text-gray-200"
+            >
+              <option value="own">My Department Faculty</option>
+              <option value="ge">GE Faculty</option>
+            </select>
+          )}
           <button className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
             <Download className="w-4 h-4" />
             Export

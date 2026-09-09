@@ -1,0 +1,17 @@
+[
+  {
+    "block_code": "BSCS-DS-1A",
+    "subject_code": "ENG100",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Relax specialization match",
+      "description": "Allow a partially-matching faculty member to bid, pending admin approval.",
+      "trade_offs": "May reduce teaching fit; needs manual review.",
+      "confidence": "low",
+      "action_type": "relax_specialization"
+    },
+    "resolved_by": "ccms",
+    "outcome": "pending",
+    "timestamp": 1788895845.276853
+  }
+]

@@ -10,7 +10,8 @@ export function AuthProvider({ children }) {
     const role = localStorage.getItem('role')
     const dept = localStorage.getItem('dept')
     const username = localStorage.getItem('username')
-    if (token) setUser({ token, role, dept, username })
+    const isGEProvider = localStorage.getItem('is_ge_provider') === 'true'
+    if (token) setUser({ token, role, dept, username, isGEProvider })
   }, [])
 
   const login = (data) => {
@@ -18,7 +19,11 @@ export function AuthProvider({ children }) {
     localStorage.setItem('role', data.role)
     localStorage.setItem('dept', data.dept_code || '')
     localStorage.setItem('username', data.username)
-    setUser({ token: data.access_token, role: data.role, dept: data.dept_code, username: data.username })
+    localStorage.setItem('is_ge_provider', data.is_ge_provider ? 'true' : 'false')
+    setUser({
+      token: data.access_token, role: data.role, dept: data.dept_code,
+      username: data.username, isGEProvider: !!data.is_ge_provider
+    })
   }
 
   const logout = () => {

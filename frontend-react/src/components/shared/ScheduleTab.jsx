@@ -42,10 +42,10 @@ const getColorForString = (str) => {
   return COLORS[Math.abs(hash) % COLORS.length]
 }
 
-function ScheduleTab({ dept }) {
+function ScheduleTab({ dept, isGEProvider }) {
   const [runs, setRuns] = useState([])
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState('Overall') // Overall, Block, Faculty, Room
+  const [activeTab, setActiveTab] = useState('Overall') // Overall, Block, Faculty, GE-Faculty, Room
   const [filterValue, setFilterValue] = useState('')
 
   useEffect(() => {
@@ -65,18 +65,23 @@ function ScheduleTab({ dept }) {
 
   const latestRun = runs.length > 0 ? runs[0] : null
   const assignments = latestRun?.assignments || []
+  // Separate data source — this dept's GE-pool faculty teaching for OTHER
+  // departments' blocks. Never merged with `assignments` above.
+  const geAssignments = latestRun?.ge_assignments || []
 
   // Extract unique values for dropdowns
   const blocks = useMemo(() => [...new Set(assignments.map(a => a.block))].sort(), [assignments])
   const faculties = useMemo(() => [...new Set(assignments.map(a => a.faculty))].sort(), [assignments])
+  const geFaculties = useMemo(() => [...new Set(geAssignments.map(a => a.faculty))].sort(), [geAssignments])
   const rooms = useMemo(() => [...new Set(assignments.map(a => a.room))].sort(), [assignments])
 
   // Set default filter value when tab changes
   useEffect(() => {
     if (activeTab === 'Block' && blocks.length > 0) setFilterValue(blocks[0])
     if (activeTab === 'Faculty' && faculties.length > 0) setFilterValue(faculties[0])
+    if (activeTab === 'GE-Faculty' && geFaculties.length > 0) setFilterValue(geFaculties[0])
     if (activeTab === 'Room' && rooms.length > 0) setFilterValue(rooms[0])
-  }, [activeTab, assignments.length])
+  }, [activeTab, assignments.length, geAssignments.length])
 
   // Filter assignments based on active tab
   let filteredAssignments = assignments
@@ -84,6 +89,8 @@ function ScheduleTab({ dept }) {
     filteredAssignments = assignments.filter(a => a.block === filterValue)
   } else if (activeTab === 'Faculty' && filterValue) {
     filteredAssignments = assignments.filter(a => a.faculty === filterValue)
+  } else if (activeTab === 'GE-Faculty' && filterValue) {
+    filteredAssignments = geAssignments.filter(a => a.faculty === filterValue)
   } else if (activeTab === 'Room' && filterValue) {
     filteredAssignments = assignments.filter(a => a.room === filterValue)
   }
@@ -285,7 +292,7 @@ function ScheduleTab({ dept }) {
             <Layers className="w-4 h-4" />
             Block
           </button>
-          <button 
+          <button
             onClick={() => setActiveTab('Faculty')}
             className={`flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-medium transition-colors ${
               activeTab === 'Faculty' ? 'bg-red-800 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-[#222]'
@@ -294,7 +301,18 @@ function ScheduleTab({ dept }) {
             <Users className="w-4 h-4" />
             Faculty
           </button>
-          <button 
+          {isGEProvider && (
+            <button
+              onClick={() => setActiveTab('GE-Faculty')}
+              className={`flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-medium transition-colors ${
+                activeTab === 'GE-Faculty' ? 'bg-red-800 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-[#222]'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              GE-Faculty
+            </button>
+          )}
+          <button
             onClick={() => setActiveTab('Room')}
             className={`flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-medium transition-colors ${
               activeTab === 'Room' ? 'bg-red-800 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-[#222]'
@@ -315,9 +333,11 @@ function ScheduleTab({ dept }) {
             >
               {activeTab === 'Block' && blocks.map(b => <option key={b} value={b}>{b}</option>)}
               {activeTab === 'Faculty' && faculties.map(f => <option key={f} value={f}>{f}</option>)}
+              {activeTab === 'GE-Faculty' && geFaculties.map(f => <option key={f} value={f}>{f}</option>)}
               {activeTab === 'Room' && rooms.map(r => <option key={r} value={r}>{r}</option>)}
               {activeTab === 'Block' && blocks.length === 0 && <option value="">No Blocks Found</option>}
               {activeTab === 'Faculty' && faculties.length === 0 && <option value="">No Faculty Found</option>}
+              {activeTab === 'GE-Faculty' && geFaculties.length === 0 && <option value="">No GE Faculty Found</option>}
               {activeTab === 'Room' && rooms.length === 0 && <option value="">No Rooms Found</option>}
             </select>
             <div className="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-gray-500">

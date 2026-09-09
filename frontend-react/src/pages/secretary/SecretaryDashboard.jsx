@@ -220,14 +220,14 @@ export default function SecretaryDashboard() {
             )}
 
             {tab === 'Courses' && <CoursesTab dept={dept} />}
-            {tab === 'Faculty' && <FacultyTab dept={dept} />}
+            {tab === 'Faculty' && <FacultyTab dept={dept} isGEProvider={user?.isGEProvider} />}
             {tab === 'Room' && <RoomTab dept={dept} />}
             {tab === 'Blocks' && <BlocksTab dept={dept} />}
-            {tab === 'Schedule' && <ScheduleTab dept={dept} />}
+            {tab === 'Schedule' && <ScheduleTab dept={dept} isGEProvider={user?.isGEProvider} />}
             {tab === 'Conflicts' && <ConflictsTab dept={dept} />}
             {tab === 'Audit Trail' && <AuditTab dept={dept} />}
 
-            {tab === 'Scheduler' && <SchedulerFlow dept={dept} />}
+            {tab === 'Scheduler' && <SchedulerFlow dept={dept} isGEProvider={user?.isGEProvider} />}
             {tab !== 'Home' && tab !== 'Courses' && tab !== 'Faculty' && tab !== 'Room' && tab !== 'Blocks' && tab !== 'Schedule' && tab !== 'Conflicts' && tab !== 'Audit Trail' && tab !== 'Scheduler' && (
               <div className="flex flex-col items-center justify-center h-full min-h-[400px] text-gray-400">
                 <div className="w-20 h-20 bg-gray-100 dark:bg-[#1a1a1a] rounded-full flex items-center justify-center mb-4 transition-colors duration-300">

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from database import get_db
@@ -8,7 +8,8 @@ from data.loader import load_subjects_from_excel, load_faculty_from_excel, load_
 from agents.departmental_assistant_agent import DepartmentalAssistantAgent
 import os, shutil
 
-from dataclasses import asdict
+from dataclasses import asdict, is_dataclass
+from data.faculty_rules import apply_type_rules
 
 router = APIRouter(prefix="/dept", tags=["dept"])
 
@@ -107,7 +108,7 @@ def delete_program(dept: str, program: str, db: Session = Depends(get_db),
 
 
 @router.post("/{dept}/upload/faculty")
-def upload_faculty(dept: str, file: UploadFile = File(...),
+def upload_faculty(dept: str, file: UploadFile = File(...), pool: str = Form("own"),
                    db: Session = Depends(get_db),
                    current_user: User = Depends(get_current_user)):
     dept = dept.upper()
@@ -115,18 +116,18 @@ def upload_faculty(dept: str, file: UploadFile = File(...),
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
 
-    temp_path = os.path.join("data", f"_uploaded_{dept}_faculty.xlsx")
+    temp_path = os.path.join("data", f"_uploaded_{dept}_faculty_{pool}.xlsx")
     with open(temp_path, "wb") as f:
         shutil.copyfileobj(file.file, f)
 
     faculty = load_faculty_from_excel(temp_path)
     faculty_json = [asdict(f) for f in faculty]
 
-    row = db.query(FacultyData).filter_by(dept_code=dept).first()
+    row = db.query(FacultyData).filter_by(dept_code=dept, pool=pool).first()
     if row:
         row.data = faculty_json
     else:
-        row = FacultyData(dept_code=dept, data=faculty_json)
+        row = FacultyData(dept_code=dept, pool=pool, data=faculty_json)
         db.add(row)
     db.commit()
 
@@ -173,20 +174,114 @@ def upload_rooms(dept: str, file: UploadFile = File(...),
 
 
 @router.get("/{dept}/faculty")
-def get_faculty(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def get_faculty(dept: str, pool: str = "own", db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
-    row = db.query(FacultyData).filter_by(dept_code=dept).first()
+    row = db.query(FacultyData).filter_by(dept_code=dept, pool=pool).first()
     return row.data if row else []
 
 
-@router.delete("/{dept}/faculty")
-def delete_faculty(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+class CreateFacultyRequest(BaseModel):
+    faculty_code: str
+    name: str
+    specialization: list[str]
+    type: str
+    max_load: int | None = None
+    availability: list[dict] | None = None
+
+
+@router.post("/{dept}/faculty")
+def create_faculty(dept: str, req: CreateFacultyRequest, pool: str = "own",
+                   db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
-    db.query(FacultyData).filter_by(dept_code=dept).delete()
+
+    faculty_code = req.faculty_code.strip()
+    if not faculty_code:
+        raise HTTPException(status_code=400, detail="faculty_code is required")
+
+    row = db.query(FacultyData).filter_by(dept_code=dept, pool=pool).first()
+    roster = list(row.data) if row and row.data else []
+
+    if any(f.get("faculty_code") == faculty_code for f in roster):
+        raise HTTPException(status_code=400, detail=f"Faculty '{faculty_code}' already exists in {dept} ({pool})")
+
+    norm_type, max_load, availability = apply_type_rules(
+        req.type, req.max_load or 0, req.availability or []
+    )
+    availability = [asdict(a) if is_dataclass(a) else a for a in availability]
+
+    new_faculty = {
+        "faculty_code": faculty_code,
+        "name": req.name.strip(),
+        "dept_code": dept,
+        "specialization": req.specialization,
+        "max_load": max_load,
+        "current_load": 0,
+        "availability": availability,
+        "type": norm_type,
+    }
+    roster.append(new_faculty)
+
+    if row:
+        row.data = roster
+    else:
+        db.add(FacultyData(dept_code=dept, pool=pool, data=roster))
+    db.commit()
+
+    return new_faculty
+
+
+class EditFacultyRequest(BaseModel):
+    specialization: list[str]
+    type: str
+    max_load: int | None = None              # only used when type resolves to something other than Full-time/Part-time
+    availability: list[dict] | None = None    # [{day, start, end}], same — ignored for Full-time/Part-time
+
+
+@router.put("/{dept}/faculty/{faculty_code}")
+def edit_faculty(dept: str, faculty_code: str, req: EditFacultyRequest, pool: str = "own",
+                 db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    row = db.query(FacultyData).filter_by(dept_code=dept, pool=pool).first()
+    if not row or not row.data:
+        raise HTTPException(status_code=404, detail=f"No faculty roster found for {dept} ({pool})")
+
+    roster = list(row.data)
+    idx = next((i for i, f in enumerate(roster) if f.get("faculty_code") == faculty_code), None)
+    if idx is None:
+        raise HTTPException(status_code=404, detail=f"Faculty '{faculty_code}' not found in {dept} ({pool})")
+
+    norm_type, max_load, availability = apply_type_rules(
+        req.type, req.max_load or 0, req.availability or []
+    )
+    # apply_type_rules synthesizes TimeRange dataclass instances for the
+    # Full-time/Part-time branches — the JSON column needs plain dicts.
+    availability = [asdict(a) if is_dataclass(a) else a for a in availability]
+    roster[idx] = {
+        **roster[idx],
+        "specialization": req.specialization,
+        "type": norm_type,
+        "max_load": max_load,
+        "availability": availability,
+    }
+    row.data = roster
+    db.commit()
+
+    return roster[idx]
+
+
+@router.delete("/{dept}/faculty")
+def delete_faculty(dept: str, pool: str = "own", db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    db.query(FacultyData).filter_by(dept_code=dept, pool=pool).delete()
     ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
     if ready_row:
         ready_row.is_ready = False
@@ -201,6 +296,94 @@ def get_rooms(dept: str, db: Session = Depends(get_db), current_user: User = Dep
         raise HTTPException(status_code=403, detail="Not your department")
     row = db.query(RoomData).filter_by(dept_code=dept).first()
     return row.data if row else []
+
+
+class CreateRoomRequest(BaseModel):
+    room_code: str
+    name: str
+    building: str = ""
+    capacity: int = 0
+    room_tag: list[str] = []
+    cross_dept_allowed: bool = False
+    is_available: bool = True
+
+
+@router.post("/{dept}/rooms")
+def create_room(dept: str, req: CreateRoomRequest,
+                db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    room_code = req.room_code.strip()
+    if not room_code:
+        raise HTTPException(status_code=400, detail="room_code is required")
+
+    row = db.query(RoomData).filter_by(dept_code=dept).first()
+    roster = list(row.data) if row and row.data else []
+
+    if any(r.get("room_code") == room_code for r in roster):
+        raise HTTPException(status_code=400, detail=f"Room '{room_code}' already exists in {dept}")
+
+    new_room = {
+        "room_code": room_code,
+        "name": req.name.strip(),
+        "dept_code": dept,
+        "building": req.building.strip(),
+        "capacity": req.capacity,
+        "room_tag": req.room_tag,
+        "cross_dept_allowed": req.cross_dept_allowed,
+        "is_available": req.is_available,
+    }
+    roster.append(new_room)
+
+    if row:
+        row.data = roster
+    else:
+        db.add(RoomData(dept_code=dept, data=roster))
+    db.commit()
+
+    return new_room
+
+
+class EditRoomRequest(BaseModel):
+    name: str
+    building: str = ""
+    capacity: int = 0
+    room_tag: list[str] = []
+    cross_dept_allowed: bool = False
+    is_available: bool = True
+
+
+@router.put("/{dept}/rooms/{room_code}")
+def edit_room(dept: str, room_code: str, req: EditRoomRequest,
+             db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    row = db.query(RoomData).filter_by(dept_code=dept).first()
+    if not row or not row.data:
+        raise HTTPException(status_code=404, detail=f"No rooms found for {dept}")
+
+    roster = list(row.data)
+    idx = next((i for i, r in enumerate(roster) if r.get("room_code") == room_code), None)
+    if idx is None:
+        raise HTTPException(status_code=404, detail=f"Room '{room_code}' not found in {dept}")
+
+    roster[idx] = {
+        **roster[idx],
+        "name": req.name.strip(),
+        "building": req.building.strip(),
+        "capacity": req.capacity,
+        "room_tag": req.room_tag,
+        "cross_dept_allowed": req.cross_dept_allowed,
+        "is_available": req.is_available,
+    }
+    row.data = roster
+    db.commit()
+
+    return roster[idx]
 
 
 @router.delete("/{dept}/rooms")
@@ -284,7 +467,7 @@ def set_ready(dept: str, req: ReadyRequest, db: Session = Depends(get_db),
     # every subject would then get zero bids and the scheduler would fail
     # with a wall of NO_BIDS conflicts and no obvious cause. Catch it here
     # instead, at the one normal entry point for flipping Ready on.
-    faculty_row = db.query(FacultyData).filter_by(dept_code=dept).first()
+    faculty_row = db.query(FacultyData).filter_by(dept_code=dept, pool="own").first()
     if not faculty_row or not faculty_row.data:
         raise HTTPException(
             status_code=400,
@@ -345,7 +528,7 @@ def dept_status(dept: str, db: Session = Depends(get_db),
         raise HTTPException(status_code=403, detail="Not your department")
 
     programs = db.query(Program).filter_by(dept_code=dept).all()
-    faculty = db.query(FacultyData).filter_by(dept_code=dept).first()
+    faculty = db.query(FacultyData).filter_by(dept_code=dept, pool="own").first()
     rooms = db.query(RoomData).filter_by(dept_code=dept).first()
     ready = db.query(DeptReady).filter_by(dept_code=dept).first()
 
@@ -379,6 +562,13 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
             run_id=run.id, dept_code=dept).all()
         conflicts = db.query(ScheduleConflict).filter_by(
             run_id=run.id, dept_code=dept).all()
+        # This dept's GE-pool faculty may teach GE subjects for blocks that
+        # belong to OTHER departments — those rows carry a different
+        # dept_code, so they'd never show up in `assignments` above. Pull
+        # them separately, keyed by which department's GE roster the
+        # faculty actually came from, regardless of whose block it is.
+        ge_assignments = db.query(ScheduleAssignment).filter_by(
+            run_id=run.id, faculty_dept_code=dept, is_ge=True).all()
         result.append({
             "run_id": run.id,
             "label": run.label,
@@ -392,6 +582,16 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
                     "room": a.room_name,
                     "time": f"{a.time_day} {a.time_start}-{a.time_end}"
                 } for a in assignments
+            ],
+            "ge_assignments": [
+                {
+                    "block": a.block_code,
+                    "subject": a.subject_code,
+                    "faculty": a.faculty_name,
+                    "room": a.room_name,
+                    "time": f"{a.time_day} {a.time_start}-{a.time_end}",
+                    "dept": a.dept_code
+                } for a in ge_assignments
             ],
             "conflicts": [
                 {

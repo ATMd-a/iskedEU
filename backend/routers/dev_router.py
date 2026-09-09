@@ -34,6 +34,8 @@ File naming rule inside each department folder:
     "Upload Subjects" file)
 """
 
+import re
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pathlib import Path
@@ -73,6 +75,17 @@ def require_admin_dev(current_user: User = Depends(get_current_user)):
 
 def _dept_folder(code: str) -> Path:
     return DEV_DATA_DIR / code
+
+
+def _faculty_pool_for_filename(name_upper: str) -> str:
+    """
+    A *FACULTY*.xlsx file whose name also has a standalone "GE" token (e.g.
+    "CAS-GE-FACULTY.xlsx") is that department's separate GE/minor-subject
+    roster, kept apart from their regular "own" roster ("CAS-FACULTY.xlsx").
+    Token-based so this doesn't false-match "GE" inside words like COLLEGE.
+    """
+    tokens = re.split(r"[^A-Z0-9]+", name_upper)
+    return "ge" if "GE" in tokens else "own"
 
 
 @router.get("/scan")
@@ -192,22 +205,29 @@ def seed_faculty_rooms(db: Session = Depends(get_db), current_user: User = Depen
             results[code] = {"status": "skipped", "reason": "no folder found"}
             continue
 
-        dept_result = {"faculty_count": None, "room_count": None}
+        dept_result = {"faculty_count": None, "ge_faculty_count": None, "room_count": None}
         changed = False
 
         for f in sorted(folder.glob("*.xlsx")):
             name_upper = f.name.upper()
 
             if "FACULTY" in name_upper:
+                pool = _faculty_pool_for_filename(name_upper)
                 faculty = load_faculty_from_excel(str(f))
                 faculty_json = [asdict(x) for x in faculty]
-                row = db.query(FacultyData).filter_by(dept_code=code).first()
+                row = db.query(FacultyData).filter_by(dept_code=code, pool=pool).first()
                 if row:
                     row.data = faculty_json
                 else:
-                    row = FacultyData(dept_code=code, data=faculty_json)
+                    row = FacultyData(dept_code=code, pool=pool, data=faculty_json)
                     db.add(row)
-                dept_result["faculty_count"] = len(faculty)
+                # Flush (not commit) so a second FACULTY file for the same
+                # dept+pool in this same loop sees the row just added above
+                # instead of racing it into a duplicate-key insert — with
+                # autoflush=False (database.py) the query above wouldn't
+                # otherwise see this uncommitted row.
+                db.flush()
+                dept_result["ge_faculty_count" if pool == "ge" else "faculty_count"] = len(faculty)
                 changed = True
 
             elif "ROOM" in name_upper:
@@ -219,6 +239,7 @@ def seed_faculty_rooms(db: Session = Depends(get_db), current_user: User = Depen
                 else:
                     row = RoomData(dept_code=code, data=rooms_json)
                     db.add(row)
+                db.flush()
                 dept_result["room_count"] = len(rooms)
                 changed = True
 
@@ -281,19 +302,24 @@ def seed_ccms_blocks(db: Session = Depends(get_db), current_user: User = Depends
             programs_loaded.append(program)
     db.commit()
 
-    faculty_count, room_count = None, None
+    faculty_count, ge_faculty_count, room_count = None, None, None
     for f in sorted(folder.glob("*.xlsx")):
         name_upper = f.name.upper()
 
         if "FACULTY" in name_upper:
+            pool = _faculty_pool_for_filename(name_upper)
             faculty = load_faculty_from_excel(str(f))
             faculty_json = [asdict(x) for x in faculty]
-            row = db.query(FacultyData).filter_by(dept_code=code).first()
+            row = db.query(FacultyData).filter_by(dept_code=code, pool=pool).first()
             if row:
                 row.data = faculty_json
             else:
-                db.add(FacultyData(dept_code=code, data=faculty_json))
-            faculty_count = len(faculty)
+                db.add(FacultyData(dept_code=code, pool=pool, data=faculty_json))
+            db.flush()  # see comment in seed_faculty_rooms — avoids a duplicate-key race within this same loop
+            if pool == "ge":
+                ge_faculty_count = len(faculty)
+            else:
+                faculty_count = len(faculty)
 
         elif "ROOM" in name_upper:
             rooms = load_rooms_from_excel(str(f))
@@ -303,6 +329,7 @@ def seed_ccms_blocks(db: Session = Depends(get_db), current_user: User = Depends
                 row.data = rooms_json
             else:
                 db.add(RoomData(dept_code=code, data=rooms_json))
+            db.flush()
             room_count = len(rooms)
     db.commit()
 
@@ -326,10 +353,11 @@ def seed_ccms_blocks(db: Session = Depends(get_db), current_user: User = Depends
             block_summary.setdefault(p.program_code, {})[y] = count
     db.commit()
 
-    # Don't mark Ready if CCMS still has no faculty at all (no file in this
-    # run AND none already in the DB) — that's exactly what produces a wall
-    # of NO_BIDS conflicts with no obvious cause.
-    existing_faculty = db.query(FacultyData).filter_by(dept_code=code).first()
+    # Don't mark Ready if CCMS still has no OWN faculty at all (no file in
+    # this run AND none already in the DB) — that's exactly what produces a
+    # wall of NO_BIDS conflicts with no obvious cause. A GE-only roster
+    # doesn't count — CCMS needs its own major-subject faculty to be ready.
+    existing_faculty = db.query(FacultyData).filter_by(dept_code=code, pool="own").first()
     if not existing_faculty or not existing_faculty.data:
         raise HTTPException(
             status_code=400,
@@ -350,6 +378,7 @@ def seed_ccms_blocks(db: Session = Depends(get_db), current_user: User = Depends
         "programs_loaded": programs_loaded,
         "subject_count": total_subjects,
         "faculty_count": faculty_count,
+        "ge_faculty_count": ge_faculty_count,
         "room_count": room_count,
         "target_total_blocks": TOTAL_BLOCKS,
         "actual_total_blocks": sum(v for counts in block_summary.values() for v in counts.values()),
@@ -374,7 +403,7 @@ def mark_all_ready(db: Session = Depends(get_db), current_user: User = Depends(r
             results[code] = {"status": "skipped", "reason": "no programs uploaded yet"}
             continue
 
-        faculty_row = db.query(FacultyData).filter_by(dept_code=code).first()
+        faculty_row = db.query(FacultyData).filter_by(dept_code=code, pool="own").first()
         if not faculty_row or not faculty_row.data:
             results[code] = {"status": "skipped", "reason": "no faculty uploaded yet"}
             continue

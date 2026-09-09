@@ -37,6 +37,7 @@ class Room:
     capacity: int
     room_tag: List[str]
     cross_dept_allowed: bool = False
+    is_available: bool = True
 
 
 @dataclass

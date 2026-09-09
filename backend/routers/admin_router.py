@@ -9,6 +9,7 @@ from models_db import (User, Program, FacultyData, RoomData, DeptReady,
 from core.builder import build_curricula, build_blocks
 from agents.orchestrator_agent import OrchestratorAgent
 from core.models import Subject, Faculty, Room, TimeRange
+from data.faculty_rules import apply_type_rules
 from datetime import datetime
 from models_db import DeptPattern, DeptScheduleConfig
 from services.export_service import generate_export_zip
@@ -50,7 +51,8 @@ def admin_status(db: Session = Depends(get_db), current_user=Depends(require_adm
     result = {}
     for dept in get_all_dept_codes(db):
         programs = db.query(Program).filter_by(dept_code=dept).all()
-        faculty = db.query(FacultyData).filter_by(dept_code=dept).first()
+        faculty = db.query(FacultyData).filter_by(dept_code=dept, pool="own").first()
+        ge_faculty = db.query(FacultyData).filter_by(dept_code=dept, pool="ge").first()
         rooms = db.query(RoomData).filter_by(dept_code=dept).first()
         ready = db.query(DeptReady).filter_by(dept_code=dept).first()
         pattern_row = db.query(DeptPattern).filter_by(dept_code=dept).first()
@@ -60,8 +62,10 @@ def admin_status(db: Session = Depends(get_db), current_user=Depends(require_adm
             "total_subjects": sum(len(p.subjects) for p in programs),
             "total_blocks": sum(count_blocks(p.block_counts) for p in programs),
             "faculty": len(faculty.data) if faculty else 0,
+            "ge_faculty": len(ge_faculty.data) if ge_faculty else 0,
             "rooms": len(rooms.data) if rooms else 0,
-            "pattern": pattern_row.pattern if pattern_row else "standard"
+            "pattern": pattern_row.pattern if pattern_row else "standard",
+            "ge_provider": pattern_row.is_ge_provider if pattern_row else False
         }
     return result
 
@@ -91,14 +95,18 @@ def rebuild_faculty(faculty_json):
             if not a or not a.get("day") or not a.get("start") or not a.get("end"):
                 continue
             avail.append(TimeRange(day=a["day"], start=a["start"], end=a["end"]))
+        # Re-applied on every scheduling run so the type-driven rule holds
+        # even for records stored before this rule existed — self-healing,
+        # no migration needed.
+        norm_type, max_load, avail = apply_type_rules(f.get("type") or "", f.get("max_load") or 0, avail)
         result.append(Faculty(
             faculty_code=f["faculty_code"], name=f["name"],
             dept_code=f["dept_code"],
             specialization=f.get("specialization") or [],
-            max_load=f.get("max_load") or 0,
+            max_load=max_load,
             current_load=f.get("current_load") or 0,
             availability=avail,
-            type=f.get("type") or ""
+            type=norm_type
         ))
     return result
 
@@ -110,7 +118,8 @@ def rebuild_rooms(rooms_json):
             room_code=r["room_code"], name=r["name"],
             dept_code=r["dept_code"], building=r["building"],
             capacity=r["capacity"], room_tag=r["room_tag"],
-            cross_dept_allowed=r["cross_dept_allowed"]
+            cross_dept_allowed=r["cross_dept_allowed"],
+            is_available=r.get("is_available", True)
         ))
     return result
 
@@ -144,6 +153,25 @@ def get_dept_pattern(dept: str, db: Session = Depends(get_db),
     return {"dept": dept, "pattern": row.pattern if row else "standard"}
 
 
+class GEProviderRequest(BaseModel):
+    is_ge_provider: bool
+
+
+@router.post("/dept/{dept}/ge_provider")
+def set_ge_provider(dept: str, req: GEProviderRequest,
+                    db: Session = Depends(get_db),
+                    current_user=Depends(require_admin)):
+    dept = dept.upper()
+    row = db.query(DeptPattern).filter_by(dept_code=dept).first()
+    if row:
+        row.is_ge_provider = req.is_ge_provider
+    else:
+        row = DeptPattern(dept_code=dept, is_ge_provider=req.is_ge_provider)
+        db.add(row)
+    db.commit()
+    return {"status": "updated", "dept": dept, "is_ge_provider": req.is_ge_provider}
+
+
 @router.post("/run_schedule")
 def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
                  current_user=Depends(require_admin)):
@@ -164,11 +192,13 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
             continue
         ready_depts.append(dept)
 
-        faculty_row = db.query(FacultyData).filter_by(dept_code=dept).first()
+        faculty_row = db.query(FacultyData).filter_by(dept_code=dept, pool="own").first()
         rooms_row = db.query(RoomData).filter_by(dept_code=dept).first()
 
         faculty_by_dept[dept] = rebuild_faculty(faculty_row.data if faculty_row else [])
-        rooms_by_dept[dept] = rebuild_rooms(rooms_row.data if rooms_row else [])
+        # Rooms marked unavailable (e.g. under maintenance) are excluded
+        # from scheduling entirely, not just deprioritized.
+        rooms_by_dept[dept] = [r for r in rebuild_rooms(rooms_row.data if rooms_row else []) if r.is_available]
 
         programs = db.query(Program).filter_by(dept_code=dept).all()
         for prog in programs:
@@ -189,6 +219,23 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
             detail="No departments are marked Ready yet. Ask secretaries to upload "
                    "faculty/rooms and click Ready before running the schedule."
         )
+
+    # GE-provider departments teach GE/minor subjects for every department's
+    # blocks, not just their own — extend their entry in faculty_by_dept with
+    # their separate "ge" pool roster (their own "own" pool stays untouched).
+    # ordered_faculty_for_subject() already pools every dept_code's full
+    # faculty list into every block's bid candidates, so once GE faculty are
+    # in here they're automatically biddable on any department's GE-tagged
+    # subjects via the normal specialization-overlap gate — no scheduler
+    # changes needed beyond this.
+    ge_provider_depts = [
+        row.dept_code for row in db.query(DeptPattern).filter_by(is_ge_provider=True).all()
+        if row.dept_code in ready_depts
+    ]
+    for dept in ge_provider_depts:
+        ge_faculty_row = db.query(FacultyData).filter_by(dept_code=dept, pool="ge").first()
+        if ge_faculty_row and ge_faculty_row.data:
+            faculty_by_dept[dept] = faculty_by_dept.get(dept, []) + rebuild_faculty(ge_faculty_row.data)
 
     # Diagnostic: print exactly what's about to be scheduled. If the run
     # finishes instantly with no assignments, one of these counts being 0
@@ -251,7 +298,9 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
             room_name=a.room.name,
             time_day=a.time.day,
             time_start=a.time.start,
-            time_end=a.time.end
+            time_end=a.time.end,
+            is_ge=(a.subject.priority == "GE"),
+            faculty_dept_code=a.faculty.dept_code
         ))
 
     subject_map_db = {s.code: s for s in all_subjects}
@@ -314,7 +363,9 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
                 "faculty": a.faculty.name,
                 "room": a.room.name,
                 "time": f"{a.time.day} {a.time.start}-{a.time.end}",
-                "dept": a.block.dept_code
+                "dept": a.block.dept_code,
+                "is_ge": a.subject.priority == "GE",
+                "faculty_dept": a.faculty.dept_code
             } for a in result
         ],
         "conflicts": conflicts,
@@ -360,7 +411,9 @@ def get_run_detail(run_id: int, db: Session = Depends(get_db), current_user=Depe
                 "faculty": a.faculty_name,
                 "room": a.room_name,
                 "time": f"{a.time_day} {a.time_start}-{a.time_end}",
-                "dept": a.dept_code
+                "dept": a.dept_code,
+                "is_ge": a.is_ge,
+                "faculty_dept": a.faculty_dept_code
             } for a in assignments
         ],
         "conflicts": [

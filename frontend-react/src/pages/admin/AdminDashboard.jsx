@@ -96,6 +96,14 @@ export default function AdminDashboard() {
     } catch { setMsg('Failed to save pattern') }
   }
 
+  const saveGEProvider = async (dept, isGEProvider) => {
+    try {
+      await API.post(`/admin/dept/${dept}/ge_provider`, { is_ge_provider: isGEProvider })
+      setMsg(`${dept} ${isGEProvider ? 'is now' : 'is no longer'} a GE Faculty Provider`)
+      loadStatus()
+    } catch { setMsg('Failed to save GE Faculty Provider setting') }
+  }
+
   const runSchedule = async (semester) => {
     setLoading(true)
     setMsg(`Running semester ${semester}...`)
@@ -535,18 +543,32 @@ export default function AdminDashboard() {
                         <div className="flex justify-between"><span>Programs:</span> <span className="font-medium text-gray-800 dark:text-gray-200">{d.programs?.join(', ') || '—'}</span></div>
                         <div className="flex justify-between"><span>Subjects:</span> <span className="font-medium text-gray-800 dark:text-gray-200">{d.total_subjects}</span></div>
                         <div className="flex justify-between"><span>Faculty:</span> <span className="font-medium text-gray-800 dark:text-gray-200">{d.faculty}</span></div>
+                        {d.ge_provider && (
+                          <div className="flex justify-between"><span>GE Faculty:</span> <span className="font-medium text-gray-800 dark:text-gray-200">{d.ge_faculty}</span></div>
+                        )}
                         <div className="flex justify-between"><span>Rooms:</span> <span className="font-medium text-gray-800 dark:text-gray-200">{d.rooms}</span></div>
                       </div>
-                      <div>
-                        <label className="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1.5">Scheduling Pattern</label>
-                        <select
-                          defaultValue={d.pattern || 'standard'}
-                          onChange={e => savePattern(dept, e.target.value)}
-                          className="w-full text-sm border border-gray-300 dark:border-[#444] rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-maroon-400 bg-white dark:bg-[#111] dark:text-white transition-colors"
-                        >
-                          <option value="standard">Standard (MW/TTH/F)</option>
-                          <option value="lecture_lab_split">Lecture/Lab Split</option>
-                        </select>
+                      <div className="space-y-3">
+                        <div>
+                          <label className="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1.5">Scheduling Pattern</label>
+                          <select
+                            defaultValue={d.pattern || 'standard'}
+                            onChange={e => savePattern(dept, e.target.value)}
+                            className="w-full text-sm border border-gray-300 dark:border-[#444] rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-maroon-400 bg-white dark:bg-[#111] dark:text-white transition-colors"
+                          >
+                            <option value="standard">Standard (MW/TTH/F)</option>
+                            <option value="lecture_lab_split">Lecture/Lab Split</option>
+                          </select>
+                        </div>
+                        <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            defaultChecked={d.ge_provider || false}
+                            onChange={e => saveGEProvider(dept, e.target.checked)}
+                            className="w-4 h-4 rounded border-gray-300 dark:border-[#444] text-maroon-600 focus:ring-maroon-400"
+                          />
+                          GE Faculty Provider — this department's GE roster teaches minor subjects for every department
+                        </label>
                       </div>
                     </div>
                   ))}

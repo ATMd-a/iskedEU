@@ -5,17 +5,18 @@ import {
 } from 'lucide-react'
 import API from '../../api'
 import EditCourseModal from './EditCourseModal'
+import EditFacultyModal from './EditFacultyModal'
+import EditRoomModal from './EditRoomModal'
 
 const STEPS = [
   { id: 0, label: 'Curriculum', icon: BookOpen },
-  { id: 1, label: 'Pattern', icon: FolderOpen },
-  { id: 2, label: 'Blocks', icon: Blocks },
-  { id: 3, label: 'Faculty', icon: Users },
-  { id: 4, label: 'Rooms', icon: Building },
-  { id: 5, label: 'Review', icon: CheckCircle },
+  { id: 1, label: 'Blocks', icon: Blocks },
+  { id: 2, label: 'Faculty', icon: Users },
+  { id: 3, label: 'Rooms', icon: Building },
+  { id: 4, label: 'Review', icon: CheckCircle },
 ]
 
-export default function SchedulerFlow({ dept }) {
+export default function SchedulerFlow({ dept, isGEProvider }) {
   const [currentStep, setCurrentStep] = useState(0)
 
   // --- Curriculum Step ---
@@ -34,11 +35,6 @@ export default function SchedulerFlow({ dept }) {
   const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef(null)
 
-  // --- Pattern Step ---
-  const [selectedPattern, setSelectedPattern] = useState('mw-tth-f')
-  const [lectureDays, setLectureDays] = useState(['Monday', 'Tuesday', 'Friday'])
-  const [labDays, setLabDays] = useState(['Wednesday', 'Thursday'])
-
   // --- Blocks Step ---
   const [selectedBlockCurriculum, setSelectedBlockCurriculum] = useState(null)
   const [selectedBlockYear, setSelectedBlockYear] = useState(1)
@@ -51,9 +47,12 @@ export default function SchedulerFlow({ dept }) {
   const [facultyLoading, setFacultyLoading] = useState(false)
   const [selectedFacultyType, setSelectedFacultyType] = useState('All')
   const [showFacultyUpload, setShowFacultyUpload] = useState(false)
+  const [facultyUploadPool, setFacultyUploadPool] = useState('own') // 'own' | 'ge' — which tab is active in the Load modal
   const facultyFileRef = useRef(null)
   const [facultyPage, setFacultyPage] = useState(1)
   const facultyRowsPerPage = 8
+  const [editingFaculty, setEditingFaculty] = useState(null)
+  const [showAddFaculty, setShowAddFaculty] = useState(false)
 
   // --- Rooms Step ---
   const [rooms, setRooms] = useState([])
@@ -62,6 +61,8 @@ export default function SchedulerFlow({ dept }) {
   const roomsFileRef = useRef(null)
   const [roomPage, setRoomPage] = useState(1)
   const roomRowsPerPage = 8
+  const [editingRoom, setEditingRoom] = useState(null)
+  const [showAddRoom, setShowAddRoom] = useState(false)
 
   // ----------------------
   // FETCHERS
@@ -82,6 +83,17 @@ export default function SchedulerFlow({ dept }) {
     finally { setFacultyLoading(false) }
   }
 
+  const handleSaveFacultyEdit = async (updated) => {
+    try {
+      await API.put(`/dept/${dept}/faculty/${editingFaculty.faculty_code}`, updated)
+      setEditingFaculty(null)
+      fetchFaculty()
+    } catch (err) {
+      console.error(err)
+      alert('Failed to save faculty changes.')
+    }
+  }
+
   const fetchRooms = async () => {
     setRoomsLoading(true)
     try {
@@ -94,8 +106,8 @@ export default function SchedulerFlow({ dept }) {
   useEffect(() => { fetchCurricula() }, [dept])
   useEffect(() => { setCurrPage(1) }, [selectedCurriculumCode, yearFilter, semFilter])
   useEffect(() => {
-    if (currentStep === 3) fetchFaculty()
-    if (currentStep === 4) fetchRooms()
+    if (currentStep === 2) fetchFaculty()
+    if (currentStep === 3) fetchRooms()
   }, [currentStep])
 
   // Build the visible course list whenever the set of loaded curricula
@@ -129,11 +141,6 @@ export default function SchedulerFlow({ dept }) {
     if (Array.isArray(val)) return val.length ? val.join(', ') : '—'
     if (typeof val === 'string') return val.trim() ? val : '—'
     return '—'
-  }
-
-  const formatAvailability = (avail) => {
-    if (!Array.isArray(avail) || avail.length === 0) return '—'
-    return avail.map(a => `${a.day} ${a.start}-${a.end}`).join(', ')
   }
 
   // ----------------------
@@ -179,12 +186,23 @@ export default function SchedulerFlow({ dept }) {
     if (!file) return
     const form = new FormData()
     form.append('file', file)
+    form.append('pool', facultyUploadPool)
     try {
       await API.post(`/dept/${dept}/upload/faculty`, form)
       setShowFacultyUpload(false)
-      fetchFaculty()
+      if (facultyUploadPool === 'own') fetchFaculty()
     } catch { alert('Failed to upload faculty') }
     if (facultyFileRef.current) facultyFileRef.current.value = ''
+  }
+
+  const handleCreateFaculty = async (payload) => {
+    try {
+      await API.post(`/dept/${dept}/faculty`, payload)
+      setShowAddFaculty(false)
+      fetchFaculty()
+    } catch (err) {
+      alert(err?.response?.data?.detail || 'Failed to add faculty')
+    }
   }
 
   // Categories are derived from whatever `type` values actually exist in
@@ -218,6 +236,26 @@ export default function SchedulerFlow({ dept }) {
     if (roomsFileRef.current) roomsFileRef.current.value = ''
   }
 
+  const handleCreateRoom = async (payload) => {
+    try {
+      await API.post(`/dept/${dept}/rooms`, payload)
+      setShowAddRoom(false)
+      fetchRooms()
+    } catch (err) {
+      alert(err?.response?.data?.detail || 'Failed to add room')
+    }
+  }
+
+  const handleSaveRoomEdit = async (payload) => {
+    try {
+      await API.put(`/dept/${dept}/rooms/${editingRoom.room_code}`, payload)
+      setEditingRoom(null)
+      fetchRooms()
+    } catch (err) {
+      alert(err?.response?.data?.detail || 'Failed to save room changes')
+    }
+  }
+
   const totalRoomPages = Math.max(1, Math.ceil(rooms.length / roomRowsPerPage))
   const roomsPaginated = rooms.slice((roomPage - 1) * roomRowsPerPage, roomPage * roomRowsPerPage)
 
@@ -246,8 +284,8 @@ export default function SchedulerFlow({ dept }) {
   // ----------------------
   const canAdvance = () => {
     if (currentStep === 0) return activeCurriculaCodes.length > 0
-    if (currentStep === 3) return faculty.length > 0
-    if (currentStep === 4) return rooms.length > 0
+    if (currentStep === 2) return faculty.length > 0
+    if (currentStep === 3) return rooms.length > 0
     return true
   }
 
@@ -440,173 +478,8 @@ export default function SchedulerFlow({ dept }) {
             </div>
           )}
 
-          {/* ===================== STEP 1: PATTERN ===================== */}
+          {/* ===================== STEP 1: BLOCKS ===================== */}
           {currentStep === 1 && (
-            <div className="flex flex-col lg:flex-row gap-12 w-full mt-4">
-              <div className="w-full lg:w-96 shrink-0 flex flex-col">
-                <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-4">Choose a pattern</h1>
-                <p className="text-gray-600 dark:text-gray-400 mb-8 leading-relaxed">
-                  Choose a scheduling pattern for your department. You can use the MW-TTh-F setup or assign separate days for lectures and laboratory sessions.
-                </p>
-
-                <div className="flex flex-col gap-4">
-                  <button
-                    onClick={() => setSelectedPattern('mw-tth-f')}
-                    className={`p-6 text-left rounded-xl border transition-all ${
-                      selectedPattern === 'mw-tth-f'
-                        ? 'border-maroon-800 bg-red-50 dark:bg-red-900/10'
-                        : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-[#222] hover:border-maroon-800/50'
-                    }`}
-                  >
-                    <h3 className="font-bold text-gray-900 dark:text-white text-lg mb-1">MW / TTh - F</h3>
-                    <p className="text-sm text-gray-500">Same subjects on Mon-Wed, different on Tue-Thu. Extras on Fridays</p>
-                  </button>
-
-                  <button
-                    onClick={() => setSelectedPattern('lab-lec-split')}
-                    className={`p-6 text-left rounded-xl border transition-all ${
-                      selectedPattern === 'lab-lec-split'
-                        ? 'border-maroon-800 bg-red-50 dark:bg-red-900/10'
-                        : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-[#222] hover:border-maroon-800/50'
-                    }`}
-                  >
-                    <h3 className="font-bold text-gray-900 dark:text-white text-lg mb-1">Lab/Lec Split</h3>
-                    <p className="text-sm text-gray-500">Separate days for lab classes and lecture classes</p>
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex-1 mt-4 lg:mt-16">
-                {selectedPattern === 'mw-tth-f' ? (
-                  <div className="animate-in fade-in slide-in-from-right-4 duration-500">
-                    <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">How it works</h3>
-                    <p className="text-gray-600 dark:text-gray-400 mb-8 text-sm leading-relaxed max-w-2xl">
-                      Subjects assigned to Mon & Wed share the same schedule, and subjects on Tue & Thu share theirs. Friday is used for overflow or mixed classes. Weekend classes are assigned depending on the subject requirement.
-                    </p>
-                    <div className="flex flex-wrap gap-4">
-                      <div className="w-32 h-20 bg-maroon-800 rounded-xl flex flex-col items-center justify-center text-white shadow-sm">
-                        <span className="font-bold text-sm">Monday</span>
-                        <span className="text-xs mt-1">Group A</span>
-                      </div>
-                      <div className="w-32 h-20 bg-[#FACC15] rounded-xl flex flex-col items-center justify-center text-gray-900 shadow-sm">
-                        <span className="font-bold text-sm">Tuesday</span>
-                        <span className="text-xs mt-1 font-medium">Group B</span>
-                      </div>
-                      <div className="w-32 h-20 bg-maroon-800 rounded-xl flex flex-col items-center justify-center text-white shadow-sm">
-                        <span className="font-bold text-sm">Wednesday</span>
-                        <span className="text-xs mt-1">Group A</span>
-                      </div>
-                      <div className="w-32 h-20 bg-[#FACC15] rounded-xl flex flex-col items-center justify-center text-gray-900 shadow-sm">
-                        <span className="font-bold text-sm">Thursday</span>
-                        <span className="text-xs mt-1 font-medium">Group B</span>
-                      </div>
-                      <div className="w-32 h-20 bg-white dark:bg-[#222] border border-maroon-800 rounded-xl flex flex-col items-center justify-center text-gray-900 dark:text-white shadow-sm">
-                        <span className="font-bold text-sm">Friday</span>
-                        <span className="text-xs mt-1">Flex</span>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="animate-in fade-in slide-in-from-right-4 duration-500">
-                    <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">Select a day</h3>
-                    <p className="text-gray-600 dark:text-gray-400 mb-8 text-sm">
-                      Which days should be for Lab classes and which for Lecture? Tap the days below.
-                    </p>
-
-                    <div className="mb-6">
-                      <h4 className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-3">Lecture Days</h4>
-                      <div className="flex flex-wrap gap-3">
-                        {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map(day => {
-                          const isActive = lectureDays.includes(day)
-                          return (
-                            <button
-                              key={`lec-${day}`}
-                              onClick={() => {
-                                if (isActive) {
-                                  setLectureDays(prev => prev.filter(d => d !== day))
-                                } else {
-                                  setLectureDays(prev => [...prev, day])
-                                  setLabDays(prev => prev.filter(d => d !== day))
-                                }
-                              }}
-                              className={`w-32 py-2.5 rounded-xl text-sm font-bold shadow-sm transition-colors border ${
-                                isActive
-                                  ? 'bg-maroon-800 text-white border-maroon-800'
-                                  : 'bg-white dark:bg-[#222] text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:bg-gray-50'
-                              }`}
-                            >
-                              {day}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="mb-10">
-                      <h4 className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-3">Laboratory Days</h4>
-                      <div className="flex flex-wrap gap-3">
-                        {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map(day => {
-                          const isActive = labDays.includes(day)
-                          return (
-                            <button
-                              key={`lab-${day}`}
-                              onClick={() => {
-                                if (isActive) {
-                                  setLabDays(prev => prev.filter(d => d !== day))
-                                } else {
-                                  setLabDays(prev => [...prev, day])
-                                  setLectureDays(prev => prev.filter(d => d !== day))
-                                }
-                              }}
-                              className={`w-32 py-2.5 rounded-xl text-sm font-bold shadow-sm transition-colors border ${
-                                isActive
-                                  ? 'bg-[#FACC15] text-gray-900 border-[#FACC15]'
-                                  : 'bg-white dark:bg-[#222] text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600 hover:bg-gray-50'
-                              }`}
-                            >
-                              {day}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="pt-6 border-t border-gray-200 dark:border-gray-700">
-                      <h4 className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-4">Schedule Preview</h4>
-                      <div className="flex flex-wrap gap-4">
-                        {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map(day => {
-                          const isLec = lectureDays.includes(day)
-                          const isLab = labDays.includes(day)
-                          if (!isLec && !isLab) {
-                            return (
-                              <div key={`prev-${day}`} className="w-32 h-20 bg-gray-100 dark:bg-[#222] rounded-xl flex flex-col items-center justify-center text-gray-500 shadow-sm border border-dashed border-gray-300 dark:border-gray-600">
-                                <span className="font-bold text-sm">{day}</span>
-                                <span className="text-xs mt-1">Unassigned</span>
-                              </div>
-                            )
-                          }
-                          return (
-                            <div
-                              key={`prev-${day}`}
-                              className={`w-32 h-20 rounded-xl flex flex-col items-center justify-center shadow-sm ${
-                                isLec ? 'bg-maroon-800 text-white' : 'bg-[#FACC15] text-gray-900'
-                              }`}
-                            >
-                              <span className="font-bold text-sm">{day}</span>
-                              <span className="text-xs mt-1 font-medium">{isLec ? 'Lecture' : 'Laboratory'}</span>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* ===================== STEP 2: BLOCKS ===================== */}
-          {currentStep === 2 && (
             <div className="flex flex-col lg:flex-row gap-8 w-full mt-4">
               <div className="w-full lg:w-80 shrink-0 flex flex-col gap-4">
                 <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">Add a block</h1>
@@ -744,8 +617,8 @@ export default function SchedulerFlow({ dept }) {
             </div>
           )}
 
-          {/* ===================== STEP 3: FACULTY ===================== */}
-          {currentStep === 3 && (
+          {/* ===================== STEP 2: FACULTY ===================== */}
+          {currentStep === 2 && (
             <div className="flex flex-col lg:flex-row gap-8 w-full mt-4">
               <div className="w-full lg:w-80 shrink-0 flex flex-col gap-4">
                 <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">Faculty</h1>
@@ -753,12 +626,20 @@ export default function SchedulerFlow({ dept }) {
                   Upload your department's faculty list. Faculty are matched to subjects based on specialization tags.
                 </p>
 
-                <button
-                  onClick={() => setShowFacultyUpload(true)}
-                  className="w-full flex items-center justify-center gap-2 bg-maroon-800 hover:bg-maroon-900 text-white py-3 rounded-lg font-bold transition-colors mb-6"
-                >
-                  <UploadCloud className="w-4 h-4" /> Load Data
-                </button>
+                <div className="flex gap-2 mb-6">
+                  <button
+                    onClick={() => { setFacultyUploadPool('own'); setShowFacultyUpload(true) }}
+                    className="flex-1 flex items-center justify-center gap-2 bg-maroon-800 hover:bg-maroon-900 text-white py-3 rounded-lg font-bold transition-colors"
+                  >
+                    <UploadCloud className="w-4 h-4" /> Load Data
+                  </button>
+                  <button
+                    onClick={() => setShowAddFaculty(true)}
+                    className="flex-1 flex items-center justify-center gap-2 bg-white dark:bg-[#222] border border-gray-300 dark:border-[#444] text-gray-800 dark:text-gray-200 py-3 rounded-lg font-bold transition-colors hover:bg-gray-50 dark:hover:bg-[#333]"
+                  >
+                    <Plus className="w-4 h-4" /> Add Faculty
+                  </button>
+                </div>
 
                 <div className="space-y-3">
                   {facultyTypes.map(type => {
@@ -795,7 +676,7 @@ export default function SchedulerFlow({ dept }) {
                       {facultyLoading ? 'Loading…' : `${facultyFiltered.length} shown`}
                     </div>
                   </div>
-                  <button onClick={() => setCurrentStep(4)} disabled={faculty.length === 0} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
+                  <button onClick={() => setCurrentStep(3)} disabled={faculty.length === 0} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
                     Confirm & Next →
                   </button>
                 </div>
@@ -805,9 +686,9 @@ export default function SchedulerFlow({ dept }) {
                     <thead className="text-xs text-gray-500 dark:text-gray-400 uppercase bg-gray-50 dark:bg-[#222] border-b border-gray-200 dark:border-[#333]">
                       <tr>
                         <th className="px-5 py-3 font-semibold">Name</th>
-                        <th className="px-5 py-3 font-semibold">Specialization</th>
+                        <th className="px-5 py-3 font-semibold">Type</th>
                         <th className="px-5 py-3 font-semibold">Load</th>
-                        <th className="px-5 py-3 font-semibold">Availability</th>
+                        <th className="px-5 py-3 font-semibold"></th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-[#333]">
@@ -816,14 +697,21 @@ export default function SchedulerFlow({ dept }) {
                       ) : facultyPaginated.length === 0 ? (
                         <tr><td colSpan={4} className="px-5 py-10 text-center text-gray-400">No faculty found. Click "Load Data" to upload an Excel file.</td></tr>
                       ) : facultyPaginated.map((f, i) => (
-                        <tr key={i} className="hover:bg-gray-50 dark:hover:bg-[#222] transition">
+                        <tr key={i} className="hover:bg-gray-50 dark:hover:bg-[#222] transition group">
                           <td className="px-5 py-3">
                             <div className="font-bold text-gray-900 dark:text-white">{f.name}</div>
-                            <div className="text-xs text-gray-500">{f.faculty_code}</div>
+                            <div className="text-xs text-gray-500">{f.faculty_code} · {tagsToText(f.specialization)}</div>
                           </td>
-                          <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{tagsToText(f.specializations)}</td>
+                          <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{f.type || '—'}</td>
                           <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{f.current_load ?? 0}/{f.max_load ?? '—'}</td>
-                          <td className="px-5 py-3 text-gray-600 dark:text-gray-400 text-xs">{formatAvailability(f.availability)}</td>
+                          <td className="px-5 py-3 text-right opacity-0 group-hover:opacity-100 transition">
+                            <button
+                              onClick={() => setEditingFaculty(f)}
+                              className="p-1 text-gray-400 hover:text-blue-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444]"
+                            >
+                              <Edit2 className="w-3 h-3" />
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -842,20 +730,28 @@ export default function SchedulerFlow({ dept }) {
             </div>
           )}
 
-          {/* ===================== STEP 4: ROOMS ===================== */}
-          {currentStep === 4 && (
+          {/* ===================== STEP 3: ROOMS ===================== */}
+          {currentStep === 3 && (
             <div className="flex flex-col lg:flex-row gap-8 w-full mt-4">
               <div className="w-full lg:w-80 shrink-0 flex flex-col gap-4">
                 <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">Rooms</h1>
                 <p className="text-sm text-gray-600 dark:text-gray-400 mb-6 leading-relaxed">
                   Upload your department's available rooms. Rooms are matched to subjects using room tags.
                 </p>
-                <button
-                  onClick={() => setShowRoomsUpload(true)}
-                  className="w-full flex items-center justify-center gap-2 bg-maroon-800 hover:bg-maroon-900 text-white py-3 rounded-lg font-bold transition-colors"
-                >
-                  <UploadCloud className="w-4 h-4" /> Load Data
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setShowRoomsUpload(true)}
+                    className="flex-1 flex items-center justify-center gap-2 bg-maroon-800 hover:bg-maroon-900 text-white py-3 rounded-lg font-bold transition-colors"
+                  >
+                    <UploadCloud className="w-4 h-4" /> Load Data
+                  </button>
+                  <button
+                    onClick={() => setShowAddRoom(true)}
+                    className="flex-1 flex items-center justify-center gap-2 bg-white dark:bg-[#222] border border-gray-300 dark:border-[#444] text-gray-800 dark:text-gray-200 py-3 rounded-lg font-bold transition-colors hover:bg-gray-50 dark:hover:bg-[#333]"
+                  >
+                    <Plus className="w-4 h-4" /> Add Room
+                  </button>
+                </div>
                 <p className="text-xs text-gray-400 mt-1">
                   {rooms.length > 0 ? `${rooms.length} rooms loaded.` : 'No rooms uploaded yet.'}
                 </p>
@@ -867,7 +763,7 @@ export default function SchedulerFlow({ dept }) {
                     <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-1">All Rooms</h2>
                     <div className="text-sm text-gray-500">{roomsLoading ? 'Loading…' : `${rooms.length} rooms`}</div>
                   </div>
-                  <button onClick={() => setCurrentStep(5)} disabled={rooms.length === 0} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
+                  <button onClick={() => setCurrentStep(4)} disabled={rooms.length === 0} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
                     Confirm & Next →
                   </button>
                 </div>
@@ -881,23 +777,34 @@ export default function SchedulerFlow({ dept }) {
                       <p className="text-sm text-gray-500 max-w-sm">No rooms uploaded yet. Click "Load Data" to upload your rooms Excel file.</p>
                     </div>
                   ) : roomsPaginated.map((r, i) => (
-                    <div key={i} className="flex justify-between items-center p-4 rounded-xl border border-gray-200 dark:border-[#333] hover:border-gray-300 dark:hover:border-[#444] transition-colors">
+                    <div key={i} className="flex justify-between items-center p-4 rounded-xl border border-gray-200 dark:border-[#333] hover:border-gray-300 dark:hover:border-[#444] transition-colors group">
                       <div>
                         <div className="font-bold text-gray-900 dark:text-white">{r.name || r.room_code}</div>
                         <div className="text-sm text-gray-500 mt-1">
-                          {r.building || '—'} · {r.capacity ?? '—'} capacity · tags: {tagsToText(r.room_tags)}
+                          {r.building || '—'} · {r.capacity ?? '—'} capacity · tags: {tagsToText(r.room_tag)}
                         </div>
                         {r.authorized_subjects && (r.authorized_subjects.length > 0) && (
                           <div className="text-xs text-gray-400 mt-1">Authorized: {tagsToText(r.authorized_subjects)}</div>
                         )}
                       </div>
                       <div className="flex items-center gap-2">
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                          r.is_available === false ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
+                        }`}>
+                          {r.is_available === false ? 'Unavailable' : 'Available'}
+                        </span>
                         {r.cross_dept_allowed && (
-                          <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">Cross-dept OK</span>
+                          <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-blue-100 text-blue-700">Cross-dept OK</span>
                         )}
                         {r.can_share && (
-                          <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-blue-100 text-blue-700">Shareable</span>
+                          <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-purple-100 text-purple-700">Shareable</span>
                         )}
+                        <button
+                          onClick={() => setEditingRoom(r)}
+                          className="p-1 text-gray-400 hover:text-blue-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444] opacity-0 group-hover:opacity-100 transition"
+                        >
+                          <Edit2 className="w-3 h-3" />
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -915,8 +822,8 @@ export default function SchedulerFlow({ dept }) {
             </div>
           )}
 
-          {/* ===================== STEP 5: REVIEW ===================== */}
-          {currentStep === 5 && (
+          {/* ===================== STEP 4: REVIEW ===================== */}
+          {currentStep === 4 && (
             <div className="flex flex-col lg:flex-row gap-8 animate-in fade-in slide-in-from-right-4 duration-500 max-w-7xl mx-auto w-full">
               <div className="w-full lg:w-96 shrink-0 flex flex-col gap-4">
                 <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">Review</h1>
@@ -929,10 +836,6 @@ export default function SchedulerFlow({ dept }) {
                     <h2 className="text-lg font-bold text-gray-900 dark:text-white">Summary</h2>
                   </div>
                   <div className="p-5 flex flex-col gap-4 text-sm">
-                    <div className="flex justify-between items-center">
-                      <span className="text-gray-600 dark:text-gray-400">Pattern</span>
-                      <span className="font-bold text-gray-900 dark:text-white">{selectedPattern === 'mw-tth-f' ? 'MW-TTh-F' : 'Lab/Lec Split'}</span>
-                    </div>
                     <div className="flex justify-between items-center">
                       <span className="text-gray-600 dark:text-gray-400">Number of Curriculum</span>
                       <span className="font-bold text-gray-900 dark:text-white">{activeCurriculaCodes.length}</span>
@@ -1028,10 +931,10 @@ export default function SchedulerFlow({ dept }) {
           )}
 
           {/* Global Next button — only for steps without their own inline confirm button */}
-          {(currentStep === 1 || currentStep === 2) && (
+          {currentStep === 1 && (
             <div className="mt-8 flex justify-end w-full">
               <button
-                onClick={() => setCurrentStep(prev => Math.min(5, prev + 1))}
+                onClick={() => setCurrentStep(prev => Math.min(4, prev + 1))}
                 disabled={!canAdvance()}
                 className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-10 py-3 rounded-lg font-bold text-lg shadow-md transition-colors"
               >
@@ -1205,16 +1108,62 @@ export default function SchedulerFlow({ dept }) {
       {/* Upload Faculty Modal */}
       {showFacultyUpload && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-md p-6">
-            <div className="flex justify-between items-center mb-5">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Upload Faculty Excel</h2>
-              <button onClick={() => setShowFacultyUpload(false)} className="text-gray-400 hover:text-gray-700"><X className="w-5 h-5" /></button>
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden">
+            <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Upload Faculty File</h2>
+              <button onClick={() => setShowFacultyUpload(false)} className="text-maroon-800 border border-maroon-800 px-4 py-1.5 rounded-lg font-bold hover:bg-red-50 transition text-sm">Close</button>
             </div>
-            <div className="border-2 border-dashed border-red-300 dark:border-red-900/50 rounded-xl p-8 flex flex-col items-center bg-red-50/50 mb-2">
-              <UploadCloud className="w-10 h-10 text-maroon-800 mb-3" />
-              <p className="text-xs text-gray-500 mb-4 text-center">faculty_code, name, dept_code, specializations, max_load, current_load, availability, type</p>
-              <input type="file" accept=".xlsx" className="hidden" ref={facultyFileRef} onChange={handleFacultyUpload} />
-              <button onClick={() => facultyFileRef.current?.click()} className="bg-maroon-800 hover:bg-maroon-900 text-white px-5 py-2 rounded-lg font-bold transition">Browse Files</button>
+            <div className="p-6">
+              {isGEProvider && (
+                <div className="flex gap-1 mb-5 bg-gray-100 dark:bg-[#222] p-1 rounded-lg w-fit">
+                  <button
+                    onClick={() => setFacultyUploadPool('own')}
+                    className={`px-4 py-2 rounded-md text-sm font-bold transition ${
+                      facultyUploadPool === 'own' ? 'bg-white dark:bg-[#1a1a1a] text-maroon-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                  >
+                    Default
+                  </button>
+                  <button
+                    onClick={() => setFacultyUploadPool('ge')}
+                    className={`px-4 py-2 rounded-md text-sm font-bold transition ${
+                      facultyUploadPool === 'ge' ? 'bg-white dark:bg-[#1a1a1a] text-maroon-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                  >
+                    GE Faculty
+                  </button>
+                </div>
+              )}
+              <div className="border-2 border-dashed border-red-300 dark:border-red-900/50 rounded-2xl p-10 flex flex-col items-center bg-red-50/50 dark:bg-red-900/5 mb-6">
+                <UploadCloud className="w-10 h-10 text-maroon-800 mb-3" />
+                <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1">Click to Upload</h3>
+                <p className="text-sm text-gray-500 mb-4">
+                  {isGEProvider && facultyUploadPool === 'ge' ? 'GE Faculty — Excel file (.xlsx)' : 'Excel file (.xlsx)'}
+                </p>
+                <input type="file" accept=".xlsx" className="hidden" ref={facultyFileRef} onChange={handleFacultyUpload} />
+                <button onClick={() => facultyFileRef.current?.click()}
+                  className="bg-maroon-800 hover:bg-maroon-900 text-white px-6 py-2.5 rounded-lg font-bold shadow-sm transition">
+                  Browse Files
+                </button>
+              </div>
+              <div className="border border-gray-200 dark:border-[#333] rounded-lg overflow-x-auto bg-gray-50 dark:bg-[#222]">
+                <table className="w-full text-left text-xs whitespace-nowrap">
+                  <thead className="bg-gray-100 dark:bg-[#333] text-gray-600 dark:text-gray-300">
+                    <tr>
+                      {['faculty_code', 'name', 'dept_code', 'specializations', 'max_load', 'current_load', 'availability', 'type'].map(h => (
+                        <th key={h} className="p-2 border-r dark:border-[#444] last:border-r-0">{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="text-gray-500">
+                    <tr>
+                      {['F001', 'Dr. Juan Dela Cruz', dept, 'programming, database', '24', '0', 'M:07:30-20:30|T:07:30-20:30', 'Full-time'].map((v, i) => (
+                        <td key={i} className="p-2 border-r dark:border-[#444] border-t last:border-r-0">{v}</td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
@@ -1241,6 +1190,32 @@ export default function SchedulerFlow({ dept }) {
       {/* Edit Course Modal */}
       {editingCourse && (
         <EditCourseModal course={editingCourse} onClose={() => setEditingCourse(null)} onSave={handleSaveEdit} allPrograms={curricula.map(c => c.program_code)} />
+      )}
+
+      {editingFaculty && (
+        <EditFacultyModal faculty={editingFaculty} onClose={() => setEditingFaculty(null)} onSave={handleSaveFacultyEdit} />
+      )}
+
+      {showAddFaculty && (
+        <EditFacultyModal
+          mode="create"
+          faculty={{ faculty_code: '', name: '', specialization: [], type: 'Full-time', max_load: 24, availability: [] }}
+          onClose={() => setShowAddFaculty(false)}
+          onSave={handleCreateFaculty}
+        />
+      )}
+
+      {editingRoom && (
+        <EditRoomModal room={editingRoom} onClose={() => setEditingRoom(null)} onSave={handleSaveRoomEdit} />
+      )}
+
+      {showAddRoom && (
+        <EditRoomModal
+          mode="create"
+          room={{ room_code: '', name: '', building: '', capacity: '', room_tag: [], cross_dept_allowed: false, is_available: true }}
+          onClose={() => setShowAddRoom(false)}
+          onSave={handleCreateRoom}
+        />
       )}
 
     </div>

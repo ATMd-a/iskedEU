@@ -1,6 +1,7 @@
 import csv
 import json
 from core.models import Faculty, Subject, Room, TimeRange, Block, Curriculum
+from data.faculty_rules import apply_type_rules
 #from services.llm_service import classify_subject
 from services.enrichment_service import enrich_subject
 import openpyxl
@@ -255,15 +256,19 @@ def load_faculty_from_excel(file_path):
             end = _normalize_end_time(start, end.strip())
             availability.append(TimeRange(day=day.strip(), start=start, end=end))
 
+        norm_type, max_load, availability = apply_type_rules(
+            str(data.get("type") or ""), int(data.get("max_load") or 0), availability
+        )
+
         faculty.append(Faculty(
             faculty_code=str(data["faculty_code"]).strip(),
             name=str(data.get("name") or "").strip(),
             dept_code=str(data.get("dept_code") or "").strip(),
             specialization=specializations,
-            max_load=int(data.get("max_load") or 0),
+            max_load=max_load,
             current_load=int(data.get("current_load") or 0),
             availability=availability,
-            type=str(data.get("type") or "")
+            type=norm_type
         ))
 
     return faculty
@@ -285,6 +290,12 @@ def load_rooms_from_excel(file_path):
         cross_raw = data.get("cross_dept_allowed")
         cross_dept_allowed = str(cross_raw).strip() in ("1", "True", "true", "TRUE", "1.0")
 
+        # Default available — a blank/missing column shouldn't silently
+        # exclude every existing room from scheduling.
+        avail_raw = data.get("is_available")
+        is_available = True if avail_raw is None or str(avail_raw).strip() == "" else \
+            str(avail_raw).strip() in ("1", "True", "true", "TRUE", "1.0", "Yes", "yes", "YES")
+
         rooms.append(Room(
             room_code=str(data["room_code"]).strip(),
             name=str(data.get("name") or "").strip(),
@@ -292,7 +303,8 @@ def load_rooms_from_excel(file_path):
             building=str(data.get("building") or "").strip(),
             capacity=int(data.get("capacity") or 0),
             room_tag=room_tags,
-            cross_dept_allowed=cross_dept_allowed
+            cross_dept_allowed=cross_dept_allowed,
+            is_available=is_available
         ))
 
     return rooms

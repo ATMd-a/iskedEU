@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, Boolean, DateTime, ForeignKey, Text, JSON
+from sqlalchemy import Column, String, Integer, Boolean, DateTime, ForeignKey, Text, JSON, UniqueConstraint
 from sqlalchemy.sql import func
 from database import Base
 
@@ -28,9 +28,11 @@ class Program(Base):
 
 class FacultyData(Base):
     __tablename__ = "faculty_data"
+    __table_args__ = (UniqueConstraint("dept_code", "pool", name="uq_faculty_dept_pool"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    dept_code = Column(String, unique=True, nullable=False)
+    dept_code = Column(String, nullable=False)
+    pool = Column(String, nullable=False, default="own")  # "own" or "ge"
     data = Column(JSON, default=[])
     uploaded_at = Column(DateTime, server_default=func.now())
 
@@ -89,6 +91,8 @@ class ScheduleAssignment(Base):
     time_day = Column(String)
     time_start = Column(String)
     time_end = Column(String)
+    is_ge = Column(Boolean, default=False)
+    faculty_dept_code = Column(String, nullable=True)
 
 
 class ScheduleConflict(Base):
@@ -109,6 +113,7 @@ class DeptPattern(Base):
     id = Column(Integer, primary_key=True)
     dept_code = Column(String, unique=True, nullable=False)
     pattern = Column(String, default="standard")  # "standard" or "lecture_lab_split"
+    is_ge_provider = Column(Boolean, default=False)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
 
