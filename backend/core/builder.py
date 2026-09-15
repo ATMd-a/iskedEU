@@ -19,20 +19,31 @@ def build_curricula(subjects, program_code):
     return curricula
 
 
-def build_blocks(program_code, dept_code, block_counts, semester):
+def build_blocks(program_code, dept_code, block_rows, semester):
+    """
+    block_rows: the raw list stored on BlockData.data for this department
+    (see ManualBlockData in routers/dept_router.py) — real, secretary-entered
+    blocks with actual enrollment and an optional parent_block link, filtered
+    here to just the rows belonging to this program/semester.
+    """
     blocks = []
-    for year_str, count in block_counts.items():
-        year = int(year_str)
-        for i in range(int(count)):
-            letter = chr(65 + i)
-            blocks.append(Block(
-                block_code=f"{program_code}-{year}{letter}",
-                dept_code=dept_code,        # actual dept e.g. "CBA"
-                program=program_code,        # program e.g. "BSBA-MM"
-                year_level=year,
-                curriculum_code=f"{program_code}-{year}-{semester}",
-                students=40
-            ))
+    for row in block_rows or []:
+        if str(row.get("program", "")).upper() != program_code.upper():
+            continue
+        if int(row.get("semester", semester) or semester) != int(semester):
+            continue
+        year = int(row.get("year_level", 0) or 0)
+        parent_code = row.get("parent_block") or ""
+        blocks.append(Block(
+            block_code=row["block_code"],
+            dept_code=dept_code,        # actual dept e.g. "CBA"
+            program=program_code,        # program e.g. "BSBA-MM"
+            year_level=year,
+            curriculum_code=f"{program_code}-{year}-{semester}",
+            students=int(row.get("students", 0) or 0),
+            is_linked_child=bool(parent_code),
+            parent_block_code=parent_code
+        ))
     return blocks
 
 

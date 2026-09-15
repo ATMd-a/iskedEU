@@ -432,12 +432,70 @@ def add_block_manual(dept: str, req: ManualBlockData, db: Session = Depends(get_
     
     new_data = list(row.data)
     new_data.append(req.dict())
-    
+
     from sqlalchemy.orm.attributes import flag_modified
     row.data = new_data
     flag_modified(row, "data")
     db.commit()
     return {"status": "added"}
+
+
+class BlockUpdateRequest(BaseModel):
+    students: int
+    parent_block: str = ""
+
+
+@router.put("/{dept}/blocks/{block_code}")
+def update_block(dept: str, block_code: str, req: BlockUpdateRequest, db: Session = Depends(get_db),
+                  current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    row = db.query(BlockData).filter_by(dept_code=dept).first()
+    if not row:
+        raise HTTPException(status_code=404, detail=f"No blocks found for '{dept}'.")
+
+    new_data = list(row.data)
+    match = next((b for b in new_data if b.get("block_code") == block_code), None)
+    if not match:
+        raise HTTPException(status_code=404, detail=f"Block '{block_code}' not found.")
+    if req.parent_block and req.parent_block == block_code:
+        raise HTTPException(status_code=400, detail="A block cannot be linked to itself.")
+
+    match["students"] = req.students
+    match["parent_block"] = req.parent_block
+
+    from sqlalchemy.orm.attributes import flag_modified
+    row.data = new_data
+    flag_modified(row, "data")
+    db.commit()
+    return {"status": "updated"}
+
+
+@router.delete("/{dept}/blocks/{block_code}")
+def delete_block(dept: str, block_code: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    row = db.query(BlockData).filter_by(dept_code=dept).first()
+    if not row:
+        raise HTTPException(status_code=404, detail=f"No blocks found for '{dept}'.")
+
+    new_data = [b for b in row.data if b.get("block_code") != block_code]
+    if len(new_data) == len(row.data):
+        raise HTTPException(status_code=404, detail=f"Block '{block_code}' not found.")
+    # A block being linked to by other blocks as their parent would leave a
+    # dangling parent_block reference — clear it rather than silently
+    # leaving those blocks pointing at a block that no longer exists.
+    for b in new_data:
+        if b.get("parent_block") == block_code:
+            b["parent_block"] = ""
+
+    from sqlalchemy.orm.attributes import flag_modified
+    row.data = new_data
+    flag_modified(row, "data")
+    db.commit()
+    return {"status": "deleted"}
 
 
 @router.delete("/{dept}/blocks")
@@ -451,12 +509,115 @@ def delete_blocks(dept: str, db: Session = Depends(get_db), current_user: User =
         ready_row.is_ready = False
     db.commit()
     return {"status": "deleted"}
+class ReadinessCheckRequest(BaseModel):
+    semester: int = 1
+
+
+@router.post("/{dept}/schedule/readiness_check")
+def readiness_check(dept: str, req: ReadinessCheckRequest, db: Session = Depends(get_db),
+                    current_user: User = Depends(get_current_user)):
+    """
+    A fast, deterministic dry-run — NOT the real scheduler — that tells a
+    secretary, before they even mark Ready, whether every major (non-GE)
+    subject in the blocks they've configured has at least one qualified
+    faculty member and one fitting room within THIS department's own
+    rosters. GE subjects are out of scope: they depend on a cross-department
+    faculty pool this department doesn't control, so checking them against
+    this dept's own roster alone would always look broken.
+
+    Checks every block currently on file for this department (the Blocks
+    screen's real, secretary-entered enrollment — no more hardcoded block
+    size) for the requested semester.
+    """
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    faculty_row = db.query(FacultyData).filter_by(dept_code=dept, pool="own").first()
+    faculty_data = faculty_row.data if faculty_row else []
+
+    rooms_row = db.query(RoomData).filter_by(dept_code=dept).first()
+    rooms_data = [r for r in (rooms_row.data if rooms_row else []) if r.get("is_available", True)]
+
+    blocks_row = db.query(BlockData).filter_by(dept_code=dept).first()
+    all_blocks = [b for b in (blocks_row.data if blocks_row else []) if int(b.get("semester", 1) or 1) == req.semester]
+
+    programs = db.query(Program).filter_by(dept_code=dept).all()
+    programs_by_code = {p.program_code.upper(): p for p in programs}
+
+    issues = []
+    subjects_checked = 0
+
+    blocks_by_program_year = {}
+    for b in all_blocks:
+        key = (str(b.get("program", "")).upper(), int(b.get("year_level", 0) or 0))
+        blocks_by_program_year.setdefault(key, []).append(b)
+
+    for (program_code, year), year_blocks in blocks_by_program_year.items():
+        prog = programs_by_code.get(program_code)
+        if not prog:
+            issues.append({
+                "program": program_code, "year": None, "subject": None, "type": "PROGRAM_NOT_FOUND",
+                "message": f"Program '{program_code}' has no uploaded curriculum."
+            })
+            continue
+
+        year_subjects = [
+            s for s in (prog.subjects or [])
+            if s.get("year") == year and s.get("sem") == req.semester
+            and (s.get("priority") or "").strip().lower() != "ge"
+        ]
+
+        # A parent block's real seat requirement for a Major subject is just
+        # its own enrollment — a linked child is scheduled as its own,
+        # separate section (see the scheduler), not combined here.
+        for block in year_blocks:
+            block_size = int(block.get("students", 0) or 0)
+            block_code = block.get("block_code", "?")
+
+            for s in year_subjects:
+                subjects_checked += 1
+                subject_tags = set(x.strip().lower() for x in (s.get("specializations") or []))
+                if subject_tags:
+                    matching_faculty = [
+                        f for f in faculty_data
+                        if subject_tags & set(x.strip().lower() for x in (f.get("specialization") or []))
+                    ]
+                    if not matching_faculty:
+                        issues.append({
+                            "program": program_code, "year": year, "subject": s.get("code"),
+                            "type": "NO_FACULTY",
+                            "message": (f"No faculty in {dept} matches specialization {sorted(subject_tags)} "
+                                        f"for {s.get('code')} (block {block_code}).")
+                        })
+
+                room_tags = set(x.strip().lower() for x in (s.get("room_tags") or []))
+                fitting_rooms = [
+                    r for r in rooms_data
+                    if (r.get("capacity") or 0) >= block_size
+                    and (not room_tags or room_tags & set(x.strip().lower() for x in (r.get("room_tag") or [])))
+                ]
+                if not fitting_rooms:
+                    issues.append({
+                        "program": program_code, "year": year, "subject": s.get("code"),
+                        "type": "NO_ROOM",
+                        "message": (f"No room in {dept} has capacity ≥ {block_size} (block {block_code}'s "
+                                    f"enrollment) with tag {sorted(room_tags) or 'any'} for {s.get('code')}.")
+                    })
+
+    return {
+        "is_ready": len(issues) == 0,
+        "subjects_checked": subjects_checked,
+        "issues": issues
+    }
+
+
 class ReadyRequest(BaseModel):
-    program_block_counts: dict
+    pass
 
 
 @router.post("/{dept}/ready")
-def set_ready(dept: str, req: ReadyRequest, db: Session = Depends(get_db),
+def set_ready(dept: str, req: ReadyRequest | None = None, db: Session = Depends(get_db),
               current_user: User = Depends(get_current_user)):
     dept = dept.upper()
 
@@ -476,23 +637,19 @@ def set_ready(dept: str, req: ReadyRequest, db: Session = Depends(get_db),
                    f"subject will fail to schedule with a NO_BIDS conflict."
         )
 
-    for program, block_counts in req.program_block_counts.items():
-        program = program.upper()
-        row = db.query(Program).filter_by(dept_code=dept, program_code=program).first()
-        if row:
-            row.block_counts = block_counts
-            db.commit()
-        else:
-            # Previously this silently did nothing: the department still
-            # got marked Ready with zero block_counts saved, which makes
-            # the scheduler produce zero blocks and finish instantly with
-            # no visible error. Surface it instead.
-            raise HTTPException(
-                status_code=400,
-                detail=f"No program '{program}' found under department '{dept}'. "
-                       f"Block counts were not saved — check that the program code "
-                       f"matches exactly what was uploaded in the subjects file."
-            )
+    # Same reasoning as the faculty guard above: a department marked Ready
+    # with zero blocks on file would make the scheduler produce nothing for
+    # it, and finish instantly with no visible error. Blocks now carry real,
+    # secretary-entered enrollment (see the Blocks screen / BlockData) —
+    # there's no longer a hardcoded count to fall back on.
+    blocks_row = db.query(BlockData).filter_by(dept_code=dept).first()
+    if not blocks_row or not blocks_row.data:
+        raise HTTPException(
+            status_code=400,
+            detail=f"'{dept}' has no blocks added yet. Add at least one block "
+                   f"(with a real enrollment count) before marking this "
+                   f"department Ready."
+        )
 
     ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
     if ready_row:
@@ -600,51 +757,183 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
                     "subject": c.subject_code,
                     "reason": c.reason,
                     "resolutions": c.resolutions,
-                    "details": c.details
+                    "details": c.details,
+                    "is_ge": c.is_ge,
+                    "resolved": c.resolved,
+                    "resolved_faculty": c.resolved_faculty,
+                    "resolved_room": c.resolved_room,
+                    "resolved_time": c.resolved_time
                 } for c in conflicts
             ]
         })
     return result
 
-class ConflictResolutionRequest(BaseModel):
-    conflict_id: int
-    resolution: dict
-
-@router.post("/{dept}/schedule/resolve")
-def resolve_conflict(dept: str, req: ConflictResolutionRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+@router.post("/{dept}/schedule/conflicts/{conflict_id}/resolve_ai")
+def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depends(get_db),
+                                 current_user: User = Depends(get_current_user)):
+    """
+    Generates (and caches) AI-suggested resolution options for ONE conflict,
+    on demand — called the moment a secretary actually opens a conflict in
+    the Conflicts tab. Deliberately not eager: run_schedule used to generate
+    this for every conflict up front (hundreds per run), which with a real
+    LLM key configured turns a several-second-per-call cost into a run that
+    hangs for tens of minutes to hours. Paying that cost once, only for
+    conflicts a human actually looks at, is the whole point of this endpoint.
+    """
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
-    
+
+    from models_db import ScheduleConflict
+    from agents.conflict_resolution_agent import ConflictResolutionAgent
+    from routers.admin_router import rebuild_faculty, rebuild_rooms
+    from core.models import Subject as SubjectModel, Block as BlockModel
+    from services import schedule_apply
+
+    conflict = db.query(ScheduleConflict).filter_by(id=conflict_id, dept_code=dept).first()
+    if not conflict:
+        raise HTTPException(status_code=404, detail="Conflict not found")
+
+    # Already generated — return the cached result instead of spending
+    # another LLM call on the same conflict.
+    if conflict.resolutions:
+        return conflict.resolutions
+
+    subject_obj = schedule_apply.load_subject(db, dept, conflict.subject_code)
+
+    # Prefer the real, current block (real enrollment — see BlockData); fall
+    # back to whatever the conflict's own diagnostic snapshot recorded, for
+    # a conflict from before a block existed on file or was later deleted.
+    block_obj = schedule_apply.load_block(db, dept, conflict.block_code) if conflict.block_code else None
+    if not block_obj and conflict.block_code:
+        block_size = (conflict.details or {}).get("block_size")
+        block_obj = BlockModel(
+            block_code=conflict.block_code, dept_code=dept, program="",
+            year_level=0, curriculum_code="",
+            students=block_size if isinstance(block_size, int) else 0
+        )
+
+    faculty_row = db.query(FacultyData).filter_by(dept_code=dept, pool="own").first()
+    ge_faculty_row = db.query(FacultyData).filter_by(dept_code=dept, pool="ge").first()
+    rooms_row = db.query(RoomData).filter_by(dept_code=dept).first()
+    own_faculty_pool = rebuild_faculty(faculty_row.data if faculty_row else []) + \
+                        rebuild_faculty(ge_faculty_row.data if ge_faculty_row else [])
+    own_room_pool = rebuild_rooms(rooms_row.data if rooms_row else [])
+    faculty_by_dept = {dept: own_faculty_pool}
+    rooms_by_dept = {dept: own_room_pool}
+
+    resolver = ConflictResolutionAgent()
+    result = resolver.resolve(
+        {"block": conflict.block_code, "subject": conflict.subject_code, "reason": conflict.reason},
+        subject=subject_obj, block=block_obj,
+        faculty_by_dept=faculty_by_dept, rooms_by_dept=rooms_by_dept
+    )
+
+    # Each strategic option ("relax specialization", "try a cross-department
+    # room", ...) is just text from the LLM/fallback — it never names a real
+    # faculty/room/time. Search for one concrete, schedulable candidate per
+    # option using the SAME hard constraints the real scheduler runs, so
+    # "Accept" in the UI can apply something guaranteed valid instead of
+    # just recording a note. Options where nothing fits are left without a
+    # candidate — the UI disables Accept for those and points at Manual
+    # Overdrive instead.
+    if subject_obj and block_obj:
+        state, _ = schedule_apply.build_state_from_run(db, conflict.run_id)
+        all_rooms_pool = list(own_room_pool)
+        for r_row in db.query(RoomData).filter(RoomData.dept_code != dept).all():
+            all_rooms_pool.extend(rebuild_rooms(r_row.data or []))
+
+        for opt in result.get("options", []):
+            action = opt.get("action_type")
+            if action == "relax_specialization":
+                faculty, room, t = schedule_apply.find_candidate_slot(
+                    subject_obj, block_obj, own_faculty_pool, own_room_pool, state, relax_specialization=True
+                )
+            elif action == "cross_dept_room":
+                faculty, room, t = schedule_apply.find_candidate_slot(
+                    subject_obj, block_obj, own_faculty_pool, all_rooms_pool, state, relax_specialization=False
+                )
+            else:
+                faculty, room, t = None, None, None
+
+            if faculty and room and t:
+                opt["candidate"] = {
+                    "faculty": faculty.name, "room": room.name, "time": schedule_apply.format_time(t)
+                }
+
+    conflict.resolutions = result
+    db.commit()
+    return result
+
+
+class ConflictResolutionRequest(BaseModel):
+    conflict_id: int
+    faculty: str
+    room: str
+    time: str
+    title: str = "Manual Override"
+    relax_specialization: bool = False
+
+@router.post("/{dept}/schedule/resolve")
+def resolve_conflict(dept: str, req: ConflictResolutionRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """
+    Validates the chosen (faculty, room, timeslot) against the same hard
+    constraints the real scheduler enforces (core/csp.py) — this is the
+    "Run Validation Check" the Manual Overdrive button runs, and it's also
+    what an AI-suggestion "Accept" applies under the hood. Only on a real
+    pass does this write an actual ScheduleAssignment and mark the conflict
+    resolved; a failure returns why, instead of silently pretending to work.
+    """
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
     from models_db import ScheduleConflict
     from services.outcome_memory import record
-    
+    from services import schedule_apply
+
     conflict_record = db.query(ScheduleConflict).filter_by(id=req.conflict_id, dept_code=dept).first()
     if not conflict_record:
         raise HTTPException(status_code=404, detail="Conflict not found")
-    
+    if conflict_record.resolved:
+        raise HTTPException(status_code=400, detail="This conflict has already been resolved.")
+
+    success, errors, assignment = schedule_apply.validate_and_apply(
+        db, conflict_record, req.faculty, req.room, req.time,
+        relax_specialization=req.relax_specialization
+    )
+
     conflict_data = {
         "block": conflict_record.block_code,
         "subject": conflict_record.subject_code,
         "reason": conflict_record.reason
     }
-    
-    record(conflict=conflict_data, chosen_option=req.resolution, resolved_by=current_user.username, outcome="pending")
-    
+    record(
+        conflict=conflict_data,
+        chosen_option={"title": req.title, "faculty": req.faculty, "room": req.room, "time": req.time},
+        resolved_by=current_user.username,
+        outcome="applied" if success else "rejected"
+    )
+
+    if not success:
+        return {"status": "failed", "valid": False, "errors": errors}
+
     db.add(AuditLog(
         dept_code=dept,
         actor=current_user.role.capitalize(),
         action_type="Conflict Resolution",
-        description=f"Resolved conflict for {conflict_record.subject_code} / {conflict_record.block_code}. Selected option: {req.resolution.get('title', 'Manual Override')}."
+        description=(f"Resolved {conflict_record.subject_code} / {conflict_record.block_code} via "
+                      f"'{req.title}': {req.faculty}, {req.room}, {req.time}.")
     ))
     db.commit()
-    
-    return {"status": "success", "message": "Resolution saved to memory"}
+
+    return {"status": "success", "valid": True, "assignment": assignment}
 
 class ManualSubjectRequest(BaseModel):
     code: str
     name: str
     units: int
+    additional_units: int = 0
     lab_hours: int = 0
     lec_hours: int = 0
     specializations: str = ""
@@ -669,6 +958,7 @@ def add_subject_manual(dept: str, req: ManualSubjectRequest, db: Session = Depen
         "code": req.code,
         "name": req.name,
         "units": req.units,
+        "additional_units": req.additional_units,
         "lab_hours": req.lab_hours,
         "lec_hours": req.lec_hours,
         "specializations": req.specializations,
@@ -727,6 +1017,7 @@ def get_dept_subjects(dept: str, db: Session = Depends(get_db),
                 "subject_type": s.get("subject_type", "Lecture"),
                 "program": prog.program_code,
                 "units": s.get("units", 0),
+                "additional_units": s.get("additional_units", 0),
                 "lab": lab_val,
                 "lec": lec_val,
                 "spec": s.get("specializations", ""),

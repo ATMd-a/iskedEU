@@ -1,15 +1,28 @@
 from services.metrics import SYSTEM_METRICS
-from core.llm import call_llm_json, LLMError
 
 
 def _deterministic_utility(faculty_set, subject_set, faculty):
     overlap = len(faculty_set & subject_set)
     load_ratio = faculty.current_load / faculty.max_load if faculty.max_load else 1
-    return round(overlap * 20 * (1 - load_ratio * 0.3), 2)
+    # Full linear load penalty (not a soft nudge): as a faculty member's
+    # in-run load climbs toward their cap, their competitiveness for new
+    # subjects drops toward zero, so a less-loaded, similarly-qualified
+    # colleague naturally outbids them instead of one person filling up
+    # completely before anyone else gets a subject.
+    return round(overlap * 20 * (1 - load_ratio), 2)
 
 
 def bid(faculty, subject):
-
+    """
+    Deterministic on purpose, never LLM-backed — a full schedule run can
+    call this thousands of times (once per candidate faculty per subject),
+    and even a fast hosted LLM at a few seconds per call would turn that
+    into a run lasting hours. The formula below was tuned and verified
+    (even load distribution across equally-qualified faculty, nobody
+    exceeding max_load) without needing per-bid model judgment; AI
+    involvement in this app is reserved for conflict resolution, generated
+    on demand per conflict instead of per bid.
+    """
     SYSTEM_METRICS["bids"] += 1
 
     faculty_set = set(x.strip().lower() for x in faculty.specialization)
@@ -20,34 +33,10 @@ def bid(faculty, subject):
 
     overlap = faculty_set & subject_set
     if not overlap:
-        return None  # hard eligibility gate — no LLM call wasted on a non-match
+        return None  # hard eligibility gate
 
-    system_prompt = (
-        "You are a Faculty Bidding Agent in a Contract Net Protocol scheduling system. "
-        "Given a faculty member's specialization and a subject's requirements, produce a "
-        "utility score (integer 0-100) representing how strong a fit this faculty is, and a "
-        "short natural language rationale (max 25 words). Consider: depth of specialization "
-        "overlap, current teaching load vs max load, and subject priority. "
-        'Return JSON: {"utility": <int 0-100>, "rationale": "<string>"}'
-    )
-    user_prompt = (
-        f"Faculty: {faculty.name} ({faculty.faculty_code}), dept={faculty.dept_code}\n"
-        f"Faculty specializations: {faculty.specialization}\n"
-        f"Current load: {faculty.current_load}/{faculty.max_load}\n"
-        f"Subject: {subject.code} - {subject.name}\n"
-        f"Subject requires: {subject.specializations}, priority={subject.priority}, units={subject.units}\n"
-        f"Matching tags: {list(overlap)}"
-    )
-
-    try:
-        result = call_llm_json(system_prompt, user_prompt)
-        SYSTEM_METRICS["llm_calls"] = SYSTEM_METRICS.get("llm_calls", 0) + 1
-        utility = float(result.get("utility", 0))
-        rationale = result.get("rationale", "")
-    except LLMError:
-        # deterministic fallback keeps the scheduler running if both LLMs are down
-        utility = _deterministic_utility(faculty_set, subject_set, faculty)
-        rationale = f"[fallback] {len(overlap)} matching specialization(s), load {faculty.current_load}/{faculty.max_load}"
+    utility = _deterministic_utility(faculty_set, subject_set, faculty)
+    rationale = f"{len(overlap)} matching specialization(s), load {faculty.current_load}/{faculty.max_load}"
 
     return {
         "faculty": faculty,

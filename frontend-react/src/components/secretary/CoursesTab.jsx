@@ -37,7 +37,7 @@ export default function CoursesTab({ dept }) {
   
   // Form Data
   const [formData, setFormData] = useState({
-    code: '', name: '', units: '', lab_hours: '', lec_hours: '',
+    code: '', name: '', units: '', additional_units: '', lab_hours: '', lec_hours: '',
     specializations: '', room_tags: '', priority: '', program: '', year: '', sem: ''
   })
 
@@ -87,7 +87,7 @@ export default function CoursesTab({ dept }) {
       await API.post(`/dept/${dept}/subjects/manual`, formData)
       setShowAddModal(false)
       setFormData({
-        code: '', name: '', units: '', lab_hours: '', lec_hours: '',
+        code: '', name: '', units: '', additional_units: '', lab_hours: '', lec_hours: '',
         specializations: '', room_tags: '', priority: '', program: '', year: '', sem: ''
       })
       fetchCourses()
@@ -254,6 +254,7 @@ export default function CoursesTab({ dept }) {
                 <th className="px-6 py-4 font-semibold tracking-wider">Code</th>
                 <th className="px-6 py-4 font-semibold tracking-wider">Name</th>
                 <th className="px-6 py-4 font-semibold tracking-wider">Units</th>
+                <th className="px-6 py-4 font-semibold tracking-wider" title="Additional units">ADD'L</th>
                 <th className="px-6 py-4 font-semibold tracking-wider">Lab Hours</th>
                 <th className="px-6 py-4 font-semibold tracking-wider">Lec Hours</th>
                 <th className="px-6 py-4 font-semibold tracking-wider">Year</th>
@@ -267,13 +268,13 @@ export default function CoursesTab({ dept }) {
             <tbody className="divide-y divide-gray-100 dark:divide-[#333]">
               {loading ? (
                 <tr>
-                  <td colSpan="11" className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                  <td colSpan="12" className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                     Loading courses...
                   </td>
                 </tr>
               ) : filteredCourses.length === 0 ? (
                 <tr>
-                  <td colSpan="11" className="px-6 py-12 text-center text-gray-500 dark:text-gray-400 bg-gray-50/50 dark:bg-[#1a1a1a]">
+                  <td colSpan="12" className="px-6 py-12 text-center text-gray-500 dark:text-gray-400 bg-gray-50/50 dark:bg-[#1a1a1a]">
                     No data found
                   </td>
                 </tr>
@@ -283,6 +284,7 @@ export default function CoursesTab({ dept }) {
                     <td className="px-6 py-4 font-medium text-gray-800 dark:text-gray-200">{d.code}</td>
                     <td className="px-6 py-4 text-gray-800 dark:text-gray-200">{d.name}</td>
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.units}</td>
+                    <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.additional_units || ''}</td>
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.lab}</td>
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.lec}</td>
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.year > 0 ? getYearLabel(d.year) : ''}</td>
@@ -358,6 +360,10 @@ export default function CoursesTab({ dept }) {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Units</label>
                   <input required type="number" min="0" value={formData.units} onChange={e => setFormData({...formData, units: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1" title="Additional units">ADD'L</label>
+                  <input type="number" min="0" value={formData.additional_units} onChange={e => setFormData({...formData, additional_units: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Lab Hours</label>

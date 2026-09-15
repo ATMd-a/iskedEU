@@ -13,5 +13,48 @@
     "resolved_by": "ccms",
     "outcome": "pending",
     "timestamp": 1788895845.276853
+  },
+  {
+    "block_code": "BCAED-1A",
+    "subject_code": "EU111",
+    "reason": "NO_BIDS",
+    "chosen_option": {
+      "title": "Relax specialization match",
+      "description": "Allow a partially-matching faculty member to bid, pending admin approval.",
+      "trade_offs": "May reduce teaching fit; needs manual review.",
+      "confidence": "low",
+      "action_type": "relax_specialization"
+    },
+    "resolved_by": "ced",
+    "outcome": "pending",
+    "timestamp": 1789468461.7624948
+  },
+  {
+    "block_code": "ABEN-4A",
+    "subject_code": "FLR103",
+    "reason": "NO_BIDS",
+    "chosen_option": {
+      "title": "Manual Override",
+      "faculty": "Prof Biology 1",
+      "room": "CAS-Rm106",
+      "time": "MW 13:00-14:30"
+    },
+    "resolved_by": "cas",
+    "outcome": "pending",
+    "timestamp": 1789488577.025501
+  },
+  {
+    "block_code": "BSIT-CN-3A",
+    "subject_code": "CSTECHNO",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Relax specialization match",
+      "faculty": "Prof Data Science 1",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1789491302.1154287
   }
 ]

@@ -1,4 +1,5 @@
 import time
+import dataclasses
 from agents import subject_agent
 from services.metrics import SYSTEM_METRICS
 
@@ -51,6 +52,10 @@ DEFAULT_TIMESLOTS = (
 )
 
 
+def is_ge_subject(subject):
+    return (subject.priority or "").strip().lower() == "ge"
+
+
 def get_timeslots_for_subject(subject, dept_config, pattern):
     """
     Returns allowed timeslots for a subject based on:
@@ -82,6 +87,107 @@ def get_timeslots_for_subject(subject, dept_config, pattern):
     for day in allowed_days:
         slots.extend(TIMESLOTS_BY_DAY.get(day, []))
     return slots if slots else DEFAULT_TIMESLOTS
+
+
+def _schedule_one(block, subject, ordered_faculty, ordered_rooms, timeslots, state,
+                   blocks_context, trace, conflicts, subject_dept, subject_agent, room_agent,
+                   record_conflict=True):
+    """
+    Runs the bid -> winner-selection -> best room/timeslot search for exactly
+    one (block, subject) pair, and — on success — records it into `state`
+    and returns the winning Assignment. Extracted so it can be reused for a
+    plain single-block subject, a linked child scheduled independently, and
+    a linked-pair GE merge attempt (called once against a transient
+    combined-enrollment block) without duplicating this search three times.
+    """
+    bids = []
+    for f in ordered_faculty:
+        b = bid(f, subject)
+        if b:
+            bids.append(b)
+            trace.append({
+                "event": "BID_SUBMITTED",
+                "block": block.block_code,
+                "subject": subject.code,
+                "faculty": f.faculty_code,
+                "faculty_name": f.name,
+                "utility": b["utility"],
+                "rationale": b.get("rationale", "")
+            })
+
+    if not bids:
+        if record_conflict:
+            conflicts.append({
+                "block": block.block_code,
+                "subject": subject.code,
+                "reason": "NO_BIDS"
+            })
+        return None
+
+    winner = subject_agent.select_winner(list(bids), subject)
+    bids = [winner] + [b for b in bids if b is not winner] if winner else bids
+
+    trace.append({
+        "event": "CNP_WINNER_SELECTED",
+        "block": block.block_code,
+        "subject": subject.code,
+        "faculty": winner["faculty"].faculty_code if winner else None,
+        "faculty_name": winner["faculty"].name if winner else None,
+        "utility": winner["utility"] if winner else None,
+        "rationale": winner.get("selection_rationale") if winner else None
+    })
+
+    for b in bids:
+        faculty = b["faculty"]
+        best_candidate = None
+        best_score = float("inf")
+
+        for room in ordered_rooms:
+            if not room_agent.is_valid(room, subject, block, subject_dept):
+                continue
+
+            for day, start, end in timeslots:
+                candidate = Assignment(
+                    faculty=faculty,
+                    subject=subject,
+                    room=room,
+                    time=TimeRange(day, start, end),
+                    block=block
+                )
+
+                valid, _ = CSP.validate(candidate, state, context=blocks_context)
+                if not valid:
+                    continue
+
+                score = score_slot(
+                    subject, room, candidate.time,
+                    state["block"].get(block.block_code, [])
+                )
+
+                if score < best_score:
+                    best_score = score
+                    best_candidate = candidate
+
+        if best_candidate:
+            state["faculty"].setdefault(best_candidate.faculty.faculty_code, []).append(best_candidate)
+            state["room"].setdefault(best_candidate.room.room_code, []).append(best_candidate)
+            state["block"].setdefault(best_candidate.block.block_code, []).append(best_candidate)
+            # Accumulate load for the rest of THIS run — previously never
+            # updated, which silently neutered both the hard overload cap in
+            # CSP.validate and the load-based bid discount, letting one
+            # faculty member absorb far more than their fair share before
+            # anyone else got a look-in.
+            best_candidate.faculty.current_load += subject.units
+            SYSTEM_METRICS["assignments"] += 1
+            return best_candidate
+
+    if record_conflict:
+        conflicts.append({
+            "block": block.block_code,
+            "subject": subject.code,
+            "reason": "NO_VALID_SLOT"
+        })
+    return None
 
 
 def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semester, dept_configs=None):
@@ -117,7 +223,16 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
     filtered_curricula = [c for c in curricula if c.semester == semester]
     curriculum_map = {c.curriculum_code: c for c in filtered_curricula}
 
+    # A child is always handled alongside its parent (below) so the two are
+    # scheduled back-to-back regardless of list order — it never gets its
+    # own top-level iteration.
+    children_by_parent_code = {
+        b.parent_block_code: b for b in blocks if b.is_linked_child and b.parent_block_code
+    }
+
     for block in blocks:
+        if block.is_linked_child:
+            continue
 
         trace.append({
             "event": "BLOCK_START",
@@ -156,6 +271,8 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
         ordered_rooms = ordered_rooms_for_subject(subject_dept, rooms_by_dept)
         ordered_faculty = ordered_faculty_for_subject(subject_dept, faculty_by_dept)
 
+        child = children_by_parent_code.get(block.block_code)
+
         for subject in block_subjects:
 
             subject_agent.announce(subject)
@@ -170,97 +287,49 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
             # get allowed timeslots for this subject
             timeslots = get_timeslots_for_subject(subject, dept_cfg, pattern)
 
-            bids = []
+            if child and is_ge_subject(subject):
+                # GE: try one shared section covering both groups' combined
+                # enrollment before falling back to scheduling them apart.
+                merged_block = dataclasses.replace(block, students=block.students + child.students)
+                merged_candidate = _schedule_one(
+                    merged_block, subject, ordered_faculty, ordered_rooms, timeslots,
+                    state, blocks, trace, conflicts, subject_dept, subject_agent, room_agent,
+                    record_conflict=False
+                )
+                if merged_candidate:
+                    parent_assignment = dataclasses.replace(
+                        merged_candidate, block=block, merged_block_code=child.block_code
+                    )
+                    child_assignment = dataclasses.replace(
+                        merged_candidate, block=child, merged_block_code=block.block_code
+                    )
+                    assignments.append(parent_assignment)
+                    assignments.append(child_assignment)
+                    # The merge search only registered the parent's block
+                    # code as busy at this slot (merged_block shares the
+                    # parent's block_code) — register the child's too, so a
+                    # later subject can't double-book it at the same time.
+                    state["block"].setdefault(child.block_code, []).append(child_assignment)
+                    continue
+                # No room fit the combined headcount — fall through and
+                # schedule parent and child independently, same as Major.
 
-            for f in ordered_faculty:
-                b = bid(f, subject)
-                if b:
-                    bids.append(b)
-                    trace.append({
-                        "event": "BID_SUBMITTED",
-                        "block": block.block_code,
-                        "subject": subject.code,
-                        "faculty": f.faculty_code,
-                        "faculty_name": f.name,
-                        "utility": b["utility"],
-                        "rationale": b.get("rationale", "")
-                    })
+            # Major (or any non-GE subject), or a GE merge that didn't fit:
+            # parent and child are scheduled completely independently.
+            result = _schedule_one(
+                block, subject, ordered_faculty, ordered_rooms, timeslots,
+                state, blocks, trace, conflicts, subject_dept, subject_agent, room_agent
+            )
+            if result:
+                assignments.append(result)
 
-            if not bids:
-                conflicts.append({
-                    "block": block.block_code,
-                    "subject": subject.code,
-                    "reason": "NO_BIDS"
-                })
-                continue
-
-            winner = subject_agent.select_winner(list(bids), subject)
-            bids = [winner] + [b for b in bids if b is not winner] if winner else bids
-
-            trace.append({
-                "event": "CNP_WINNER_SELECTED",
-                "block": block.block_code,
-                "subject": subject.code,
-                "faculty": winner["faculty"].faculty_code if winner else None,
-                "faculty_name": winner["faculty"].name if winner else None,
-                "utility": winner["utility"] if winner else None,
-                "rationale": winner.get("selection_rationale") if winner else None
-            })
-
-            assigned = False
-
-            for b in bids:
-
-                faculty = b["faculty"]
-
-                best_candidate = None
-                best_score = float("inf")
-
-                for room in ordered_rooms:
-
-                    if not room_agent.is_valid(room, subject, block, subject_dept):
-                        continue
-
-                    for day, start, end in timeslots:
-
-                        candidate = Assignment(
-                            faculty=faculty,
-                            subject=subject,
-                            room=room,
-                            time=TimeRange(day, start, end),
-                            block=block
-                        )
-
-                        valid, _ = CSP.validate(
-                            candidate,
-                            state,
-                            context=blocks
-                        )
-
-                        if not valid:
-                            continue
-
-                        score = score_slot(subject, room, candidate.time)
-
-                        if score < best_score:
-                            best_score = score
-                            best_candidate = candidate
-
-                if best_candidate:
-                    assignments.append(best_candidate)
-                    state["faculty"].setdefault(best_candidate.faculty.faculty_code, []).append(best_candidate)
-                    state["room"].setdefault(best_candidate.room.room_code, []).append(best_candidate)
-                    state["block"].setdefault(best_candidate.block.block_code, []).append(best_candidate)
-                    SYSTEM_METRICS["assignments"] += 1
-                    assigned = True
-                    break
-
-            if not assigned:
-                conflicts.append({
-                    "block": block.block_code,
-                    "subject": subject.code,
-                    "reason": "NO_VALID_SLOT"
-                })
+            if child:
+                child_result = _schedule_one(
+                    child, subject, ordered_faculty, ordered_rooms, timeslots,
+                    state, blocks, trace, conflicts, subject_dept, subject_agent, room_agent
+                )
+                if child_result:
+                    assignments.append(child_result)
 
     SYSTEM_METRICS["schedule_end"] = time.time()
 

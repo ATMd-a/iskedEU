@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import {
   BookOpen, FolderOpen, Blocks, Users, Building, CheckCircle, ChevronRight,
-  UploadCloud, X, Trash2, Edit2, Edit3, Plus, Layers
+  UploadCloud, X, Trash2, Edit2, Edit3, Plus, Layers, AlertTriangle, RefreshCw
 } from 'lucide-react'
 import API from '../../api'
 import EditCourseModal from './EditCourseModal'
@@ -39,8 +39,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
   const [selectedBlockCurriculum, setSelectedBlockCurriculum] = useState(null)
   const [selectedBlockYear, setSelectedBlockYear] = useState(1)
   const [blocksData, setBlocksData] = useState({}) // { [program_code]: { [year]: [ { code, students } ] } }
-  const [showAddBlockModal, setShowAddBlockModal] = useState(false)
-  const [blockForm, setBlockForm] = useState({ code: '', students: '' })
+  const [newBlockCode, setNewBlockCode] = useState('')
 
   // --- Faculty Step ---
   const [faculty, setFaculty] = useState([])
@@ -106,6 +105,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
   useEffect(() => { fetchCurricula() }, [dept])
   useEffect(() => { setCurrPage(1) }, [selectedCurriculumCode, yearFilter, semFilter])
   useEffect(() => {
+    if (currentStep === 1) fetchBlocks()
     if (currentStep === 2) fetchFaculty()
     if (currentStep === 3) fetchRooms()
   }, [currentStep])
@@ -260,19 +260,154 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
   const roomsPaginated = rooms.slice((roomPage - 1) * roomRowsPerPage, roomPage * roomRowsPerPage)
 
   // ----------------------
+  // BLOCKS HANDLERS
+  // ----------------------
+  // Blocks now carry a real, persisted enrollment count (and an optional
+  // link to a "parent" block for the Major-split/GE-merge feature) — see
+  // BlockData on the backend. blocksData mirrors the server shape locally:
+  // { [program_code]: { [year]: [ { code, students, parent_block } ] } }
+  const fetchBlocks = async () => {
+    try {
+      const res = await API.get(`/dept/${dept}/blocks`)
+      const grouped = {}
+      for (const b of res.data || []) {
+        const prog = b.program
+        const year = b.year_level
+        if (!grouped[prog]) grouped[prog] = {}
+        if (!grouped[prog][year]) grouped[prog][year] = []
+        grouped[prog][year].push({
+          code: b.block_code,
+          students: b.students,
+          parent_block: b.parent_block || '',
+          semester: b.semester
+        })
+      }
+      setBlocksData(grouped)
+    } catch (err) {
+      console.error('Failed to load blocks:', err)
+    }
+  }
+
+  // Adds a block instantly from just a typed code — no modal — and persists
+  // it right away. Enrollment starts blank (0) and can be filled in via the
+  // edit icon; that's also where a block gets linked to another as its
+  // "child" (see the Major-split / GE-merge scheduling behavior).
+  const handleAddBlock = async () => {
+    const code = newBlockCode.trim()
+    if (!code) return
+    const activeProgCode = selectedBlockCurriculum || activeCurriculaCodes[0]
+    if (!activeProgCode) return
+
+    const existing = blocksData[activeProgCode]?.[selectedBlockYear] || []
+    if (existing.some(b => b.code.toLowerCase() === code.toLowerCase())) return
+
+    const newBlock = { code, students: 0, parent_block: '' }
+    setBlocksData(prev => ({
+      ...prev,
+      [activeProgCode]: {
+        ...prev[activeProgCode],
+        [selectedBlockYear]: [...existing, newBlock]
+      }
+    }))
+    setNewBlockCode('')
+
+    try {
+      await API.post(`/dept/${dept}/blocks/manual`, {
+        block_code: code,
+        program: activeProgCode,
+        track: '',
+        year_level: selectedBlockYear,
+        semester: semFilter || 1,
+        students: 0,
+        parent_block: ''
+      })
+    } catch (err) {
+      alert(err?.response?.data?.detail || 'Failed to save block')
+      setBlocksData(prev => ({
+        ...prev,
+        [activeProgCode]: {
+          ...prev[activeProgCode],
+          [selectedBlockYear]: (prev[activeProgCode]?.[selectedBlockYear] || []).filter(b => b.code !== code)
+        }
+      }))
+    }
+  }
+
+  const handleDeleteBlock = async (progCode, year, code) => {
+    const prevList = blocksData[progCode]?.[year] || []
+    setBlocksData(prev => ({
+      ...prev,
+      [progCode]: { ...prev[progCode], [year]: prevList.filter(b => b.code !== code) }
+    }))
+    try {
+      await API.delete(`/dept/${dept}/blocks/${encodeURIComponent(code)}`)
+    } catch (err) {
+      alert(err?.response?.data?.detail || 'Failed to delete block')
+      setBlocksData(prev => ({ ...prev, [progCode]: { ...prev[progCode], [year]: prevList } }))
+    }
+  }
+
+  // --- Edit block (enrollment + optional parent link) ---
+  const [editingBlock, setEditingBlock] = useState(null) // { progCode, year, code, students, parent_block }
+
+  const handleSaveBlockEdit = async () => {
+    if (!editingBlock) return
+    const { progCode, year, code, students, parent_block } = editingBlock
+    try {
+      await API.put(`/dept/${dept}/blocks/${encodeURIComponent(code)}`, {
+        students: Number(students) || 0,
+        parent_block: parent_block || ''
+      })
+      setBlocksData(prev => ({
+        ...prev,
+        [progCode]: {
+          ...prev[progCode],
+          [year]: (prev[progCode]?.[year] || []).map(b =>
+            b.code === code ? { ...b, students: Number(students) || 0, parent_block: parent_block || '' } : b
+          )
+        }
+      }))
+      setEditingBlock(null)
+    } catch (err) {
+      alert(err?.response?.data?.detail || 'Failed to update block')
+    }
+  }
+
+  // ----------------------
   // SUBMIT READY
   // ----------------------
   const handleMarkReady = async () => {
-    const program_block_counts = {}
-    Object.entries(blocksData).forEach(([prog, years]) => {
-      program_block_counts[prog] = Object.fromEntries(
-        Object.entries(years).map(([year, list]) => [year, Math.max(1, (list || []).length)])
-      )
-    })
     try {
-      await API.post(`/dept/${dept}/ready`, { program_block_counts })
+      await API.post(`/dept/${dept}/ready`, {})
       alert(`✅ ${dept} marked as Ready! Admin can now run the schedule.`)
-    } catch { alert('Failed to mark ready') }
+    } catch (err) {
+      alert(err?.response?.data?.detail || 'Failed to mark ready')
+    }
+  }
+
+  // ----------------------
+  // READINESS CHECK (Review step) — a fast, deterministic dry-run against
+  // THIS department's own faculty/rooms only (no GE subjects, no
+  // cross-department pooling), so the secretary can see obvious problems
+  // before an admin ever runs the real scheduler.
+  // ----------------------
+  const [readinessResult, setReadinessResult] = useState(null)
+  const [readinessLoading, setReadinessLoading] = useState(false)
+
+  const runReadinessCheck = async () => {
+    setReadinessLoading(true)
+    try {
+      const res = await API.post(`/dept/${dept}/schedule/readiness_check`, {
+        semester: semFilter || 1
+      })
+      setReadinessResult(res.data)
+    } catch (err) {
+      console.error(err)
+      setReadinessResult(null)
+      alert('Failed to run readiness check')
+    } finally {
+      setReadinessLoading(false)
+    }
   }
 
   const totalBlocks = Object.values(blocksData).reduce(
@@ -437,6 +572,8 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                       <tr>
                         <th className="px-5 py-3 font-semibold w-24">Code</th>
                         <th className="px-5 py-3 font-semibold">Name</th>
+                        <th className="px-5 py-3 font-semibold text-center w-16">Units</th>
+                        <th className="px-5 py-3 font-semibold text-center w-16" title="Additional units">ADD'L</th>
                         <th className="px-5 py-3 font-semibold text-yellow-600 dark:text-yellow-500">✨ Specialization</th>
                         <th className="px-5 py-3 font-semibold text-yellow-600 dark:text-yellow-500">✨ Type</th>
                         <th className="px-5 py-3 font-semibold text-yellow-600 dark:text-yellow-500">✨ Room tag</th>
@@ -449,8 +586,9 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                           <td className="px-5 py-3 font-semibold text-gray-900 dark:text-white">{c.code}</td>
                           <td className="px-5 py-3">
                             <div className="font-medium text-gray-800 dark:text-gray-200">{c.name}</div>
-                            <div className="text-xs text-gray-500">{c.units} units</div>
                           </td>
+                          <td className="px-5 py-3 text-center text-gray-600 dark:text-gray-400">{c.units ?? '—'}</td>
+                          <td className="px-5 py-3 text-center text-gray-600 dark:text-gray-400">{c.additional_units || ''}</td>
                           <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{tagsToText(c.specializations)}</td>
                           <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{c.subject_type || '—'}</td>
                           <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{tagsToText(c.room_tags)}</td>
@@ -460,7 +598,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                           </td>
                         </tr>
                       )) : (
-                        <tr><td colSpan={6} className="px-5 py-10 text-center text-gray-400">No courses for this filter.</td></tr>
+                        <tr><td colSpan={8} className="px-5 py-10 text-center text-gray-400">No courses for this filter.</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -553,17 +691,26 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                       </div>
 
                       <div className="p-6 flex-1 flex flex-col min-h-[300px]">
-                        <div className="flex justify-between items-center mb-6">
-                          <h3 className="font-bold text-gray-800 dark:text-gray-200">Blocks</h3>
-                          <button
-                            onClick={() => {
-                              setBlockForm({ code: '', students: '' })
-                              setShowAddBlockModal(true)
-                            }}
-                            className="bg-maroon-800 hover:bg-maroon-900 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors shadow-sm"
-                          >
-                            + Add Block
-                          </button>
+                        <div className="flex justify-between items-center mb-6 gap-3">
+                          <h3 className="font-bold text-gray-800 dark:text-gray-200 shrink-0">Blocks</h3>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={newBlockCode}
+                              onChange={e => setNewBlockCode(e.target.value)}
+                              onKeyDown={e => { if (e.key === 'Enter') handleAddBlock() }}
+                              placeholder="e.g. CSSTSE01"
+                              className="px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white focus:ring-2 focus:ring-red-500 outline-none w-40"
+                            />
+                            <button
+                              onClick={handleAddBlock}
+                              disabled={!newBlockCode.trim()}
+                              className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white w-9 h-9 rounded-lg flex items-center justify-center transition-colors shadow-sm shrink-0"
+                              title="Add block"
+                            >
+                              <Plus className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
 
                         {yearBlocks.length === 0 ? (
@@ -580,26 +727,29 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                               <div key={idx} className="flex justify-between items-center p-4 rounded-xl border border-gray-200 dark:border-[#333] hover:border-gray-300 dark:hover:border-[#444] transition-colors">
                                 <div>
                                   <div className="font-bold text-gray-900 dark:text-white">{block.code}</div>
-                                  <div className="text-sm text-gray-500 mt-1">{block.students} students</div>
+                                  <div className="text-sm text-gray-500 mt-1">
+                                    {block.students || 0} students
+                                    {block.parent_block && (
+                                      <span className="ml-2 text-xs font-semibold text-maroon-800 dark:text-red-400">
+                                        linked to {block.parent_block}
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
                                 <div className="flex items-center gap-3">
-                                  <button className="text-gray-400 hover:text-maroon-800 transition-colors">
+                                  <button
+                                    onClick={() => setEditingBlock({
+                                      progCode: activeProgCode, year: selectedBlockYear,
+                                      code: block.code, students: block.students || 0,
+                                      parent_block: block.parent_block || ''
+                                    })}
+                                    className="text-gray-400 hover:text-maroon-800 transition-colors"
+                                    title="Edit enrollment / link"
+                                  >
                                     <Edit3 className="w-4 h-4" />
                                   </button>
                                   <button
-                                    onClick={() => {
-                                      setBlocksData(prev => {
-                                        const newBlocks = [...(prev[activeProgCode]?.[selectedBlockYear] || [])]
-                                        newBlocks.splice(idx, 1)
-                                        return {
-                                          ...prev,
-                                          [activeProgCode]: {
-                                            ...prev[activeProgCode],
-                                            [selectedBlockYear]: newBlocks
-                                          }
-                                        }
-                                      })
-                                    }}
+                                    onClick={() => handleDeleteBlock(activeProgCode, selectedBlockYear, block.code)}
                                     className="text-gray-400 hover:text-red-500 transition-colors"
                                   >
                                     <Trash2 className="w-4 h-4" />
@@ -871,60 +1021,75 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
 
               <div className="flex-1 space-y-4">
                 <div className="bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-2xl shadow-sm p-6">
-                  <h3 className="font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
-                    <BookOpen className="w-5 h-5 text-maroon-600" /> Curriculum
-                  </h3>
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                    {activeCurriculaCodes.map(code => {
-                      const prog = curricula.find(c => c.program_code === code)
-                      return (
-                        <div key={code} className="bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-900/30 rounded-xl p-4">
-                          <div className="font-bold text-maroon-800 dark:text-red-400">{code}</div>
-                          <div className="text-xs text-gray-500 mt-1">{prog?.subjects?.length || 0} subjects</div>
-                        </div>
-                      )
-                    })}
+                  <div className="flex items-start justify-between gap-4 mb-1">
+                    <div>
+                      <h3 className="font-bold text-gray-800 dark:text-white flex items-center gap-2">
+                        <CheckCircle className="w-5 h-5 text-maroon-600" /> Data Readiness Check
+                      </h3>
+                      <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 max-w-xl">
+                        A quick, rule-based check — not the real scheduler — for whether every major subject in
+                        your blocks has at least one qualified faculty member and one fitting room in your own
+                        department's rosters. GE subjects aren't included here; they depend on a cross-department
+                        faculty pool this check doesn't have visibility into.
+                      </p>
+                    </div>
+                    <button
+                      onClick={runReadinessCheck}
+                      disabled={readinessLoading}
+                      className="shrink-0 bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-4 py-2.5 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors shadow-sm"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${readinessLoading ? 'animate-spin' : ''}`} />
+                      {readinessResult ? 'Re-check' : 'Run Check'}
+                    </button>
                   </div>
-                </div>
 
-                <div className="bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-2xl shadow-sm p-6">
-                  <h3 className="font-bold text-gray-800 dark:text-white mb-4 flex items-center gap-2">
-                    <Blocks className="w-5 h-5 text-maroon-600" /> Blocks
-                  </h3>
-                  <div className="space-y-3">
-                    {Object.entries(blocksData).map(([prog, years]) => (
-                      <div key={prog}>
-                        <div className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">{prog}</div>
-                        <div className="flex flex-wrap gap-2">
-                          {Object.entries(years).map(([year, list]) => (
-                            <div key={year} className="bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-lg px-3 py-2 text-sm">
-                              <span className="font-medium">Year {year}:</span> <span className="text-maroon-600">{(list || []).length} block{(list || []).length !== 1 ? 's' : ''}</span>
+                  {readinessLoading && (
+                    <div className="mt-5 text-sm text-gray-400 text-center py-6">Checking...</div>
+                  )}
+
+                  {!readinessLoading && !readinessResult && (
+                    <div className="mt-5 text-sm text-gray-400 text-center py-6 border border-dashed border-gray-200 dark:border-[#333] rounded-xl">
+                      Not run yet — click "Run Check" to see if your blocks are ready.
+                    </div>
+                  )}
+
+                  {!readinessLoading && readinessResult && (
+                    <div className="mt-5">
+                      <div className={`flex items-center gap-3 p-4 rounded-xl border mb-4 ${
+                        readinessResult.is_ready
+                          ? 'bg-green-50 dark:bg-green-900/10 border-green-200 dark:border-green-900/30'
+                          : 'bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-900/30'
+                      }`}>
+                        {readinessResult.is_ready
+                          ? <CheckCircle className="w-6 h-6 text-green-600 shrink-0" />
+                          : <AlertTriangle className="w-6 h-6 text-red-600 shrink-0" />}
+                        <div>
+                          <div className={`font-bold ${readinessResult.is_ready ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
+                            {readinessResult.is_ready ? 'Looks good — no issues found' : `${readinessResult.issues.length} issue${readinessResult.issues.length !== 1 ? 's' : ''} found`}
+                          </div>
+                          <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                            {readinessResult.subjects_checked} subject{readinessResult.subjects_checked !== 1 ? 's' : ''} checked across your configured blocks
+                          </div>
+                        </div>
+                      </div>
+
+                      {readinessResult.issues.length > 0 && (
+                        <div className="space-y-2 max-h-96 overflow-y-auto">
+                          {readinessResult.issues.map((issue, idx) => (
+                            <div key={idx} className="flex items-start gap-3 p-3 rounded-lg border border-red-100 dark:border-red-900/20 bg-red-50/50 dark:bg-red-900/5">
+                              <AlertTriangle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                              <div className="text-sm">
+                                <div className="font-semibold text-gray-800 dark:text-gray-200">
+                                  {issue.program}{issue.year ? ` · Year ${issue.year}` : ''}{issue.subject ? ` · ${issue.subject}` : ''}
+                                </div>
+                                <div className="text-gray-600 dark:text-gray-400">{issue.message}</div>
+                              </div>
                             </div>
                           ))}
                         </div>
-                      </div>
-                    ))}
-                    {Object.keys(blocksData).length === 0 && (
-                      <p className="text-sm text-gray-400">No blocks added yet.</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-2xl shadow-sm p-6">
-                    <h3 className="font-bold text-gray-800 dark:text-white mb-3 flex items-center gap-2">
-                      <Users className="w-5 h-5 text-maroon-600" /> Faculty
-                    </h3>
-                    <div className="text-3xl font-bold text-gray-900 dark:text-white">{faculty.length}</div>
-                    <div className="text-sm text-gray-500 mt-1">faculty members loaded</div>
-                  </div>
-                  <div className="bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-2xl shadow-sm p-6">
-                    <h3 className="font-bold text-gray-800 dark:text-white mb-3 flex items-center gap-2">
-                      <Building className="w-5 h-5 text-maroon-600" /> Rooms
-                    </h3>
-                    <div className="text-3xl font-bold text-gray-900 dark:text-white">{rooms.length}</div>
-                    <div className="text-sm text-gray-500 mt-1">rooms available</div>
-                  </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1020,85 +1185,19 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                 <table className="w-full text-left text-xs whitespace-nowrap">
                   <thead className="bg-gray-100 dark:bg-[#333] text-gray-600 dark:text-gray-300">
                     <tr>
-                      {['year','sem','category','specialization','code','name','units','lab_hours','lec_hours','room_tag'].map(h => (
+                      {['year','sem','category','specialization','code','name','units','addl_units','lab_hours','lec_hours','room_tag'].map(h => (
                         <th key={h} className="p-2 border-r dark:border-[#444] last:border-r-0">{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="text-gray-500">
                     <tr>
-                      {['1','1','Core','programming','CP101','Computer Programming 1','5','3','2','computer_lab'].map((v,i) => (
+                      {['1','1','Core','programming','CP101','Computer Programming 1','5','0','3','2','computer_lab'].map((v,i) => (
                         <td key={i} className="p-2 border-r dark:border-[#444] border-t last:border-r-0">{v}</td>
                       ))}
                     </tr>
                   </tbody>
                 </table>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Add Block Modal */}
-      {showAddBlockModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col">
-            <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Add a Block</h2>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setShowAddBlockModal(false)}
-                  className="px-5 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222] transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => {
-                    const prog = selectedBlockCurriculum || activeCurriculaCodes[0]
-                    if (blockForm.code && blockForm.students) {
-                      setBlocksData(prev => ({
-                        ...prev,
-                        [prog]: {
-                          ...(prev[prog] || {}),
-                          [selectedBlockYear]: [
-                            ...((prev[prog] || {})[selectedBlockYear] || []),
-                            { code: blockForm.code, students: blockForm.students }
-                          ]
-                        }
-                      }))
-                      setShowAddBlockModal(false)
-                      setBlockForm({ code: '', students: '' })
-                    }
-                  }}
-                  disabled={!blockForm.code || !blockForm.students}
-                  className="px-5 py-2 bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-lg font-bold shadow-sm transition-colors disabled:opacity-50"
-                >
-                  Save
-                </button>
-              </div>
-            </div>
-            <div className="p-8">
-              <div className="flex gap-6">
-                <div className="flex-1">
-                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Code</label>
-                  <input
-                    type="text"
-                    placeholder="CSSTSE01"
-                    value={blockForm.code}
-                    onChange={(e) => setBlockForm(prev => ({...prev, code: e.target.value}))}
-                    className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white"
-                  />
-                </div>
-                <div className="flex-1">
-                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Number of Students</label>
-                  <input
-                    type="number"
-                    placeholder="40"
-                    value={blockForm.students}
-                    onChange={(e) => setBlockForm(prev => ({...prev, students: e.target.value}))}
-                    className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white"
-                  />
-                </div>
               </div>
             </div>
           </div>
@@ -1182,6 +1281,59 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
               <p className="text-xs text-gray-500 mb-4 text-center">room_code, name, dept_code, building, capacity, room_tags, can_share, authorized_subjects, cross_dept_allowed</p>
               <input type="file" accept=".xlsx" className="hidden" ref={roomsFileRef} onChange={handleRoomsUpload} />
               <button onClick={() => roomsFileRef.current?.click()} className="bg-maroon-800 hover:bg-maroon-900 text-white px-5 py-2 rounded-lg font-bold transition">Browse Files</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Block Modal — real enrollment + optional link to another block
+          (used to split an oversized block into a parent + child, or to
+          mark two blocks as combinable for GE subjects; see the scheduler's
+          Major-split / GE-merge behavior) */}
+      {editingBlock && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+            <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white">Edit {editingBlock.code}</h2>
+              <button onClick={() => setEditingBlock(null)} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Students</label>
+                <input
+                  type="number" min="0" value={editingBlock.students}
+                  onChange={e => setEditingBlock(prev => ({ ...prev, students: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1" title="For a Major subject, a linked pair is scheduled as two separate sections. For a GE subject, they're merged into one shared class if the combined enrollment fits a room.">
+                  Link to (optional)
+                </label>
+                <select
+                  value={editingBlock.parent_block}
+                  onChange={e => setEditingBlock(prev => ({ ...prev, parent_block: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold"
+                >
+                  <option value="">— None —</option>
+                  {(blocksData[editingBlock.progCode]?.[editingBlock.year] || [])
+                    .filter(b => b.code !== editingBlock.code)
+                    .map(b => <option key={b.code} value={b.code}>{b.code}</option>)}
+                </select>
+                <p className="text-xs text-gray-400 mt-1">
+                  Splits a Major subject into two separate sections; merges a GE subject into one shared class when it fits.
+                </p>
+              </div>
+            </div>
+            <div className="p-6 pt-0 flex justify-end gap-3">
+              <button onClick={() => setEditingBlock(null)} className="px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222]">
+                Cancel
+              </button>
+              <button onClick={handleSaveBlockEdit} className="bg-maroon-800 hover:bg-maroon-900 text-white px-4 py-2 rounded-lg font-bold">
+                Save
+              </button>
             </div>
           </div>
         </div>

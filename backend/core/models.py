@@ -26,6 +26,7 @@ class Subject:
     subject_type: str
     year: int = 0
     sem: int = 0
+    additional_units: int = 0
 
 
 @dataclass
@@ -55,6 +56,8 @@ class Block:
     year_level: int
     curriculum_code: str
     students: int
+    is_linked_child: bool = False
+    parent_block_code: str = ""
 
 
 @dataclass
@@ -82,3 +85,4 @@ class Assignment:
     room: Room
     time: TimeRange
     block: Block
+    merged_block_code: str = ""  # set on both rows of a GE parent/child merge

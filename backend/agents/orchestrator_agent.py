@@ -3,7 +3,6 @@ from collections import defaultdict
 
 from core.cnp_scheduler import run_cnp
 from core.llm import call_llm_json, LLMError
-from agents.conflict_resolution_agent import ConflictResolutionAgent
 from agents.reflection_agent import ReflectionAgent
 
 
@@ -11,12 +10,12 @@ class OrchestratorAgent:
     """
     LLM-powered supervisor. Reads all department data pre-run, produces the
     Scheduling Brief with bottleneck analysis, delegates section sequencing
-    to run_cnp's priority sort, routes failed sections to the Conflict
-    Resolution Agent, and triggers the Reflection Agent post-run.
+    to run_cnp's priority sort, and triggers the Reflection Agent post-run.
+    Conflict resolution suggestions are generated on demand elsewhere (see
+    dept_router.py's resolve_ai endpoint), not as part of this run.
     """
 
     def __init__(self):
-        self.conflict_agent = ConflictResolutionAgent()
         self.reflection_agent = ReflectionAgent()
 
     def _build_brief(self, subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semester):
@@ -63,19 +62,14 @@ class OrchestratorAgent:
             subjects, faculty, rooms, blocks, curricula, semester
         )
 
-        subject_map = {s.code: s for s in subjects}
-        block_map = {b.block_code: b for b in blocks}
-
+        # AI resolution suggestions are NOT generated here anymore. A run
+        # can produce hundreds of conflicts, and generating suggestions for
+        # every one of them eagerly — one real LLM call each — turned this
+        # method into a run lasting tens of minutes to hours once a real
+        # LLM key was configured (previously masked because every call
+        # failed instantly with no key). They're generated on demand per
+        # conflict instead — see dept_router.py's resolve_ai endpoint.
         resolutions = []
-        for c in conflicts:
-            resolution = self.conflict_agent.resolve(
-                c,
-                subject=subject_map.get(c.get("subject")),
-                block=block_map.get(c.get("block")),
-                faculty_by_dept=faculty,
-                rooms_by_dept=rooms
-            )
-            resolutions.append(resolution)
 
         reflection = self.reflection_agent.review(result, conflicts, metrics)
 

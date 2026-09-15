@@ -42,7 +42,8 @@ from pathlib import Path
 from dataclasses import asdict
 
 from database import get_db
-from models_db import User, Program, FacultyData, RoomData, DeptReady
+from models_db import User, Program, FacultyData, RoomData, DeptReady, BlockData
+from sqlalchemy.orm.attributes import flag_modified
 from auth import get_current_user, hash_password
 from data.loader import load_subjects_from_excel, load_faculty_from_excel, load_rooms_from_excel
 
@@ -75,6 +76,39 @@ def require_admin_dev(current_user: User = Depends(get_current_user)):
 
 def _dept_folder(code: str) -> Path:
     return DEV_DATA_DIR / code
+
+
+def _default_block_rows(program_year_counts, semester: int, default_students: int = 40):
+    """
+    Auto-lettered, evenly-sized blocks (A, B, C...) for dev-seeding
+    convenience — real per-block enrollment/parent-linking is expected to
+    be entered manually afterward via the Blocks screen.
+    program_year_counts: [(program_code, year, count), ...].
+    """
+    rows = []
+    for program_code, year, count in program_year_counts:
+        for i in range(int(count)):
+            letter = chr(65 + i)
+            rows.append({
+                "block_code": f"{program_code}-{year}{letter}",
+                "program": program_code,
+                "track": "",
+                "year_level": year,
+                "semester": semester,
+                "students": default_students,
+                "parent_block": ""
+            })
+    return rows
+
+
+def _replace_block_rows(db: Session, dept_code: str, rows):
+    block_row = db.query(BlockData).filter_by(dept_code=dept_code).first()
+    if block_row:
+        block_row.data = rows
+        flag_modified(block_row, "data")
+    else:
+        db.add(BlockData(dept_code=dept_code, data=rows))
+    db.commit()
 
 
 def _faculty_pool_for_filename(name_upper: str) -> str:
@@ -338,20 +372,20 @@ def seed_ccms_blocks(db: Session = Depends(get_db), current_user: User = Depends
         raise HTTPException(status_code=400, detail=f"No curriculum files found for {code} in {folder}")
 
     TOTAL_BLOCKS = 24
+    SEMESTER = 1  # this dev button is 1st-semester-only (see docstring)
     slots = sorted(
         ((p, y) for p in programs for y in (p.year_levels or [])),
         key=lambda pair: (pair[0].program_code, pair[1])
     )
     block_summary = {}
+    program_year_counts = []
     if slots:
         base, extra = divmod(TOTAL_BLOCKS, len(slots))
         for i, (p, y) in enumerate(slots):
             count = base + (1 if i < extra else 0)
-            counts = dict(p.block_counts or {})
-            counts[str(y)] = count
-            p.block_counts = counts
+            program_year_counts.append((p.program_code, y, count))
             block_summary.setdefault(p.program_code, {})[y] = count
-    db.commit()
+    _replace_block_rows(db, code, _default_block_rows(program_year_counts, SEMESTER))
 
     # Don't mark Ready if CCMS still has no OWN faculty at all (no file in
     # this run AND none already in the DB) — that's exactly what produces a
@@ -408,11 +442,20 @@ def mark_all_ready(db: Session = Depends(get_db), current_user: User = Depends(r
             results[code] = {"status": "skipped", "reason": "no faculty uploaded yet"}
             continue
 
+        block_row = db.query(BlockData).filter_by(dept_code=code).first()
+        existing_rows = list(block_row.data) if block_row else []
+        existing_programs = {r.get("program") for r in existing_rows}
+        new_rows = []
         for prog in programs:
-            if not prog.block_counts:
-                years = prog.year_levels or []
-                prog.block_counts = {str(y): 1 for y in years}
-        db.commit()
+            if prog.program_code in existing_programs:
+                continue
+            years = prog.year_levels or []
+            for sem in (1, 2):
+                new_rows.extend(_default_block_rows(
+                    [(prog.program_code, y, 1) for y in years], sem
+                ))
+        if new_rows:
+            _replace_block_rows(db, code, existing_rows + new_rows)
 
         ready_row = db.query(DeptReady).filter_by(dept_code=code).first()
         if ready_row:

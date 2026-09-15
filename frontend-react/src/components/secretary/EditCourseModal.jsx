@@ -7,6 +7,7 @@ export default function EditCourseModal({ course, onClose, onSave, allPrograms }
     code: course.code || '',
     name: course.name || '',
     units: course.units || '',
+    additional_units: course.additional_units || '',
     lab_hours: course.lab_hours || '',
     lec_hours: course.lec_hours || '',
     specialization: course.specialization || '',
@@ -101,13 +102,17 @@ export default function EditCourseModal({ course, onClose, onSave, allPrograms }
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Code</label>
               <input type="text" name="code" value={formData.code} onChange={handleChange} className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold" />
             </div>
-            <div className="col-span-6">
+            <div className="col-span-5">
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Course Name</label>
               <input type="text" name="name" value={formData.name} onChange={handleChange} className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold" />
             </div>
             <div className="col-span-1">
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Units</label>
               <input type="number" name="units" value={formData.units} onChange={handleChange} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
+            </div>
+            <div className="col-span-1">
+              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1" title="Additional units">ADD'L</label>
+              <input type="number" name="additional_units" value={formData.additional_units} onChange={handleChange} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
             </div>
             <div className="col-span-1">
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Lab hrs</label>

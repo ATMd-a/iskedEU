@@ -4,9 +4,10 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from database import get_db
 from auth import require_admin, hash_password
-from models_db import (User, Program, FacultyData, RoomData, DeptReady,
+from models_db import (User, Program, FacultyData, RoomData, DeptReady, BlockData,
                         ScheduleRun, ScheduleAssignment, ScheduleConflict, AuditLog)
 from core.builder import build_curricula, build_blocks
+from core.cnp_scheduler import is_ge_subject
 from agents.orchestrator_agent import OrchestratorAgent
 from core.models import Subject, Faculty, Room, TimeRange
 from data.faculty_rules import apply_type_rules
@@ -36,14 +37,6 @@ def get_all_dept_codes(db: Session) -> list[str]:
     return sorted({c[0] for c in codes if c[0]})
 
 
-def count_blocks(block_counts):
-    total = 0
-    for v in (block_counts or {}).values():
-        if isinstance(v, int):
-            total += v
-        elif isinstance(v, dict):
-            total += sum(int(x) for x in v.values())
-    return total
 
 
 @router.get("/status")
@@ -56,11 +49,12 @@ def admin_status(db: Session = Depends(get_db), current_user=Depends(require_adm
         rooms = db.query(RoomData).filter_by(dept_code=dept).first()
         ready = db.query(DeptReady).filter_by(dept_code=dept).first()
         pattern_row = db.query(DeptPattern).filter_by(dept_code=dept).first()
+        blocks_row = db.query(BlockData).filter_by(dept_code=dept).first()
         result[dept] = {
             "ready": ready.is_ready if ready else False,
             "programs": [p.program_code for p in programs],
             "total_subjects": sum(len(p.subjects) for p in programs),
-            "total_blocks": sum(count_blocks(p.block_counts) for p in programs),
+            "total_blocks": len(blocks_row.data) if blocks_row else 0,
             "faculty": len(faculty.data) if faculty else 0,
             "ge_faculty": len(ge_faculty.data) if ge_faculty else 0,
             "rooms": len(rooms.data) if rooms else 0,
@@ -82,7 +76,8 @@ def rebuild_subjects(subjects_json):
             units=s["units"], priority=s["priority"],
             allow_cross_dept=s["allow_cross_dept"],
             subject_type=s["subject_type"],
-            year=s.get("year", 0), sem=s.get("sem", 0)
+            year=s.get("year", 0), sem=s.get("sem", 0),
+            additional_units=s.get("additional_units", 0)
         ))
     return result
 
@@ -124,7 +119,59 @@ def rebuild_rooms(rooms_json):
     return result
 
 from agents.reflection_agent import ReflectionAgent
-from agents.conflict_resolution_agent import ConflictResolutionAgent
+
+
+def _diagnose_conflict(reason, subject_obj, block_obj, dept_code, faculty_by_dept, rooms_by_dept):
+    """
+    A real, data-grounded explanation of why a section couldn't be
+    scheduled — derived from the actual faculty/room data considered for
+    it, not a generic canned message repeated for every conflict.
+    """
+    if reason == "CURRICULUM_NOT_FOUND":
+        return ("This block's curriculum/program mapping could not be found — check that the "
+                "block's program code and year/semester match an uploaded curriculum.")
+    if reason == "SUBJECT_NOT_FOUND":
+        return ("This subject code is listed in the curriculum but wasn't found in the uploaded "
+                "subjects — check for a typo, or a subject that was never uploaded.")
+    if not subject_obj:
+        return "Unable to determine cause — subject data unavailable for this conflict."
+
+    subject_tags = set(x.strip().lower() for x in (subject_obj.specializations or []))
+    all_faculty = [f for lst in faculty_by_dept.values() for f in lst]
+    matching_faculty = [
+        f for f in all_faculty
+        if subject_tags & set(x.strip().lower() for x in f.specialization)
+    ]
+
+    if reason == "NO_BIDS":
+        if not matching_faculty:
+            return (f"No faculty in any ready department has a specialization matching "
+                     f"{sorted(subject_tags) or 'this subject'}. Upload or tag a faculty member "
+                     f"with one of these specializations.")
+        return (f"{len(matching_faculty)} faculty match this subject's specialization but none "
+                f"actually bid — check their type/availability settings.")
+
+    if reason == "NO_VALID_SLOT":
+        dept_rooms = rooms_by_dept.get(dept_code, []) if dept_code else []
+        room_tags = set(x.strip().lower() for x in (subject_obj.room_tags or []))
+        block_size = getattr(block_obj, "students", 0) if block_obj else 0
+        fitting_rooms = [
+            r for r in dept_rooms
+            if r.capacity >= block_size and (not room_tags or room_tags & set(x.strip().lower() for x in r.room_tag))
+        ]
+        if not fitting_rooms:
+            return (f"No room in {dept_code or 'this department'} has capacity ≥ {block_size} with "
+                     f"a matching tag ({sorted(room_tags) or 'any'}). Add a bigger/tagged room, or "
+                     f"mark an existing one available for other departments.")
+        maxed_out = [f for f in matching_faculty if f.current_load >= f.max_load]
+        if matching_faculty and len(maxed_out) == len(matching_faculty):
+            return (f"All {len(matching_faculty)} qualified faculty are already at their max "
+                     f"teaching load. Raise a load cap or add another qualified faculty member.")
+        return ("A qualified faculty member and a fitting room both exist, but every valid "
+                "combination was already taken by another class — likely too many classes "
+                "competing for the same day/timeslots for this block.")
+
+    return "Cause could not be automatically determined."
 
 class PatternRequest(BaseModel):
     pattern: str  # "standard" or "lecture_lab_split"
@@ -194,6 +241,8 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
 
         faculty_row = db.query(FacultyData).filter_by(dept_code=dept, pool="own").first()
         rooms_row = db.query(RoomData).filter_by(dept_code=dept).first()
+        blocks_row = db.query(BlockData).filter_by(dept_code=dept).first()
+        block_rows = blocks_row.data if blocks_row else []
 
         faculty_by_dept[dept] = rebuild_faculty(faculty_row.data if faculty_row else [])
         # Rooms marked unavailable (e.g. under maintenance) are excluded
@@ -206,10 +255,22 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
             dept_subjects = [s for s in subjects if s.sem == req.semester]
             all_subjects.extend(dept_subjects)
             all_curricula.extend(build_curricula(subjects, prog.program_code))
-            all_blocks.extend(build_blocks(
+            prog_blocks = build_blocks(
                 prog.program_code, dept,
-                prog.block_counts or {}, req.semester
-            ))
+                block_rows, req.semester
+            )
+            if dept_subjects and not prog_blocks:
+                # A ready program with subjects for this semester but zero
+                # blocks would otherwise finish instantly with no visible
+                # error — same failure mode already guarded for zero faculty.
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"'{prog.program_code}' ({dept}) is marked Ready and has "
+                           f"subjects for semester {req.semester}, but no blocks have "
+                           f"been added for it yet. Add at least one block before "
+                           f"running the schedule."
+                )
+            all_blocks.extend(prog_blocks)
             for s in dept_subjects:
                 dept_subject_map[s.code] = dept
 
@@ -255,24 +316,18 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
     )
 
     # -------------------------
-    # REFLECTION + CONFLICT RESOLUTION
+    # REFLECTION
     # -------------------------
+    # AI suggestions for a conflict are NOT generated here anymore — with a
+    # real LLM key configured, generating one for every conflict eagerly
+    # (hundreds per run, several seconds each) would make this request hang
+    # for tens of minutes to hours. Instead each conflict's suggestions are
+    # generated on demand, the moment a secretary actually opens it in the
+    # Conflicts tab — see POST /dept/{dept}/schedule/conflicts/{id}/resolve_ai
+    # in dept_router.py. resolved_conflicts stays empty unless the
+    # orchestrator's own agent_output already computed some.
     reflection_report = agent_output.get("reflection") or ReflectionAgent().review(result, conflicts, metrics)
-
-    resolver = ConflictResolutionAgent()
     resolved_conflicts = agent_output.get("resolutions") or []
-    if not resolved_conflicts:
-        subject_map = {s.code: s for s in all_subjects}
-        block_map = {b.block_code: b for b in all_blocks}
-        for c in conflicts:
-            resolution = resolver.resolve(
-                c,
-                subject=subject_map.get(c.get("subject")),
-                block=block_map.get(c.get("block")),
-                faculty_by_dept=faculty_by_dept,
-                rooms_by_dept=rooms_by_dept
-            )
-            resolved_conflicts.append(resolution)
 
     # -------------------------
     # SAVE TO DB
@@ -299,8 +354,9 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
             time_day=a.time.day,
             time_start=a.time.start,
             time_end=a.time.end,
-            is_ge=(a.subject.priority == "GE"),
-            faculty_dept_code=a.faculty.dept_code
+            is_ge=is_ge_subject(a.subject),
+            faculty_dept_code=a.faculty.dept_code,
+            merged_block_code=a.merged_block_code or None
         ))
 
     subject_map_db = {s.code: s for s in all_subjects}
@@ -309,17 +365,11 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
     for idx, c in enumerate(conflicts):
         block_code = c.get("block")
         subject_code = c.get("subject")
-        
-        # Get details
+        reason = c.get("reason")
+
         subject_obj = subject_map_db.get(subject_code)
         block_obj = block_map_db.get(block_code)
-        
-        details = {
-            "specialization": subject_obj.specializations if subject_obj else "Unknown",
-            "block_size": getattr(block_obj, 'students', "Unknown") if block_obj else "Unknown",
-            "room_required": subject_obj.room_tags if subject_obj else "Unknown"
-        }
-        
+
         resolutions_for_c = resolved_conflicts[idx] if idx < len(resolved_conflicts) else None
 
         dept_code = None
@@ -331,13 +381,22 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
                 ):
                     dept_code = dept
                     break
+
+        details = {
+            "specialization": subject_obj.specializations if subject_obj else "Unknown",
+            "block_size": getattr(block_obj, 'students', "Unknown") if block_obj else "Unknown",
+            "room_required": subject_obj.room_tags if subject_obj else "Unknown",
+            "cause": _diagnose_conflict(reason, subject_obj, block_obj, dept_code, faculty_by_dept, rooms_by_dept)
+        }
+
         db.add(ScheduleConflict(
             run_id=run.id, dept_code=dept_code,
             block_code=block_code,
             subject_code=subject_code,
-            reason=c.get("reason"),
+            reason=reason,
             resolutions=resolutions_for_c,
-            details=details
+            details=details,
+            is_ge=is_ge_subject(subject_obj) if subject_obj else False
         ))
 
     db.add(AuditLog(
@@ -364,8 +423,9 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
                 "room": a.room.name,
                 "time": f"{a.time.day} {a.time.start}-{a.time.end}",
                 "dept": a.block.dept_code,
-                "is_ge": a.subject.priority == "GE",
-                "faculty_dept": a.faculty.dept_code
+                "is_ge": is_ge_subject(a.subject),
+                "faculty_dept": a.faculty.dept_code,
+                "merged_block_code": a.merged_block_code or None
             } for a in result
         ],
         "conflicts": conflicts,
@@ -424,7 +484,8 @@ def get_run_detail(run_id: int, db: Session = Depends(get_db), current_user=Depe
                 "subject": c.subject_code,
                 "reason": c.reason,
                 "resolutions": c.resolutions,
-                "details": c.details
+                "details": c.details,
+                "is_ge": c.is_ge
             } for c in conflicts
         ],
         "resolved_conflicts": [c.resolutions for c in conflicts if c.resolutions],

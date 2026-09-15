@@ -2,71 +2,162 @@ import { useState, useEffect } from 'react'
 import API from '../../api'
 import { AlertTriangle, ChevronRight, MessageSquare, Check, RotateCw, AlertCircle } from 'lucide-react'
 
+// Same fixed weekly pattern the scheduler itself uses (core/cnp_scheduler.py's
+// TIMESLOTS_BY_DAY) — kept in sync manually since there's no endpoint for it.
+const MANUAL_TIMESLOTS = [
+  'MW 06:00-07:30', 'MW 07:30-09:00', 'MW 09:00-10:30', 'MW 10:30-12:00',
+  'MW 13:00-14:30', 'MW 14:30-16:00', 'MW 16:00-18:00', 'MW 18:00-20:00',
+  'TTH 06:00-07:30', 'TTH 07:30-09:00', 'TTH 09:00-10:30', 'TTH 10:30-12:00',
+  'TTH 13:00-14:30', 'TTH 14:30-16:00', 'TTH 16:00-18:00', 'TTH 18:00-20:00',
+  'F 06:00-07:30', 'F 07:30-09:00', 'F 09:00-10:30', 'F 10:30-12:00',
+  'F 13:00-14:30', 'F 14:30-16:00', 'F 16:00-18:00', 'F 18:00-20:00',
+]
+
 export default function ConflictsTab({ dept }) {
   const [runs, setRuns] = useState([])
   const [loading, setLoading] = useState(true)
   const [selectedConflict, setSelectedConflict] = useState(null)
   const [tabType, setTabType] = useState('Department') // Department vs Cross Department
-  
+  const [facultyOptions, setFacultyOptions] = useState([])
+  const [roomOptions, setRoomOptions] = useState([])
+
   // Manual Overdrive State
   const [manualFaculty, setManualFaculty] = useState('')
   const [manualRoom, setManualRoom] = useState('')
   const [manualTime, setManualTime] = useState('')
   const [resolving, setResolving] = useState(false)
+  const [generatingAI, setGeneratingAI] = useState(false)
+  // Result of the last Accept / Run Validation Check attempt for the
+  // currently selected conflict — {status, valid, errors, assignment}.
+  const [resolveResult, setResolveResult] = useState(null)
+
+  const fetchRuns = async () => {
+    try {
+      const res = await API.get(`/dept/${dept}/schedule/runs`)
+      setRuns(res.data || [])
+      return res.data || []
+    } catch (err) {
+      console.error("Failed to fetch schedule runs", err)
+      return []
+    }
+  }
 
   useEffect(() => {
-    const fetchRuns = async () => {
+    const loadRuns = async () => {
+      setLoading(true)
+      await fetchRuns()
+      setLoading(false)
+    }
+    const fetchOptions = async () => {
       try {
-        setLoading(true)
-        const res = await API.get(`/dept/${dept}/schedule/runs`)
-        setRuns(res.data || [])
+        const [facultyRes, roomsRes] = await Promise.all([
+          API.get(`/dept/${dept}/faculty`),
+          API.get(`/dept/${dept}/rooms`)
+        ])
+        setFacultyOptions(facultyRes.data || [])
+        setRoomOptions(roomsRes.data || [])
       } catch (err) {
-        console.error("Failed to fetch schedule runs", err)
-      } finally {
-        setLoading(false)
+        console.error("Failed to fetch faculty/room options", err)
       }
     }
-    fetchRuns()
+    loadRuns()
+    fetchOptions()
   }, [dept])
 
   const latestRun = runs.length > 0 ? runs[0] : null
   const conflicts = latestRun?.conflicts || []
-  
+
+  // The selected conflict's block, across both its own department's
+  // assignments and (if relevant) this dept's GE-pool assignments for
+  // other departments' blocks — whichever list actually has that block.
+  const blockSchedule = selectedConflict?.block
+    ? [...(latestRun?.assignments || []), ...(latestRun?.ge_assignments || [])]
+        .filter(a => a.block === selectedConflict.block)
+    : []
+
+  // Reasons match exactly what the backend actually records (core/cnp_scheduler.py):
+  // NO_BIDS / *_NOT_FOUND mean nothing can be assigned without a data change —
+  // NO_VALID_SLOT means a qualified faculty+room exist but every combination
+  // was already taken, so it's more likely fixable by reshuffling.
   const getSeverity = (reason) => {
-    if (!reason) return 'Medium'
-    if (reason.toLowerCase().includes('fully booked') || reason.toLowerCase().includes('no alternative')) return 'Critical'
-    if (reason.toLowerCase().includes('constraint violation')) return 'High'
-    return 'Medium'
+    if (reason === 'NO_VALID_SLOT') return 'High'
+    return 'Critical'
   }
 
-  // Grouping logic based on department (mocking logic since conflicts just have blocks and subjects)
-  const departmentConflicts = conflicts.filter(c => true) // For now, all in Department
-  const crossDepartmentConflicts = [] 
-  
+  const reasonLabels = {
+    NO_BIDS: 'No qualified faculty bid',
+    NO_VALID_SLOT: 'No open room/timeslot combination',
+    CURRICULUM_NOT_FOUND: 'Curriculum not found for this block',
+    SUBJECT_NOT_FOUND: 'Subject not found in curriculum'
+  }
+
+  // Department tab = this department's own major/curriculum subjects.
+  // Cross Department tab = GE subjects, which draw on faculty pooled
+  // across departments (see the GE-provider feature) rather than only
+  // this department's own roster. A conflict that's actually been resolved
+  // (real assignment created, not just a note) drops off this list — it's
+  // no longer a conflict, it's on the schedule now.
+  const unresolvedConflicts = conflicts.filter(c => !c.resolved)
+  const departmentConflicts = unresolvedConflicts.filter(c => !c.is_ge)
+  const crossDepartmentConflicts = unresolvedConflicts.filter(c => c.is_ge)
+
   const displayedConflicts = tabType === 'Department' ? departmentConflicts : crossDepartmentConflicts
 
-  const handleResolve = async (conflictId, resolutionOption) => {
+  // Validates the (faculty, room, time) pick against the real scheduler's
+  // hard constraints and, only if it actually passes, applies it — creates
+  // a real assignment and marks the conflict resolved. Used both by AI
+  // "Accept" (with the candidate the backend already found for that option)
+  // and by Manual Overdrive's "Run Validation Check" — same mechanism
+  // either way, so the result is always something that actually holds up.
+  const applyResolution = async (faculty, room, time, title, relaxSpecialization = false) => {
+    if (!selectedConflict?.id || !faculty || !room || !time) return
+    setResolving(true)
+    setResolveResult(null)
     try {
-      setResolving(true)
-      await API.post(`/dept/${dept}/schedule/resolve`, {
-        conflict_id: conflictId,
-        resolution: resolutionOption
+      const res = await API.post(`/dept/${dept}/schedule/resolve`, {
+        conflict_id: selectedConflict.id, faculty, room, time, title,
+        relax_specialization: relaxSpecialization
       })
-      alert("Resolution accepted and saved to AI Memory! The AI will learn from this in the next schedule run.")
-      // Update local state if needed to mark as resolved visually
-      const updatedRuns = [...runs]
-      const currentRun = updatedRuns[0]
-      const conflictIdx = currentRun.conflicts.findIndex(c => c.id === conflictId)
-      if (conflictIdx !== -1) {
-        currentRun.conflicts[conflictIdx].resolved = true
-        setSelectedConflict({...currentRun.conflicts[conflictIdx]})
+      setResolveResult(res.data)
+      if (res.data.status === 'success') {
+        const updatedRuns = await fetchRuns()
+        const refreshedRun = updatedRuns[0]
+        const refreshedConflict = refreshedRun?.conflicts.find(c => c.id === selectedConflict.id) || null
+        setSelectedConflict(refreshedConflict)
       }
-      setRuns(updatedRuns)
     } catch (err) {
       console.error("Failed to resolve conflict", err)
-      alert("Failed to save resolution.")
+      setResolveResult({ status: 'failed', valid: false, errors: [err?.response?.data?.detail || 'Request failed.'] })
     } finally {
       setResolving(false)
+    }
+  }
+
+  // AI suggestions are generated on demand, not eagerly for every conflict
+  // during scheduling (that would mean hundreds of LLM calls up front) — the
+  // first time a secretary opens a given conflict, this fetches and caches
+  // its suggestions; reopening it afterward just shows the cached result.
+  const handleSelectConflict = async (conflict) => {
+    setSelectedConflict(conflict)
+    setResolveResult(null)
+    if (conflict.resolutions || !conflict.id) return
+
+    setGeneratingAI(true)
+    try {
+      const res = await API.post(`/dept/${dept}/schedule/conflicts/${conflict.id}/resolve_ai`)
+      const updatedConflict = { ...conflict, resolutions: res.data }
+      setSelectedConflict(updatedConflict)
+      setRuns(prevRuns => {
+        const updated = [...prevRuns]
+        const run = { ...updated[0] }
+        run.conflicts = run.conflicts.map(c => c.id === conflict.id ? updatedConflict : c)
+        updated[0] = run
+        return updated
+      })
+    } catch (err) {
+      console.error("Failed to generate AI resolution", err)
+    } finally {
+      setGeneratingAI(false)
     }
   }
 
@@ -131,7 +222,7 @@ export default function ConflictsTab({ dept }) {
               return (
                 <div 
                   key={conflict.id || idx}
-                  onClick={() => setSelectedConflict(conflict)}
+                  onClick={() => handleSelectConflict(conflict)}
                   className={`bg-white dark:bg-[#1a1a1a] p-4 rounded-xl border transition-all cursor-pointer shadow-sm group ${isSelected ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-200 dark:border-[#333] hover:border-red-300'}`}
                 >
                   <div className="flex justify-between items-start">
@@ -188,16 +279,16 @@ export default function ConflictsTab({ dept }) {
 
               {/* Description */}
               <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
-                {selectedConflict.reason}
+                {reasonLabels[selectedConflict.reason] || selectedConflict.reason}
               </p>
 
-              {/* Violation Detected Box */}
+              {/* Cause — derived from the actual faculty/room data considered for this
+                  subject at scheduling time, not a generic message */}
               <div className="bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/20 rounded-xl p-5">
-                <h4 className="text-xs font-bold text-red-800 dark:text-red-400 uppercase tracking-wider mb-3">Violation Detected</h4>
-                <ul className="text-sm text-red-700 dark:text-red-300 space-y-1.5 list-disc pl-4">
-                  <li>No alternative available configurations for {selectedConflict.subject} with {selectedConflict.block}</li>
-                  <li>Please see AI suggested solutions below to resolve manually.</li>
-                </ul>
+                <h4 className="text-xs font-bold text-red-800 dark:text-red-400 uppercase tracking-wider mb-3">What caused this</h4>
+                <p className="text-sm text-red-700 dark:text-red-300 leading-relaxed">
+                  {selectedConflict.details?.cause || 'No cause data available for this conflict.'}
+                </p>
               </div>
 
               {/* Current Status Table */}
@@ -210,18 +301,59 @@ export default function ConflictsTab({ dept }) {
                         <th className="px-4 py-3 font-semibold">Specialization</th>
                         <th className="px-4 py-3 font-semibold">Block Size</th>
                         <th className="px-4 py-3 font-semibold">Room Required</th>
-                        <th className="px-4 py-3 font-semibold">Open Timeslots</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-[#333] bg-white dark:bg-[#1a1a1a]">
                       <tr>
-                        <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{selectedConflict.details?.specialization || 'N/A'}</td>
-                        <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{selectedConflict.details?.block_size || '35 Students'}</td>
-                        <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{selectedConflict.details?.room_required || 'N/A'}</td>
-                        <td className="px-4 py-3 text-gray-600 dark:text-gray-400 whitespace-pre-line">
-                          {selectedConflict.details?.open_timeslots || 'TTH 10:30-12:00\nMW 14:30-16:00\nF 08:00-11:00'}
-                        </td>
+                        <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{selectedConflict.details?.specialization?.length ? selectedConflict.details.specialization.join(', ') : 'N/A'}</td>
+                        <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{selectedConflict.details?.block_size ?? 'N/A'}</td>
+                        <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{selectedConflict.details?.room_required?.length ? selectedConflict.details.room_required.join(', ') : 'N/A'}</td>
                       </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Schedule Overview — this block's current schedule, same
+                  table shape as the Schedule Report's Overall tab but
+                  scoped to just this block, with the just-applied class
+                  highlighted so it's obvious what actually changed. */}
+              <div>
+                <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">
+                  {selectedConflict.block}'s Current Schedule
+                </h4>
+                <div className="border border-gray-200 dark:border-[#333] rounded-xl overflow-hidden">
+                  <table className="w-full text-sm text-left">
+                    <thead className="text-xs text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-[#222]">
+                      <tr>
+                        <th className="px-4 py-3 font-semibold">Subject</th>
+                        <th className="px-4 py-3 font-semibold">Faculty</th>
+                        <th className="px-4 py-3 font-semibold">Room</th>
+                        <th className="px-4 py-3 font-semibold">Time</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-[#333] bg-white dark:bg-[#1a1a1a]">
+                      {blockSchedule.length === 0 && (
+                        <tr><td colSpan={4} className="px-4 py-6 text-center text-gray-400">No classes scheduled for this block yet.</td></tr>
+                      )}
+                      {blockSchedule.map((a, i) => {
+                        const justAdded = resolveResult?.assignment &&
+                          a.subject === resolveResult.assignment.subject &&
+                          a.faculty === resolveResult.assignment.faculty &&
+                          a.room === resolveResult.assignment.room &&
+                          a.time === resolveResult.assignment.time
+                        return (
+                          <tr key={i} className={justAdded ? 'bg-green-50 dark:bg-green-900/20 ring-1 ring-inset ring-green-400' : ''}>
+                            <td className="px-4 py-3 font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-2">
+                              {justAdded && <Check className="w-4 h-4 text-green-600 dark:text-green-400 shrink-0" />}
+                              {a.subject}
+                            </td>
+                            <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{a.faculty}</td>
+                            <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{a.room}</td>
+                            <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{a.time}</td>
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -240,7 +372,7 @@ export default function ConflictsTab({ dept }) {
                       )}
                       <h5 className="text-xs font-semibold text-gray-500 mb-1">Option {idx + 1}</h5>
                       <h3 className="text-base font-bold text-gray-900 dark:text-white mb-3">{opt.title}</h3>
-                      
+
                       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4 text-sm text-gray-600 dark:text-gray-400">
                         <div>
                           <span className="block text-xs text-gray-400 mb-0.5">Confidence</span>
@@ -252,13 +384,21 @@ export default function ConflictsTab({ dept }) {
                         </div>
                       </div>
 
+                      {opt.candidate ? (
+                        <p className="text-xs text-gray-500 mb-3">
+                          Will assign: <span className="font-semibold text-gray-700 dark:text-gray-300">{opt.candidate.faculty} · {opt.candidate.room} · {opt.candidate.time}</span>
+                        </p>
+                      ) : (
+                        <p className="text-xs text-gray-400 mb-3 italic">No schedulable candidate found automatically — use Manual Overdrive below instead.</p>
+                      )}
+
                       <div className="flex justify-between items-end mt-4 pt-4 border-t border-gray-100 dark:border-[#333]">
                         <p className="text-xs text-gray-500 max-w-[70%]">
                           {opt.trade_offs}
                         </p>
-                        <button 
-                          onClick={() => handleResolve(selectedConflict.id, opt)}
-                          disabled={resolving || selectedConflict.resolved}
+                        <button
+                          onClick={() => applyResolution(opt.candidate?.faculty, opt.candidate?.room, opt.candidate?.time, opt.title, opt.action_type === 'relax_specialization')}
+                          disabled={resolving || selectedConflict.resolved || !opt.candidate}
                           className="px-6 py-2 text-sm font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors shadow-sm disabled:opacity-50"
                         >
                           {selectedConflict.resolved ? 'Accepted' : 'Accept'}
@@ -267,7 +407,13 @@ export default function ConflictsTab({ dept }) {
                     </div>
                   ))}
                   
-                  {(!selectedConflict.resolutions || !selectedConflict.resolutions.options || selectedConflict.resolutions.options.length === 0) && (
+                  {generatingAI && (
+                    <div className="text-sm text-gray-500 border border-dashed border-gray-300 dark:border-[#444] rounded-xl p-6 text-center animate-pulse">
+                      Generating AI suggestions for this conflict…
+                    </div>
+                  )}
+
+                  {!generatingAI && (!selectedConflict.resolutions || !selectedConflict.resolutions.options || selectedConflict.resolutions.options.length === 0) && (
                     <div className="text-sm text-gray-500 border border-dashed border-gray-300 dark:border-[#444] rounded-xl p-6 text-center">
                       No AI solutions generated for this conflict.
                     </div>
@@ -284,8 +430,9 @@ export default function ConflictsTab({ dept }) {
                     <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white"
                       value={manualFaculty} onChange={e => setManualFaculty(e.target.value)}>
                       <option value="">Select Faculty...</option>
-                      <option value="Maria Santos">Maria Santos</option>
-                      <option value="Juan Dela Cruz">Juan Dela Cruz</option>
+                      {facultyOptions.map(f => (
+                        <option key={f.faculty_code} value={f.name}>{f.name} ({f.current_load ?? 0}/{f.max_load ?? '—'})</option>
+                      ))}
                     </select>
                   </div>
                   <div>
@@ -293,8 +440,9 @@ export default function ConflictsTab({ dept }) {
                     <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white"
                       value={manualRoom} onChange={e => setManualRoom(e.target.value)}>
                       <option value="">Select Room...</option>
-                      <option value="CL01">CL01</option>
-                      <option value="CL02">CL02</option>
+                      {roomOptions.map(r => (
+                        <option key={r.room_code} value={r.name}>{r.name} (cap {r.capacity ?? '—'}){r.is_available === false ? ' — unavailable' : ''}</option>
+                      ))}
                     </select>
                   </div>
                   <div>
@@ -302,19 +450,43 @@ export default function ConflictsTab({ dept }) {
                     <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white"
                       value={manualTime} onChange={e => setManualTime(e.target.value)}>
                       <option value="">Select Timeslot...</option>
-                      <option value="MW 10:30-12:00">MW 10:30-12:00</option>
-                      <option value="TTH 10:30-12:00">TTH 10:30-12:00</option>
+                      {MANUAL_TIMESLOTS.map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </div>
                 </div>
-                <button 
-                  onClick={() => handleResolve(selectedConflict.id, { title: 'Manual Override', faculty: manualFaculty, room: manualRoom, time: manualTime })}
-                  disabled={resolving || !manualFaculty || !manualRoom || !manualTime}
+                <button
+                  onClick={() => applyResolution(manualFaculty, manualRoom, manualTime, 'Manual Override')}
+                  disabled={resolving || selectedConflict.resolved || !manualFaculty || !manualRoom || !manualTime}
                   className="px-6 py-2.5 text-sm font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
                 >
-                  <RotateCw className="w-4 h-4" />
-                  Run Validation Check
+                  <RotateCw className={`w-4 h-4 ${resolving ? 'animate-spin' : ''}`} />
+                  {resolving ? 'Checking…' : 'Run Validation Check'}
                 </button>
+
+                {/* Validation result — shown for both Manual Overdrive and an
+                    AI Accept, since both go through applyResolution(). */}
+                {resolveResult && (
+                  resolveResult.status === 'success' ? (
+                    <div className="mt-4 flex items-start gap-2 text-sm text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/10 border border-green-200 dark:border-green-900/30 rounded-xl p-4">
+                      <Check className="w-4 h-4 mt-0.5 shrink-0" />
+                      <span>
+                        Valid — assigned <span className="font-semibold">{resolveResult.assignment?.faculty}</span> in{' '}
+                        <span className="font-semibold">{resolveResult.assignment?.room}</span> at{' '}
+                        <span className="font-semibold">{resolveResult.assignment?.time}</span>. Schedule updated.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="mt-4 flex items-start gap-2 text-sm text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-900/30 rounded-xl p-4">
+                      <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                      <div>
+                        <div className="font-semibold mb-1">Not valid:</div>
+                        <ul className="list-disc list-inside space-y-0.5">
+                          {(resolveResult.errors || []).map((e, i) => <li key={i}>{e}</li>)}
+                        </ul>
+                      </div>
+                    </div>
+                  )
+                )}
               </div>
 
             </div>

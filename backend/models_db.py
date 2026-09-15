@@ -93,6 +93,10 @@ class ScheduleAssignment(Base):
     time_end = Column(String)
     is_ge = Column(Boolean, default=False)
     faculty_dept_code = Column(String, nullable=True)
+    # Set to the OTHER block's code on both rows of a GE parent/child merge
+    # (one shared class covering two linked blocks); null for every normal,
+    # unlinked, or Major-split assignment.
+    merged_block_code = Column(String, nullable=True)
 
 
 class ScheduleConflict(Base):
@@ -106,6 +110,11 @@ class ScheduleConflict(Base):
     reason = Column(String)
     resolutions = Column(JSON, nullable=True)   # NEW
     details = Column(JSON, nullable=True)        # NEW
+    is_ge = Column(Boolean, default=False)
+    resolved = Column(Boolean, default=False)
+    resolved_faculty = Column(String, nullable=True)
+    resolved_room = Column(String, nullable=True)
+    resolved_time = Column(String, nullable=True)
 
 class DeptPattern(Base):
     __tablename__ = "dept_patterns"
