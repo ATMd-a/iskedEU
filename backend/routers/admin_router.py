@@ -438,6 +438,30 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
 
 
 
+@router.get("/audit-logs")
+def get_all_audit_logs(skip: int = 0, limit: int = 20, db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    """Admin-wide activity feed, across every department — same shape as the
+    per-department one (dept_router.py's /{dept}/audit-logs) so the frontend
+    can render either with the same component."""
+    logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).offset(skip).limit(limit).all()
+    total = db.query(AuditLog).count()
+    return {
+        "items": [
+            {
+                "id": log.id,
+                "time": str(log.created_at),
+                "actor": log.actor,
+                "dept": log.dept_code,
+                "type": log.action_type,
+                "description": log.description
+            } for log in logs
+        ],
+        "total": total,
+        "skip": skip,
+        "limit": limit
+    }
+
+
 @router.get("/schedule/runs")
 def get_all_runs(db: Session = Depends(get_db), current_user=Depends(require_admin)):
     runs = db.query(ScheduleRun).order_by(ScheduleRun.created_at.desc()).all()

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from database import get_db
@@ -440,6 +441,66 @@ def add_block_manual(dept: str, req: ManualBlockData, db: Session = Depends(get_
     return {"status": "added"}
 
 
+class BatchBlockRequest(BaseModel):
+    program: str
+    track: str = ""
+    year_level: int
+    semester: int
+    count: int
+    students: int = 0
+
+
+@router.post("/{dept}/blocks/batch")
+def add_blocks_batch(dept: str, req: BatchBlockRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """
+    Creates several auto-lettered blocks (A, B, C...) for one program/year in
+    a single call — one request instead of one per block, for when a
+    secretary just needs "4 blocks" and doesn't care about individual codes
+    yet (they can always rename/edit afterward).
+    """
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    if req.count < 1 or req.count > 26:
+        raise HTTPException(status_code=400, detail="Count must be between 1 and 26.")
+
+    program = req.program.upper()
+    row = db.query(BlockData).filter_by(dept_code=dept).first()
+    if not row:
+        row = BlockData(dept_code=dept, data=[])
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+
+    existing = list(row.data)
+    existing_codes = {b.get("block_code", "").upper() for b in existing}
+
+    created = []
+    letter_idx = 0
+    while len(created) < req.count and letter_idx < 26:
+        letter = chr(65 + letter_idx)
+        code = f"{program}-{req.year_level}{letter}"
+        letter_idx += 1
+        if code.upper() in existing_codes:
+            continue
+        new_block = {
+            "block_code": code, "program": program, "track": req.track,
+            "year_level": req.year_level, "semester": req.semester,
+            "students": req.students, "parent_block": ""
+        }
+        created.append(new_block)
+        existing_codes.add(code.upper())
+
+    if not created:
+        raise HTTPException(status_code=400, detail="Couldn't generate any new block codes — try a different year or clear some existing blocks first.")
+
+    from sqlalchemy.orm.attributes import flag_modified
+    row.data = existing + created
+    flag_modified(row, "data")
+    db.commit()
+    return {"status": "added", "blocks": created}
+
+
 class BlockUpdateRequest(BaseModel):
     students: int
     parent_block: str = ""
@@ -767,6 +828,46 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
             ]
         })
     return result
+
+
+@router.get("/{dept}/schedule/export/{run_id}/posters")
+def export_schedule_posters(dept: str, run_id: int, poster_type: str = "block",
+                            db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """
+    Printable, one-page-per-block (or per-room) PDF meant to be posted on a
+    classroom wall or room door — large type, day-by-day, not a spreadsheet.
+    poster_type: "block" (default) or "room".
+    """
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    from models_db import ScheduleRun, ScheduleAssignment
+    from services.export_service import generate_block_posters_pdf, generate_room_posters_pdf
+
+    run = db.query(ScheduleRun).filter_by(id=run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Schedule run not found")
+
+    assignments = db.query(ScheduleAssignment).filter_by(run_id=run_id, dept_code=dept).all()
+    if not assignments:
+        raise HTTPException(status_code=404, detail=f"No assignments found for '{dept}' in this run.")
+
+    semester_label = f"Semester {run.semester}"
+    generated_label = str(run.created_at)[:10]
+
+    if poster_type == "room":
+        pdf_buffer = generate_room_posters_pdf(assignments, dept, semester_label, generated_label)
+        filename = f"{dept}_Room_Schedules_Run{run_id}.pdf"
+    else:
+        pdf_buffer = generate_block_posters_pdf(assignments, dept, semester_label, generated_label)
+        filename = f"{dept}_Block_Schedules_Run{run_id}.pdf"
+
+    return StreamingResponse(
+        pdf_buffer, media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
+
 
 @router.post("/{dept}/schedule/conflicts/{conflict_id}/resolve_ai")
 def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depends(get_db),

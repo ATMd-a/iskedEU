@@ -11,3 +11,4 @@ pydantic
 openai
 anthropic
 requests
+reportlab

@@ -1,7 +1,14 @@
 import io
 import zipfile
+from xml.sax.saxutils import escape
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import mm
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, PageBreak
 from models_db import ScheduleAssignment
 
 MAROON_FILL = PatternFill(start_color="800000", end_color="800000", fill_type="solid")
@@ -135,3 +142,139 @@ def generate_export_zip(run_id, db):
             
     zip_buffer.seek(0)
     return zip_buffer
+
+
+# ---------------------------------------------------------------------------
+# Wall posters — one printable page per block (or per room), meant to be
+# printed and physically posted on classroom walls / room doors, not read
+# on screen. Large type, minimal columns, one subject per row per meeting
+# day (a class meeting "MW" gets its own row under Monday AND Wednesday, so
+# the sheet reads the way a person scanning a wall poster actually expects).
+# ---------------------------------------------------------------------------
+
+_POSTER_DAY_EXPAND = {
+    "MW": ["Monday", "Wednesday"],
+    "TTH": ["Tuesday", "Thursday"],
+    "F": ["Friday"],
+    "SAT": ["Saturday"],
+    "SUN": ["Sunday"],
+}
+_POSTER_DAY_ORDER = {
+    "Monday": 1, "Tuesday": 2, "Wednesday": 3, "Thursday": 4,
+    "Friday": 5, "Saturday": 6, "Sunday": 7
+}
+
+
+def _group_for_poster(assignments, group_attr):
+    """
+    Groups assignments by the given attribute (e.g. "block_code" or
+    "room_name"), expanding each compound meeting day (MW/TTH) into one row
+    per real day, sorted day-then-time so each page reads top-to-bottom the
+    way a physical weekly schedule does.
+    """
+    grouped = {}
+    for a in assignments:
+        group_val = getattr(a, group_attr) or "—"
+        for day in _POSTER_DAY_EXPAND.get(a.time_day, [a.time_day]):
+            grouped.setdefault(group_val, []).append({"day": day, "assignment": a})
+    for rows in grouped.values():
+        rows.sort(key=lambda r: (
+            _POSTER_DAY_ORDER.get(r["day"], 9), r["assignment"].time_start
+        ))
+    return grouped
+
+
+def _poster_styles():
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "PosterTitle", parent=styles["Title"], fontSize=28,
+        alignment=TA_CENTER, spaceAfter=6, textColor=colors.HexColor("#1a1a1a")
+    )
+    subtitle_style = ParagraphStyle(
+        "PosterSubtitle", parent=styles["Normal"], fontSize=14,
+        alignment=TA_CENTER, textColor=colors.HexColor("#800000"),
+        fontName="Helvetica-Bold", spaceAfter=4
+    )
+    meta_style = ParagraphStyle(
+        "PosterMeta", parent=styles["Normal"], fontSize=10,
+        alignment=TA_CENTER, textColor=colors.grey, spaceAfter=18
+    )
+    return title_style, subtitle_style, meta_style
+
+
+def _build_poster_pdf(grouped, columns, heading_fn, row_fn, meta_line):
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer, pagesize=A4,
+        topMargin=25 * mm, bottomMargin=20 * mm, leftMargin=18 * mm, rightMargin=18 * mm
+    )
+    title_style, subtitle_style, meta_style = _poster_styles()
+    elements = []
+
+    group_keys = sorted(grouped.keys(), key=lambda x: str(x))
+    for idx, group_val in enumerate(group_keys):
+        rows = grouped[group_val]
+        big_title, subtitle = heading_fn(group_val, rows)
+
+        elements.append(Paragraph(escape(str(big_title)), title_style))
+        if subtitle:
+            elements.append(Paragraph(escape(str(subtitle)), subtitle_style))
+        elements.append(Paragraph(escape(meta_line), meta_style))
+
+        table_data = [columns] + [row_fn(r) for r in rows]
+        if len(table_data) == 1:
+            table_data.append(["No classes scheduled."] + [""] * (len(columns) - 1))
+
+        col_width = (A4[0] - 36 * mm) / len(columns)
+        t = Table(table_data, colWidths=[col_width] * len(columns), repeatRows=1)
+        t.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#800000")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, 0), 12),
+            ("FONTSIZE", (0, 1), (-1, -1), 11),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f5f5")]),
+            ("GRID", (0, 0), (-1, -1), 0.75, colors.HexColor("#cccccc")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 8),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ]))
+        elements.append(t)
+
+        if idx < len(group_keys) - 1:
+            elements.append(PageBreak())
+
+    doc.build(elements)
+    buffer.seek(0)
+    return buffer
+
+
+def generate_block_posters_pdf(assignments, dept_code, semester_label, generated_label):
+    grouped = _group_for_poster(assignments, "block_code")
+    meta_line = f"{semester_label}  ·  Generated {generated_label}"
+
+    def heading(block_code, rows):
+        return block_code, f"{dept_code} — Class Schedule"
+
+    def row(r):
+        a = r["assignment"]
+        return [r["day"], f"{a.time_start} - {a.time_end}", a.subject_code, a.faculty_name, a.room_name]
+
+    columns = ["Day", "Time", "Subject", "Faculty", "Room"]
+    return _build_poster_pdf(grouped, columns, heading, row, meta_line)
+
+
+def generate_room_posters_pdf(assignments, dept_code, semester_label, generated_label):
+    grouped = _group_for_poster(assignments, "room_name")
+    meta_line = f"{semester_label}  ·  Generated {generated_label}"
+
+    def heading(room_name, rows):
+        return room_name, f"{dept_code} — Room Schedule"
+
+    def row(r):
+        a = r["assignment"]
+        return [r["day"], f"{a.time_start} - {a.time_end}", a.subject_code, a.block_code, a.faculty_name]
+
+    columns = ["Day", "Time", "Subject", "Block", "Faculty"]
+    return _build_poster_pdf(grouped, columns, heading, row, meta_line)

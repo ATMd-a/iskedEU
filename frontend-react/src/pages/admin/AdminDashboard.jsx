@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import Navbar from '../../components/shared/Navbar'
-import ScheduleTabs from '../../components/admin/ScheduleTabs'
+import ScheduleReportView from '../../components/shared/ScheduleReportView'
 import AgentInsights from '../../components/admin/AgentInsights'
 import API from '../../api'
 import logo from '../../assets/logoisked.png'
@@ -9,9 +9,9 @@ import BlocksTab from '../../components/secretary/BlocksTab'
 import FacultyTab from '../../components/secretary/FacultyTab'
 import RoomTab from '../../components/secretary/RoomTab'
 import {
-  RefreshCw, Play, Plus, Trash2, Users, Calendar, BarChart3,
+  RefreshCw, Play, Plus, Trash2, Users, Calendar,
   Home, Building, BookOpen, Layers, Clock, Settings, Moon, Sun, LogOut,
-  MessageSquare, ChevronRight, Menu
+  MessageSquare, ChevronRight, Menu, CheckCircle2, AlertCircle, Download, Search
 } from 'lucide-react'
 
 export default function AdminDashboard() {
@@ -31,6 +31,7 @@ export default function AdminDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [isDarkMode, setIsDarkMode] = useState(false)
   const [selectedRecordDept, setSelectedRecordDept] = useState('')
+  const [deptSearch, setDeptSearch] = useState('')
 
   useEffect(() => {
     if (Object.keys(status).length > 0 && !selectedRecordDept) {
@@ -52,9 +53,20 @@ export default function AdminDashboard() {
   }, [scheduleData, scheduleDeptFilter])
 
 
+  const [auditLogs, setAuditLogs] = useState([])
+
+  const loadAuditLogs = async () => {
+    try {
+      const res = await API.get('/admin/audit-logs?limit=6')
+      setAuditLogs(res.data.items || [])
+    } catch { /* keep whatever was last loaded */ }
+  }
+
   useEffect(() => {
     loadStatus()
     loadLatestSchedule()
+    loadAuditLogs()
+    loadRuns()
     // Check local storage for dark mode
     const saved = localStorage.getItem('theme')
     const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -242,6 +254,10 @@ export default function AdminDashboard() {
   const totalFaculty = Object.values(status).reduce((acc, curr) => acc + (curr.faculty || 0), 0)
   const totalRooms = Object.values(status).reduce((acc, curr) => acc + (curr.rooms || 0), 0)
   const totalBlocks = Object.values(status).reduce((acc, curr) => acc + (curr.total_blocks || 0), 0)
+  const deptEntries = Object.entries(status)
+  const readyDeptCount = deptEntries.filter(([, d]) => d.ready).length
+  const totalDeptCount = deptEntries.length
+  const latestRunSummary = runs.length > 0 ? runs[0] : null
 
   return (
     <div className={`min-h-screen font-sans`}>
@@ -324,89 +340,168 @@ export default function AdminDashboard() {
 
             {/* ROUTING LOGIC */}
             {tab === 'Home' && (
-              <div className="space-y-8 max-w-6xl">
-                {/* Home Header */}
-                <div>
-                  <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Welcome, Admin</h1>
-                  <p className="text-gray-500 dark:text-gray-400 mt-1">Your AI-powered class scheduling assistant. Let's build your department's schedule together.</p>
-                  <div className="mt-6 font-bold text-gray-800 dark:text-white">1st Semester – SY 2026-2027</div>
+              <div className="space-y-6 max-w-6xl">
+                {/* Header */}
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+                  <div>
+                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Welcome back, Admin</h1>
+                    <p className="text-gray-500 dark:text-gray-400 mt-1">Here's what's happening across all departments right now.</p>
+                  </div>
+                  <span className="text-sm font-bold text-white bg-maroon-800 dark:bg-maroon-700 px-4 py-2 rounded-full shadow-sm w-fit">
+                    1st Semester – SY 2026-2027
+                  </span>
                 </div>
 
-                {/* Stats Cards */}
+                {/* Readiness hero */}
+                <div className="bg-gradient-to-br from-maroon-800 to-red-950 rounded-2xl p-6 md:p-8 shadow-sm text-white">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                    <div>
+                      <div className="text-xs font-bold uppercase tracking-wider text-red-200 mb-2">Scheduling Readiness</div>
+                      <div className="text-4xl font-bold">
+                        {totalDeptCount === 0 ? 'No departments yet' : `${readyDeptCount} of ${totalDeptCount} departments ready`}
+                      </div>
+                      <p className="text-red-100/90 text-sm mt-2 max-w-md">
+                        {totalDeptCount === 0
+                          ? 'Create a secretary account for a department to get started.'
+                          : readyDeptCount === totalDeptCount
+                            ? "Everyone's set — you can run the scheduler whenever you're ready."
+                            : `${totalDeptCount - readyDeptCount} department${totalDeptCount - readyDeptCount === 1 ? '' : 's'} still finishing setup (faculty, rooms, or blocks).`}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-5 shrink-0">
+                      <ReadinessRing ready={readyDeptCount} total={totalDeptCount} />
+                      <button
+                        onClick={() => handleTabChange('Scheduler')}
+                        className="bg-white text-maroon-800 hover:bg-red-50 px-5 py-3 rounded-xl font-bold text-sm shadow-sm transition flex items-center gap-2 whitespace-nowrap"
+                      >
+                        <Play className="w-4 h-4 fill-current" /> Run Scheduler
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Stats row */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                  <StatCard value={totalSubjects || '0'} label="Sections" />
-                  <StatCard value={totalBlocks || '0'} label="Blocks" />
-                  <StatCard value={totalFaculty || '0'} label="Faculties" />
-                  <StatCard value={totalRooms || '0'} label="Rooms" />
+                  <StatCard icon={<BookOpen className="w-5 h-5" />} value={totalSubjects || 0} label="Sections" onClick={() => handleTabChange('Departments')} />
+                  <StatCard icon={<Layers className="w-5 h-5" />} value={totalBlocks || 0} label="Blocks" onClick={() => handleTabChange('Departments')} />
+                  <StatCard icon={<Users className="w-5 h-5" />} value={totalFaculty || 0} label="Faculty" onClick={() => handleTabChange('Departments')} />
+                  <StatCard icon={<Building className="w-5 h-5" />} value={totalRooms || 0} label="Rooms" onClick={() => handleTabChange('Departments')} />
                 </div>
 
-                {/* Main Content Layout: Left = Department Readiness (Top) + Recent Activity (Bottom), Right = Thin Quick Setup & Export */}
-                <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                {/* Main grid */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-                  {/* LEFT SECTION (Row-by-Row Stack) — Takes 3 columns */}
-                  <div className="lg:col-span-3 flex flex-col gap-6">
+                  {/* LEFT — Department readiness + latest run */}
+                  <div className="lg:col-span-2 flex flex-col gap-6">
 
-                    {/* 1. Department Readiness (Top) */}
                     <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm transition-colors duration-300">
                       <div className="flex justify-between items-center mb-4">
                         <h3 className="font-bold text-gray-800 dark:text-white text-sm">Department Readiness</h3>
-                        <button onClick={loadStatus} className="text-gray-400 dark:text-gray-500 hover:text-maroon-600 dark:hover:text-white transition">
+                        <button onClick={loadStatus} className="text-gray-400 dark:text-gray-500 hover:text-maroon-600 dark:hover:text-white transition" title="Refresh">
                           <RefreshCw className="w-4 h-4" />
                         </button>
                       </div>
-                      <div className="space-y-3">
+                      <div className="space-y-2">
                         {Object.entries(status).length === 0 && (
-                          <div className="text-sm text-gray-400 dark:text-gray-500 py-4 text-center">No department data.</div>
+                          <div className="text-sm text-gray-400 dark:text-gray-500 py-4 text-center">No department data yet.</div>
                         )}
                         {Object.entries(status).map(([dept, d]) => (
-                          <div key={dept} className="flex items-center justify-between p-3 border border-gray-100 dark:border-[#333] rounded-lg hover:bg-gray-50 dark:hover:bg-[#222] transition">
-                            <div>
-                              <div className="font-bold text-gray-800 dark:text-white">{dept}</div>
-                              <div className="text-xs text-gray-500 dark:text-gray-400">
-                                {d.programs?.join(', ') || 'Department'}
+                          <button
+                            key={dept}
+                            onClick={() => handleTabChange('Departments')}
+                            className="w-full flex items-center justify-between p-3 border border-gray-100 dark:border-[#333] rounded-lg hover:bg-gray-50 dark:hover:bg-[#222] transition text-left"
+                          >
+                            <div className="flex items-center gap-3">
+                              {d.ready ? (
+                                <CheckCircle2 className="w-5 h-5 text-green-600 dark:text-green-400 shrink-0" />
+                              ) : (
+                                <AlertCircle className="w-5 h-5 text-amber-500 dark:text-amber-400 shrink-0" />
+                              )}
+                              <div>
+                                <div className="font-bold text-gray-800 dark:text-white">{dept}</div>
+                                <div className="text-xs text-gray-500 dark:text-gray-400">
+                                  {d.programs?.length ? `${d.programs.length} program${d.programs.length === 1 ? '' : 's'}` : 'No programs yet'}
+                                  {' · '}{d.faculty || 0} faculty · {d.rooms || 0} rooms
+                                </div>
                               </div>
                             </div>
-                            <span className={`text-xs px-3 py-1 rounded-full font-bold ${d.ready ? 'bg-green-600 dark:bg-green-900/50 text-white dark:text-green-400' : 'bg-red-700 dark:bg-red-900/50 text-white dark:text-red-400'
+                            <span className={`text-xs px-3 py-1 rounded-full font-bold shrink-0 ${d.ready
+                              ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+                              : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
                               }`}>
                               {d.ready ? 'Ready' : 'Not Ready'}
                             </span>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     </div>
 
-                    {/* 2. Recent Activity (Bottom) */}
+                    {/* Latest run summary */}
                     <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm transition-colors duration-300">
-                      <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Recent Activity</h3>
-                      <div className="space-y-4">
-                        <ActivityItem title="Department set the status as Ready" date="Mar 12, 2025 11:00 am" />
-                        <ActivityItem title="Fix the lack of faculty in Animation" date="Mar 12, 2025 11:00 am" />
-                        <ActivityItem title="Uploaded a Faculty File" date="Mar 12, 2025 11:00 am" />
-                      </div>
+                      <h3 className="font-bold text-gray-800 dark:text-white text-sm mb-4">Latest Schedule Run</h3>
+                      {latestRunSummary ? (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div>
+                            <div className="font-bold text-gray-900 dark:text-white">{latestRunSummary.label}</div>
+                            <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                              {timeAgo(latestRunSummary.created_at)} · by {latestRunSummary.created_by}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-4">
+                            <div className="text-center">
+                              <div className="text-xl font-bold text-gray-900 dark:text-white">{scheduleData?.assignments?.length ?? '—'}</div>
+                              <div className="text-[11px] text-gray-500 dark:text-gray-400">assigned</div>
+                            </div>
+                            <div className="text-center">
+                              <div className="text-xl font-bold text-amber-600 dark:text-amber-400">{scheduleData?.conflicts?.length ?? '—'}</div>
+                              <div className="text-[11px] text-gray-500 dark:text-gray-400">conflicts</div>
+                            </div>
+                            <button
+                              onClick={() => handleTabChange('Schedule')}
+                              className="text-sm font-bold text-maroon-700 dark:text-red-400 hover:underline flex items-center gap-1"
+                            >
+                              View <ChevronRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-sm text-gray-400 dark:text-gray-500 py-2 text-center">No schedule has been generated yet.</div>
+                      )}
                     </div>
 
                   </div>
 
-                  {/* RIGHT SECTION: Quick Set up & Quick Export — Takes 1 column */}
-                  <div className="lg:col-span-1 space-y-6">
-                    {/* Quick Set up */}
-                    <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-4 shadow-sm transition-colors duration-300">
-                      <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Quick Set up</h3>
-                      <div className="space-y-2">
-                        <QuickLink title="Academic Term" subtitle="Manage in Settings" />
-                        <QuickLink title="LLM API" subtitle="Manage in Settings" />
-                        <QuickLink title="Others" subtitle="Manage in Settings" />
+                  {/* RIGHT — Recent activity + quick actions */}
+                  <div className="lg:col-span-1 flex flex-col gap-6">
+
+                    <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm transition-colors duration-300">
+                      <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Recent Activity</h3>
+                      <div className="space-y-4">
+                        {auditLogs.length === 0 && (
+                          <div className="text-sm text-gray-400 dark:text-gray-500 py-4 text-center">No activity recorded yet.</div>
+                        )}
+                        {auditLogs.map(log => (
+                          <ActivityItem
+                            key={log.id}
+                            title={`${log.description}${log.dept ? ` — ${log.dept}` : ''}`}
+                            date={timeAgo(log.time)}
+                          />
+                        ))}
                       </div>
                     </div>
 
-                    {/* Quick Export */}
                     <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-4 shadow-sm transition-colors duration-300">
-                      <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Quick Export</h3>
+                      <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Quick Actions</h3>
                       <div className="space-y-2">
-                        <QuickLink title="Courses" subtitle="Recorded data" icon={<BookOpen className="w-4 h-4 text-red-500 dark:text-red-400" />} />
-                        <QuickLink title="Faculty" subtitle="Recorded data" icon={<Users className="w-4 h-4 text-red-500 dark:text-red-400" />} />
-                        <QuickLink title="Block" subtitle="Recorded data" icon={<Layers className="w-4 h-4 text-red-500 dark:text-red-400" />} />
-                        <QuickLink title="Room" subtitle="Recorded data" icon={<Building className="w-4 h-4 text-red-500 dark:text-red-400" />} />
+                        <QuickLink title="Run the Scheduler" subtitle="Generate a new schedule" icon={<Play className="w-4 h-4 text-red-500 dark:text-red-400" />} onClick={() => handleTabChange('Scheduler')} />
+                        <QuickLink title="Manage Departments" subtitle="Faculty, rooms & patterns" icon={<Building className="w-4 h-4 text-red-500 dark:text-red-400" />} onClick={() => handleTabChange('Departments')} />
+                        <QuickLink
+                          title="Export Latest Schedule"
+                          subtitle="Download as ZIP"
+                          icon={<Download className="w-4 h-4 text-red-500 dark:text-red-400" />}
+                          onClick={() => runs.length > 0 ? handleExportZip(runs[0].run_id) : setMsg('No runs available to export')}
+                        />
+                        <QuickLink title="Settings & Users" subtitle="Manage accounts" icon={<Settings className="w-4 h-4 text-red-500 dark:text-red-400" />} onClick={() => handleTabChange('Settings')} />
                       </div>
                     </div>
                   </div>
@@ -417,47 +512,67 @@ export default function AdminDashboard() {
 
             {tab === 'Scheduler' && (
               <div className="space-y-6 max-w-4xl">
-                <h2 className="text-2xl font-bold text-gray-800 dark:text-white">Scheduler Engine</h2>
+                <div>
+                  <h2 className="text-2xl font-bold text-gray-800 dark:text-white">Scheduler Engine</h2>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Generate the class schedule once your departments are ready.</p>
+                </div>
 
-                <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] p-6 transition-colors duration-300">
-                  <h3 className="font-semibold text-gray-700 dark:text-gray-200 mb-4 flex items-center gap-2">
-                    <Play className="w-5 h-5 text-maroon-600 dark:text-red-400" /> Run Schedule Generation
-                  </h3>
-                  <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-                    Ensure all departments are marked as "Ready" before running the scheduling algorithm.
-                    This process might take a few moments.
+                {/* Run hero */}
+                <div className="bg-gradient-to-br from-maroon-800 to-red-950 rounded-2xl p-6 md:p-8 shadow-sm text-white">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-200 mb-2">
+                    <Play className="w-3.5 h-3.5 fill-current" /> Run Schedule Generation
+                  </div>
+                  <p className="text-red-100/90 text-sm mb-1 max-w-lg">
+                    {totalDeptCount === 0
+                      ? 'No departments have been created yet.'
+                      : `${readyDeptCount} of ${totalDeptCount} departments are marked Ready. `}
+                    {totalDeptCount > 0 && readyDeptCount < totalDeptCount &&
+                      "Departments that aren't ready yet will be skipped."}
                   </p>
-                  <div className="flex flex-wrap gap-4">
+                  <p className="text-red-100/70 text-xs mb-6">This runs the actual scheduling algorithm and may take a few moments — you'll be moved to the Schedule report when it's done.</p>
+                  <div className="flex flex-wrap gap-3">
                     {[['1st Semester', 1], ['2nd Semester', 2], ['Summer', 3]].map(([label, sem]) => (
                       <button
                         key={sem}
                         onClick={() => runSchedule(sem)}
-                        disabled={loading}
-                        className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white px-6 py-3 rounded-lg text-sm font-medium transition shadow-sm"
+                        disabled={loading || readyDeptCount === 0}
+                        className="flex items-center gap-2 bg-white text-maroon-800 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed px-6 py-3 rounded-xl text-sm font-bold transition shadow-sm"
                       >
-                        <Play className="w-4 h-4 fill-current" /> {label}
+                        <Play className="w-4 h-4 fill-current" /> {loading ? 'Running…' : label}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* EXPORT SECTION */}
+                {/* Recent runs */}
                 <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] p-6 transition-colors duration-300">
-                  <h3 className="font-semibold text-gray-700 dark:text-gray-200 mb-4 flex items-center gap-2">
-                    <BookOpen className="w-5 h-5 text-maroon-600 dark:text-red-400" /> Export Schedule Data
-                  </h3>
-                  <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-                    Download the latest generated schedule as a formatted ZIP file containing the Master Schedule and departmental breakdowns.
-                  </p>
-                  <div className="flex flex-wrap gap-4">
-                      <button
-                        onClick={() => runs.length > 0 ? handleExportZip(runs[0].run_id) : setMsg('No runs available to export')}
-                        disabled={loading || runs.length === 0}
-                        className="flex items-center gap-2 bg-maroon-600 hover:bg-maroon-700 disabled:opacity-50 text-white px-6 py-3 rounded-lg text-sm font-medium transition shadow-sm"
-                      >
-                        Export Latest Schedule (ZIP)
-                      </button>
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="font-semibold text-gray-700 dark:text-gray-200 flex items-center gap-2">
+                      <Clock className="w-5 h-5 text-maroon-600 dark:text-red-400" /> Recent Runs
+                    </h3>
+                    <button onClick={loadRuns} className="text-gray-400 dark:text-gray-500 hover:text-maroon-600 dark:hover:text-white transition" title="Refresh">
+                      <RefreshCw className="w-4 h-4" />
+                    </button>
                   </div>
+                  {runs.length === 0 ? (
+                    <p className="text-sm text-gray-400 dark:text-gray-500 py-4 text-center">No runs yet — generate one above to see it here.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {runs.slice(0, 5).map(r => (
+                        <button
+                          key={r.run_id}
+                          onClick={() => handleTabChange('Schedule')}
+                          className="w-full flex items-center justify-between p-3 border border-gray-100 dark:border-[#333] rounded-lg hover:bg-gray-50 dark:hover:bg-[#222] transition text-left"
+                        >
+                          <div>
+                            <div className="font-bold text-gray-800 dark:text-white text-sm">{r.label}</div>
+                            <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{timeAgo(r.created_at)} · by {r.created_by}</div>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-gray-300 dark:text-gray-500" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* DANGER ZONE */}
@@ -519,38 +634,97 @@ export default function AdminDashboard() {
 
             {tab === 'Departments' && (
               <div className="space-y-6 max-w-6xl">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-2xl font-bold text-gray-800 dark:text-white">Departments Config</h2>
-                  <button
-                    onClick={loadStatus}
-                    className="flex items-center gap-2 bg-maroon-500 hover:bg-maroon-600 text-white px-4 py-2 rounded-lg text-sm transition shadow-sm"
-                  >
-                    <RefreshCw className="w-4 h-4" /> Refresh
-                  </button>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-2xl font-bold text-gray-800 dark:text-white">Departments</h2>
+                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                      {totalDeptCount === 0 ? 'No departments yet' : `${readyDeptCount} of ${totalDeptCount} ready to schedule`}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={deptSearch}
+                        onChange={e => setDeptSearch(e.target.value)}
+                        placeholder="Search departments..."
+                        className="pl-9 pr-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white focus:ring-2 focus:ring-maroon-400 outline-none w-56"
+                      />
+                    </div>
+                    <button
+                      onClick={loadStatus}
+                      className="flex items-center gap-2 bg-maroon-500 hover:bg-maroon-600 text-white px-4 py-2 rounded-lg text-sm transition shadow-sm shrink-0"
+                    >
+                      <RefreshCw className="w-4 h-4" /> Refresh
+                    </button>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {Object.entries(status).map(([dept, d]) => (
-                    <div key={dept} className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] p-5 transition-colors duration-300">
-                      <div className="flex items-center justify-between mb-4">
-                        <h3 className="font-bold text-maroon-800 dark:text-white text-xl">{dept}</h3>
-                        <span className={`text-xs px-3 py-1 rounded-full font-medium ${d.ready ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400' : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/50 dark:text-yellow-400'
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {Object.entries(status)
+                    .filter(([dept, d]) => {
+                      const q = deptSearch.trim().toLowerCase()
+                      if (!q) return true
+                      return dept.toLowerCase().includes(q) || (d.programs || []).some(p => p.toLowerCase().includes(q))
+                    })
+                    .sort(([a], [b]) => a.localeCompare(b))
+                    .map(([dept, d]) => (
+                    <div key={dept} className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] overflow-hidden transition-colors duration-300 flex flex-col">
+                      {/* Card header */}
+                      <div className="p-5 pb-4 flex items-center justify-between">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-11 h-11 rounded-xl bg-maroon-800 dark:bg-maroon-700 text-white font-bold flex items-center justify-center text-sm shrink-0">
+                            {dept.slice(0, 4)}
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="font-bold text-gray-900 dark:text-white text-base truncate" title={dept}>{dept}</h3>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 truncate" title={d.programs?.join(', ')}>
+                              {d.programs?.length ? `${d.programs.length} program${d.programs.length === 1 ? '' : 's'}` : 'No programs yet'}
+                            </p>
+                          </div>
+                        </div>
+                        <span className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full font-bold shrink-0 ${d.ready
+                          ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+                          : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
                           }`}>
-                          {d.ready ? '✅ Ready' : '⏳ Not Ready'}
+                          <span className={`w-1.5 h-1.5 rounded-full ${d.ready ? 'bg-green-500' : 'bg-amber-500'}`} />
+                          {d.ready ? 'Ready' : 'Not Ready'}
                         </span>
                       </div>
-                      <div className="space-y-2 text-sm text-gray-600 dark:text-gray-400 mb-5 bg-gray-50 dark:bg-[#222] p-3 rounded-lg transition-colors duration-300">
-                        <div className="flex justify-between"><span>Programs:</span> <span className="font-medium text-gray-800 dark:text-gray-200">{d.programs?.join(', ') || '—'}</span></div>
-                        <div className="flex justify-between"><span>Subjects:</span> <span className="font-medium text-gray-800 dark:text-gray-200">{d.total_subjects}</span></div>
-                        <div className="flex justify-between"><span>Faculty:</span> <span className="font-medium text-gray-800 dark:text-gray-200">{d.faculty}</span></div>
-                        {d.ge_provider && (
-                          <div className="flex justify-between"><span>GE Faculty:</span> <span className="font-medium text-gray-800 dark:text-gray-200">{d.ge_faculty}</span></div>
-                        )}
-                        <div className="flex justify-between"><span>Rooms:</span> <span className="font-medium text-gray-800 dark:text-gray-200">{d.rooms}</span></div>
+
+                      {/* Stat chips */}
+                      <div className="px-5 grid grid-cols-4 gap-2 mb-4">
+                        <div className="bg-gray-50 dark:bg-[#222] rounded-lg py-2 text-center">
+                          <div className="text-sm font-bold text-gray-900 dark:text-white">{d.total_subjects ?? 0}</div>
+                          <div className="text-[10px] text-gray-500 dark:text-gray-400">Subjects</div>
+                        </div>
+                        <div className="bg-gray-50 dark:bg-[#222] rounded-lg py-2 text-center">
+                          <div className="text-sm font-bold text-gray-900 dark:text-white">{d.total_blocks ?? 0}</div>
+                          <div className="text-[10px] text-gray-500 dark:text-gray-400">Blocks</div>
+                        </div>
+                        <div className="bg-gray-50 dark:bg-[#222] rounded-lg py-2 text-center">
+                          <div className="text-sm font-bold text-gray-900 dark:text-white">{d.faculty ?? 0}</div>
+                          <div className="text-[10px] text-gray-500 dark:text-gray-400">Faculty</div>
+                        </div>
+                        <div className="bg-gray-50 dark:bg-[#222] rounded-lg py-2 text-center">
+                          <div className="text-sm font-bold text-gray-900 dark:text-white">{d.rooms ?? 0}</div>
+                          <div className="text-[10px] text-gray-500 dark:text-gray-400">Rooms</div>
+                        </div>
                       </div>
-                      <div className="space-y-3">
+
+                      {d.ge_provider && (
+                        <div className="px-5 mb-4">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 px-2.5 py-1 rounded-full">
+                            GE Provider · {d.ge_faculty ?? 0} GE faculty
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Settings */}
+                      <div className="mt-auto p-5 pt-4 border-t border-gray-100 dark:border-[#333] space-y-3 bg-gray-50/50 dark:bg-[#161616]">
                         <div>
-                          <label className="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1.5">Scheduling Pattern</label>
+                          <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 block mb-1.5">Scheduling Pattern</label>
                           <select
                             defaultValue={d.pattern || 'standard'}
                             onChange={e => savePattern(dept, e.target.value)}
@@ -560,25 +734,33 @@ export default function AdminDashboard() {
                             <option value="lecture_lab_split">Lecture/Lab Split</option>
                           </select>
                         </div>
-                        <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+                        <label className="flex items-start gap-2 text-xs text-gray-600 dark:text-gray-400 cursor-pointer">
                           <input
                             type="checkbox"
                             defaultChecked={d.ge_provider || false}
                             onChange={e => saveGEProvider(dept, e.target.checked)}
-                            className="w-4 h-4 rounded border-gray-300 dark:border-[#444] text-maroon-600 focus:ring-maroon-400"
+                            className="w-4 h-4 mt-0.5 rounded border-gray-300 dark:border-[#444] text-maroon-600 focus:ring-maroon-400 shrink-0"
                           />
-                          GE Faculty Provider — this department's GE roster teaches minor subjects for every department
+                          <span>GE Faculty Provider — this department's GE roster teaches minor subjects for every department</span>
                         </label>
                       </div>
                     </div>
                   ))}
+                  {Object.keys(status).length > 0 && Object.entries(status).filter(([dept, d]) => {
+                    const q = deptSearch.trim().toLowerCase()
+                    if (!q) return true
+                    return dept.toLowerCase().includes(q) || (d.programs || []).some(p => p.toLowerCase().includes(q))
+                  }).length === 0 && (
+                    <div className="col-span-full text-center text-gray-400 dark:text-gray-500 py-12 text-sm">
+                      No departments match "{deptSearch}".
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
             {tab === 'Schedule' && (
-              <div className="space-y-6 max-w-6xl">
-                <h2 className="text-2xl font-bold text-gray-800 dark:text-white">Schedule Results</h2>
+              <div className="space-y-6">
                 {scheduleData ? (
                   (() => {
                     // Every department here is a real secretary account
@@ -586,42 +768,41 @@ export default function AdminDashboard() {
                     // by dept means filtering by which secretary's data
                     // an assignment/conflict belongs to.
                     const deptOptions = Object.keys(status).sort()
+                    const deptDropdown = (
+                      <div className="relative">
+                        <select
+                          value={scheduleDeptFilter}
+                          onChange={e => setScheduleDeptFilter(e.target.value)}
+                          className="appearance-none pl-4 pr-10 py-2.5 text-sm font-medium border border-gray-300 dark:border-[#444] rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#1a1a1a] dark:text-gray-200 shadow-sm min-w-[180px]"
+                        >
+                          <option value="ALL">All Departments</option>
+                          {deptOptions.map(d => <option key={d} value={d}>{d}</option>)}
+                        </select>
+                        <div className="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-gray-500">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </div>
+                      </div>
+                    )
 
                     return (
                       <>
-                        <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] p-6 transition-colors duration-300">
-                          <div className="flex flex-wrap items-center justify-between gap-3 mb-6 border-b border-gray-100 dark:border-[#333] pb-4">
-                            <h3 className="text-lg font-bold text-gray-800 dark:text-white flex items-center gap-2">
-                              <BarChart3 className="w-5 h-5 text-maroon-600 dark:text-red-400" /> {scheduleData.label}
-                            </h3>
-                            <div className="flex items-center gap-3">
-                              <div className="text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-[#222] px-3 py-1 rounded-lg border border-gray-200 dark:border-[#333]">
-                                <span className="font-medium text-gray-700 dark:text-gray-200">{filteredAssignments.length}</span> assignments ·{' '}
-                                <span className="font-medium text-red-600 dark:text-red-400">{filteredConflicts.length}</span> conflicts
-                              </div>
-                              <select
-                                value={scheduleDeptFilter}
-                                onChange={e => setScheduleDeptFilter(e.target.value)}
-                                className="text-sm border border-gray-300 dark:border-[#444] rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-maroon-400 bg-white dark:bg-[#111] dark:text-white"
-                              >
-                                <option value="ALL">All Departments</option>
-                                {deptOptions.map(d => <option key={d} value={d}>{d}</option>)}
-                              </select>
-                            </div>
-                          </div>
-                          <ScheduleTabs
-                            assignments={filteredAssignments}
-                            conflicts={filteredConflicts}
-                          />
-                        </div>
-                        <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] p-6 transition-colors duration-300">
+                        <ScheduleReportView
+                          subtitle={`${scheduleData.label} · ${filteredAssignments.length} assignments · ${filteredConflicts.length} conflicts`}
+                          assignments={filteredAssignments}
+                          geAssignments={[]}
+                          isGEProvider={false}
+                          dept={scheduleDeptFilter === 'ALL' ? null : scheduleDeptFilter}
+                          runId={scheduleData.run_id}
+                          extraFilter={deptDropdown}
+                        />
+                        <div className="max-w-7xl mx-auto bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] p-6 transition-colors duration-300">
                           <AgentInsights data={scheduleData} />
                         </div>
                       </>
                     )
                   })()
                 ) : (
-                  <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-12 text-center flex flex-col items-center justify-center transition-colors duration-300">
+                  <div className="max-w-6xl bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-12 text-center flex flex-col items-center justify-center transition-colors duration-300">
                     <div className="w-16 h-16 bg-gray-50 dark:bg-[#222] rounded-full flex items-center justify-center mb-4 transition-colors">
                       <Calendar className="w-8 h-8 text-gray-300 dark:text-gray-600" />
                     </div>
@@ -656,7 +837,7 @@ export default function AdminDashboard() {
                           </tr>
                         ) : runs.map(r => (
                           <tr key={r.run_id} className="hover:bg-gray-50 dark:hover:bg-[#222] transition">
-                            <td className="px-6 py-4 text-gray-500 dark:text-gray-400 font-mono text-xs">{r.run_id.slice(0, 8)}...</td>
+                            <td className="px-6 py-4 text-gray-500 dark:text-gray-400 font-mono text-xs">#{r.run_id}</td>
                             <td className="px-6 py-4 font-medium text-gray-900 dark:text-white">{r.label}</td>
                             <td className="px-6 py-4">
                               <span className="bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 px-2.5 py-1 rounded-full text-xs font-medium">
@@ -926,12 +1107,17 @@ function SidebarItem({ icon: Icon, label, active, onClick, expanded }) {
   )
 }
 
-function StatCard({ value, label }) {
+function StatCard({ value, label, icon, onClick }) {
+  const Tag = onClick ? 'button' : 'div'
   return (
-    <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm flex flex-col justify-center transition-colors duration-300">
+    <Tag
+      onClick={onClick}
+      className={`w-full bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm flex flex-col justify-center transition-colors duration-300 text-left ${onClick ? 'hover:border-maroon-300 dark:hover:border-gray-500 hover:shadow-md transition' : ''}`}
+    >
+      {icon && <div className="text-maroon-600 dark:text-red-400 mb-2">{icon}</div>}
       <div className="text-3xl font-bold text-gray-900 dark:text-white">{value}</div>
       <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">{label}</div>
-    </div>
+    </Tag>
   )
 }
 
@@ -944,9 +1130,9 @@ function ActivityItem({ title, date }) {
   )
 }
 
-function QuickLink({ title, subtitle, icon }) {
+function QuickLink({ title, subtitle, icon, onClick }) {
   return (
-    <button className="w-full flex items-center justify-between p-3 border border-gray-100 dark:border-[#333] rounded-lg hover:bg-gray-50 dark:hover:bg-[#222] transition text-left group">
+    <button onClick={onClick} className="w-full flex items-center justify-between p-3 border border-gray-100 dark:border-[#333] rounded-lg hover:bg-gray-50 dark:hover:bg-[#222] transition text-left group">
       <div className="flex items-center gap-3">
         {icon}
         <div>
@@ -957,4 +1143,46 @@ function QuickLink({ title, subtitle, icon }) {
       <ChevronRight className="w-4 h-4 text-gray-300 dark:text-gray-500 group-hover:text-maroon-500 dark:group-hover:text-white transition" />
     </button>
   )
+}
+
+// Small circular progress ring for the readiness hero card.
+function ReadinessRing({ ready, total }) {
+  const pct = total ? ready / total : 0
+  const radius = 42
+  const circumference = 2 * Math.PI * radius
+  return (
+    <div className="w-24 h-24 relative shrink-0">
+      <svg className="w-24 h-24 -rotate-90" viewBox="0 0 96 96">
+        <circle cx="48" cy="48" r={radius} stroke="white" strokeOpacity="0.2" strokeWidth="8" fill="none" />
+        <circle
+          cx="48" cy="48" r={radius} stroke="white" strokeWidth="8" fill="none"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - pct)}
+          strokeLinecap="round"
+          style={{ transition: 'stroke-dashoffset 0.6s ease' }}
+        />
+      </svg>
+      <div className="absolute inset-0 flex items-center justify-center text-xl font-bold text-white">
+        {total ? Math.round(pct * 100) : 0}%
+      </div>
+    </div>
+  )
+}
+
+// Renders a past ISO/DB timestamp as a friendly relative time ("5m ago",
+// "3h ago", "2d ago"), falling back to a plain date once it's old enough
+// that "X days ago" stops being useful at a glance.
+function timeAgo(dateStr) {
+  if (!dateStr) return ''
+  const then = new Date(dateStr.includes('T') || dateStr.endsWith('Z') ? dateStr : dateStr.replace(' ', 'T') + 'Z')
+  if (isNaN(then.getTime())) return dateStr
+  const diffMs = Date.now() - then.getTime()
+  const diffMin = Math.floor(diffMs / 60000)
+  if (diffMin < 1) return 'just now'
+  if (diffMin < 60) return `${diffMin}m ago`
+  const diffHr = Math.floor(diffMin / 60)
+  if (diffHr < 24) return `${diffHr}h ago`
+  const diffDay = Math.floor(diffHr / 24)
+  if (diffDay < 7) return `${diffDay}d ago`
+  return then.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }

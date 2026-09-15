@@ -4,7 +4,8 @@ import API from '../../api'
 import {
   Home, Play, BookOpen, Layers, Users, Building,
   Calendar, AlertTriangle, Clock, Moon, Sun, LogOut, Menu,
-  Plus, ChevronRight, MessageSquare, Download, Pencil, Trash2, ChevronDown, Search, X, Upload
+  Plus, ChevronRight, MessageSquare, Download, Pencil, Trash2, ChevronDown, Search, X, Upload,
+  CheckCircle2, XCircle
 } from 'lucide-react'
 import FacultyTab from '../../components/secretary/FacultyTab'
 import RoomTab from '../../components/secretary/RoomTab'
@@ -29,6 +30,44 @@ export default function SecretaryDashboard() {
   const [tab, setTab] = useState('Home')
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [isDarkMode, setIsDarkMode] = useState(false)
+
+  // --- Home tab: real counts, real recent activity, real setup status —
+  // replaces what used to be hardcoded "0"s and a hardcoded activity feed.
+  const [homeCounts, setHomeCounts] = useState({ subjects: 0, blocks: 0, faculty: 0, rooms: 0 })
+  const [homeStatus, setHomeStatus] = useState(null) // { faculty_uploaded, rooms_uploaded, ready, programs }
+  const [homeActivity, setHomeActivity] = useState([])
+  const [homeLatestRun, setHomeLatestRun] = useState(null)
+  const [homeLoading, setHomeLoading] = useState(true)
+
+  const loadHomeData = async () => {
+    setHomeLoading(true)
+    try {
+      const [subjectsRes, blocksRes, facultyRes, roomsRes, statusRes, activityRes, runsRes] = await Promise.all([
+        API.get(`/dept/${dept}/subjects`).catch(() => ({ data: [] })),
+        API.get(`/dept/${dept}/blocks`).catch(() => ({ data: [] })),
+        API.get(`/dept/${dept}/faculty`).catch(() => ({ data: [] })),
+        API.get(`/dept/${dept}/rooms`).catch(() => ({ data: [] })),
+        API.get(`/dept/${dept}/status`).catch(() => ({ data: null })),
+        API.get(`/dept/${dept}/audit-logs?limit=6`).catch(() => ({ data: { items: [] } })),
+        API.get(`/dept/${dept}/schedule/runs`).catch(() => ({ data: [] })),
+      ])
+      setHomeCounts({
+        subjects: subjectsRes.data?.length || 0,
+        blocks: blocksRes.data?.length || 0,
+        faculty: facultyRes.data?.length || 0,
+        rooms: roomsRes.data?.length || 0,
+      })
+      setHomeStatus(statusRes.data)
+      setHomeActivity(activityRes.data?.items || [])
+      setHomeLatestRun(runsRes.data?.[0] || null)
+    } finally {
+      setHomeLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadHomeData()
+  }, [dept])
 
   useEffect(() => {
     const saved = localStorage.getItem('theme')
@@ -131,27 +170,35 @@ export default function SecretaryDashboard() {
             
             {tab === 'Home' && (
               <div className="max-w-7xl mx-auto flex flex-col xl:flex-row gap-6">
-                
+
                 {/* Left Main Area (approx 3/4 width) */}
                 <div className="flex-1 space-y-6">
-                  
+
                   {/* Welcome & Action Cards */}
                   <div>
-                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Welcome, {dept?.toUpperCase()}</h1>
+                    <div className="flex items-center justify-between gap-3 flex-wrap mb-2">
+                      <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Welcome, {dept?.toUpperCase()}</h1>
+                      <button onClick={loadHomeData} className="text-xs text-gray-400 dark:text-gray-500 hover:text-maroon-600 dark:hover:text-white transition flex items-center gap-1">
+                        Refresh
+                      </button>
+                    </div>
                     <p className="text-gray-500 dark:text-gray-400 mb-6">Your AI-powered class scheduling assistant. Let's build your department's schedule together.</p>
-                    
+
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <ActionCard 
-                        title="Start Schedule" 
+                      <ActionCard
+                        title="Start Schedule"
                         description="I'll guide you step-by-step and it will only takes a few minutes."
+                        onClick={() => setTab('Scheduler')}
                       />
-                      <ActionCard 
-                        title="Manual Schedule" 
-                        description="Manually create a schedule for outside the university purposes"
+                      <ActionCard
+                        title="Manual Schedule"
+                        description="Manually assign a faculty, room & time for an unresolved conflict"
+                        onClick={() => setTab('Conflicts')}
                       />
-                      <ActionCard 
-                        title="See Reports" 
+                      <ActionCard
+                        title="See Reports"
                         description="See reports from the generated schedule"
+                        onClick={() => setTab('Schedule')}
                       />
                     </div>
                   </div>
@@ -160,10 +207,10 @@ export default function SecretaryDashboard() {
                   <div className="pt-2">
                     <h2 className="text-sm font-bold text-gray-900 dark:text-white mb-3">1st Semester – SY 2026-2027</h2>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                      <StatCard value="0" label="Sections" />
-                      <StatCard value="0" label="Courses" />
-                      <StatCard value="0" label="Block" />
-                      <StatCard value="0" label="Faculties" />
+                      <StatCard value={homeCounts.subjects} label="Courses" onClick={() => setTab('Courses')} />
+                      <StatCard value={homeCounts.blocks} label="Blocks" onClick={() => setTab('Blocks')} />
+                      <StatCard value={homeCounts.faculty} label="Faculty" onClick={() => setTab('Faculty')} />
+                      <StatCard value={homeCounts.rooms} label="Rooms" onClick={() => setTab('Room')} />
                     </div>
                   </div>
 
@@ -173,44 +220,81 @@ export default function SecretaryDashboard() {
                       <div className="px-5 py-4 border-b border-gray-100 dark:border-[#333]">
                         <h3 className="font-bold text-gray-800 dark:text-white text-sm">Recent Activity</h3>
                       </div>
-                      <div className="p-5 flex-1 overflow-y-auto text-gray-400 text-sm flex items-center justify-center">
-                        
+                      <div className="p-5 flex-1 overflow-y-auto">
+                        {homeLoading ? (
+                          <div className="h-full text-gray-400 text-sm flex items-center justify-center">Loading…</div>
+                        ) : homeActivity.length === 0 ? (
+                          <div className="h-full text-gray-400 text-sm flex items-center justify-center text-center px-4">
+                            No activity recorded yet — it'll show up here once you upload data or run a schedule.
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            {homeActivity.map(log => (
+                              <div key={log.id} className="border-l-2 border-gray-200 dark:border-[#444] pl-4 py-1">
+                                <div className="text-sm text-gray-800 dark:text-gray-200">{log.description}</div>
+                                <div className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{homeTimeAgo(log.time)} · {log.actor}</div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
-                    
+
                     <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] shadow-sm flex flex-col h-[300px] transition-colors duration-300">
-                      <div className="px-5 py-4 border-b border-gray-100 dark:border-[#333]">
+                      <div className="px-5 py-4 border-b border-gray-100 dark:border-[#333] flex items-center justify-between">
                         <h3 className="font-bold text-gray-800 dark:text-white text-sm">Data Readiness Check</h3>
+                        {homeStatus && (
+                          <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold ${homeStatus.ready
+                            ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+                            : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'}`}>
+                            {homeStatus.ready ? 'Ready' : 'Not Ready'}
+                          </span>
+                        )}
                       </div>
-                      <div className="p-5 flex-1 overflow-y-auto text-gray-400 text-sm flex items-center justify-center">
-                        
+                      <div className="p-5 flex-1 overflow-y-auto">
+                        {homeLoading ? (
+                          <div className="h-full text-gray-400 text-sm flex items-center justify-center">Loading…</div>
+                        ) : (
+                          <div className="space-y-3">
+                            <ReadinessCheckItem ok={homeCounts.subjects > 0} label="Curriculum uploaded" onClick={() => setTab('Courses')} />
+                            <ReadinessCheckItem ok={!!homeStatus?.faculty_uploaded} label="Faculty uploaded" onClick={() => setTab('Faculty')} />
+                            <ReadinessCheckItem ok={!!homeStatus?.rooms_uploaded} label="Rooms uploaded" onClick={() => setTab('Room')} />
+                            <ReadinessCheckItem ok={homeCounts.blocks > 0} label="Blocks added" onClick={() => setTab('Blocks')} />
+                            <ReadinessCheckItem ok={!!homeStatus?.ready} label="Marked Ready for scheduling" onClick={() => setTab('Scheduler')} />
+                            {homeLatestRun && (
+                              <div className="text-xs text-gray-400 dark:text-gray-500 pt-2 mt-2 border-t border-gray-100 dark:border-[#333]">
+                                Last schedule: {homeLatestRun.label} · {homeTimeAgo(homeLatestRun.created_at)}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
-                  
+
                 </div>
 
                 {/* Right Sidebar (approx 1/4 width) */}
                 <div className="w-full xl:w-[320px] flex flex-col gap-6 shrink-0 mt-6 xl:mt-0 pt-2">
-                  
+
                   {/* Set up Shortcuts */}
                   <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] shadow-sm p-5 transition-colors duration-300">
                     <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Set up Shortcuts</h3>
                     <div className="space-y-3">
-                      <ShortcutLink title="Curriculum" subtitle="Manage courses" icon={<BookOpen className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} />
-                      <ShortcutLink title="Faculty" subtitle="Manage faculties" icon={<Users className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} />
-                      <ShortcutLink title="Blocks" subtitle="Manage blocks" icon={<Layers className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} />
-                      <ShortcutLink title="Rooms" subtitle="Manage room" icon={<Building className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} />
+                      <ShortcutLink title="Curriculum" subtitle="Manage courses" icon={<BookOpen className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Courses')} />
+                      <ShortcutLink title="Faculty" subtitle="Manage faculties" icon={<Users className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Faculty')} />
+                      <ShortcutLink title="Blocks" subtitle="Manage blocks" icon={<Layers className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Blocks')} />
+                      <ShortcutLink title="Rooms" subtitle="Manage room" icon={<Building className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Room')} />
                     </div>
                   </div>
 
-                  {/* Quick Export */}
+                  {/* Quick Links */}
                   <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] shadow-sm p-5 transition-colors duration-300">
-                    <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Quick Export</h3>
+                    <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Reports</h3>
                     <div className="space-y-3">
-                      <ShortcutLink title="Courses" subtitle="Recorded data" icon={<BookOpen className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} />
-                      <ShortcutLink title="Faculty" subtitle="Recorded data" icon={<Users className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} />
-                      <ShortcutLink title="Block" subtitle="Recorded data" icon={<Layers className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} />
+                      <ShortcutLink title="Schedule" subtitle="View generated schedule" icon={<Calendar className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Schedule')} />
+                      <ShortcutLink title="Conflicts" subtitle="Resolve scheduling issues" icon={<AlertTriangle className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Conflicts')} />
+                      <ShortcutLink title="Audit Trail" subtitle="See all activity" icon={<Clock className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Audit Trail')} />
                     </div>
                   </div>
 
@@ -272,9 +356,9 @@ function SidebarItem({ icon: Icon, label, active, onClick, expanded }) {
   )
 }
 
-function ActionCard({ title, description }) {
+function ActionCard({ title, description, onClick }) {
   return (
-    <button className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm hover:shadow-md transition text-left flex gap-4 items-start group min-h-[120px]">
+    <button onClick={onClick} className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm hover:shadow-md hover:border-maroon-300 dark:hover:border-gray-500 transition text-left flex gap-4 items-start group min-h-[120px]">
       <div className="bg-red-800 text-white p-1.5 rounded shrink-0 group-hover:bg-red-700 transition">
         <Plus className="w-5 h-5" strokeWidth={3} />
       </div>
@@ -286,18 +370,19 @@ function ActionCard({ title, description }) {
   )
 }
 
-function StatCard({ value, label }) {
+function StatCard({ value, label, onClick }) {
+  const Tag = onClick ? 'button' : 'div'
   return (
-    <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm flex flex-col justify-center h-[100px] transition-colors duration-300">
+    <Tag onClick={onClick} className={`w-full text-left bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm flex flex-col justify-center h-[100px] transition-colors duration-300 ${onClick ? 'hover:border-maroon-300 dark:hover:border-gray-500 hover:shadow-md transition' : ''}`}>
       <div className="text-3xl font-bold text-gray-900 dark:text-white">{value}</div>
       <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">{label}</div>
-    </div>
+    </Tag>
   )
 }
 
-function ShortcutLink({ title, subtitle, icon }) {
+function ShortcutLink({ title, subtitle, icon, onClick }) {
   return (
-    <button className="w-full flex items-center justify-between p-3 border border-gray-200 dark:border-[#333] rounded-lg hover:border-maroon-400 dark:hover:border-gray-500 hover:bg-maroon-50 dark:hover:bg-[#222] transition text-left group">
+    <button onClick={onClick} className="w-full flex items-center justify-between p-3 border border-gray-200 dark:border-[#333] rounded-lg hover:border-maroon-400 dark:hover:border-gray-500 hover:bg-maroon-50 dark:hover:bg-[#222] transition text-left group">
       <div className="flex items-center gap-4">
         <div className="text-red-800 bg-red-50 dark:bg-red-900/30 p-1.5 rounded-lg group-hover:bg-red-100 dark:group-hover:bg-red-900/50 transition">
           {icon}
@@ -310,5 +395,37 @@ function ShortcutLink({ title, subtitle, icon }) {
       <ChevronRight className="w-4 h-4 text-gray-400 dark:text-gray-500 group-hover:text-maroon-500 dark:group-hover:text-white transition" />
     </button>
   )
+}
+
+function ReadinessCheckItem({ ok, label, onClick }) {
+  return (
+    <button onClick={onClick} className="w-full flex items-center gap-3 text-left group">
+      {ok ? (
+        <CheckCircle2 className="w-4 h-4 text-green-600 dark:text-green-400 shrink-0" />
+      ) : (
+        <XCircle className="w-4 h-4 text-gray-300 dark:text-gray-600 shrink-0" />
+      )}
+      <span className={`text-sm ${ok ? 'text-gray-700 dark:text-gray-300' : 'text-gray-400 dark:text-gray-500'} group-hover:text-maroon-700 dark:group-hover:text-red-400 transition`}>
+        {label}
+      </span>
+    </button>
+  )
+}
+
+// Renders a past DB timestamp as a friendly relative time ("5m ago", "3h
+// ago", "2d ago"), falling back to a plain date once that stops being
+// useful at a glance.
+function homeTimeAgo(dateStr) {
+  if (!dateStr) return ''
+  const then = new Date(dateStr.includes('T') || dateStr.endsWith('Z') ? dateStr : dateStr.replace(' ', 'T') + 'Z')
+  if (isNaN(then.getTime())) return dateStr
+  const diffMin = Math.floor((Date.now() - then.getTime()) / 60000)
+  if (diffMin < 1) return 'just now'
+  if (diffMin < 60) return `${diffMin}m ago`
+  const diffHr = Math.floor(diffMin / 60)
+  if (diffHr < 24) return `${diffHr}h ago`
+  const diffDay = Math.floor(diffHr / 24)
+  if (diffDay < 7) return `${diffDay}d ago`
+  return then.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
