@@ -763,6 +763,18 @@ def dept_status(dept: str, db: Session = Depends(get_db),
     }
 
 
+def _assignment_category(subject_type, is_ge):
+    """Buckets an assignment into one of the three categories the Schedule
+    Report color-codes by: GE takes priority over subject_type (a GE
+    subject's own subject_type is usually just "Lecture" and isn't the
+    interesting distinction for that class)."""
+    if is_ge:
+        return "General Education"
+    if (subject_type or "").strip().lower() in ("laboratory", "lab"):
+        return "Laboratory"
+    return "Lecture"
+
+
 @router.get("/{dept}/schedule/runs")
 def get_dept_runs(dept: str, db: Session = Depends(get_db),
                   current_user: User = Depends(get_current_user)):
@@ -772,6 +784,11 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
         raise HTTPException(status_code=403, detail="Not your department")
 
     from models_db import ScheduleRun, ScheduleAssignment, ScheduleConflict
+
+    # block_code -> program, so the Overall report can color-code by
+    # program/track without needing a separate lookup per assignment.
+    blocks_row = db.query(BlockData).filter_by(dept_code=dept).first()
+    block_program_map = {b.get("block_code"): b.get("program") for b in (blocks_row.data if blocks_row else [])}
 
     runs = db.query(ScheduleRun).order_by(ScheduleRun.created_at.desc()).all()
     result = []
@@ -798,7 +815,9 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
                     "subject": a.subject_code,
                     "faculty": a.faculty_name,
                     "room": a.room_name,
-                    "time": f"{a.time_day} {a.time_start}-{a.time_end}"
+                    "time": f"{a.time_day} {a.time_start}-{a.time_end}",
+                    "category": _assignment_category(a.subject_type, a.is_ge),
+                    "program": block_program_map.get(a.block_code) or a.block_code
                 } for a in assignments
             ],
             "ge_assignments": [
@@ -808,7 +827,9 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
                     "faculty": a.faculty_name,
                     "room": a.room_name,
                     "time": f"{a.time_day} {a.time_start}-{a.time_end}",
-                    "dept": a.dept_code
+                    "dept": a.dept_code,
+                    "category": _assignment_category(a.subject_type, a.is_ge),
+                    "program": block_program_map.get(a.block_code) or a.block_code
                 } for a in ge_assignments
             ],
             "conflicts": [

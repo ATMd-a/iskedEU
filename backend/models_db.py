@@ -97,6 +97,10 @@ class ScheduleAssignment(Base):
     # (one shared class covering two linked blocks); null for every normal,
     # unlinked, or Major-split assignment.
     merged_block_code = Column(String, nullable=True)
+    # Captured at generation time (from Subject.subject_type) so the
+    # Schedule Report can color-code Laboratory/Lecture/GE without having to
+    # re-look up each subject after the fact.
+    subject_type = Column(String, nullable=True)
 
 
 class ScheduleConflict(Base):

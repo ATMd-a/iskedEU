@@ -190,7 +190,8 @@ def validate_and_apply(db, conflict, faculty_name, room_name, time_str, relax_sp
         run_id=conflict.run_id, dept_code=dept, block_code=block.block_code,
         subject_code=subject.code, faculty_name=faculty.name, room_name=room.name,
         time_day=time_range.day, time_start=time_range.start, time_end=time_range.end,
-        is_ge=is_ge_subject(subject), faculty_dept_code=dept
+        is_ge=is_ge_subject(subject), faculty_dept_code=dept,
+        subject_type=subject.subject_type or None
     )
     db.add(new_row)
     conflict.resolved = True

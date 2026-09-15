@@ -18,6 +18,18 @@ from services.export_service import generate_export_zip
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
+def _assignment_category(subject_type, is_ge):
+    """Buckets an assignment into one of the three categories the Schedule
+    Report color-codes by: GE takes priority over subject_type (a GE
+    subject's own subject_type is usually just "Lecture" and isn't the
+    interesting distinction for that class)."""
+    if is_ge:
+        return "General Education"
+    if (subject_type or "").strip().lower() in ("laboratory", "lab"):
+        return "Laboratory"
+    return "Lecture"
+
+
 def get_all_dept_codes(db: Session) -> list[str]:
     """
     A department exists for the admin only if there is a live secretary
@@ -356,7 +368,8 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
             time_end=a.time.end,
             is_ge=is_ge_subject(a.subject),
             faculty_dept_code=a.faculty.dept_code,
-            merged_block_code=a.merged_block_code or None
+            merged_block_code=a.merged_block_code or None,
+            subject_type=a.subject.subject_type or None
         ))
 
     subject_map_db = {s.code: s for s in all_subjects}
@@ -425,7 +438,9 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
                 "dept": a.block.dept_code,
                 "is_ge": is_ge_subject(a.subject),
                 "faculty_dept": a.faculty.dept_code,
-                "merged_block_code": a.merged_block_code or None
+                "merged_block_code": a.merged_block_code or None,
+                "category": _assignment_category(a.subject.subject_type, is_ge_subject(a.subject)),
+                "program": a.block.program
             } for a in result
         ],
         "conflicts": conflicts,
@@ -485,6 +500,14 @@ def get_run_detail(run_id: int, db: Session = Depends(get_db), current_user=Depe
     assignments = db.query(ScheduleAssignment).filter_by(run_id=run.id).all()
     conflicts = db.query(ScheduleConflict).filter_by(run_id=run.id).all()
 
+    # block_code -> program, across every department's blocks, so the
+    # Overall report can color-code by program/track without a per-row
+    # lookup. Block codes are assumed unique across departments in practice.
+    block_program_map = {}
+    for blocks_row in db.query(BlockData).all():
+        for b in (blocks_row.data or []):
+            block_program_map[b.get("block_code")] = b.get("program")
+
     return {
         "run_id": run.id,
         "label": run.label,
@@ -497,7 +520,9 @@ def get_run_detail(run_id: int, db: Session = Depends(get_db), current_user=Depe
                 "time": f"{a.time_day} {a.time_start}-{a.time_end}",
                 "dept": a.dept_code,
                 "is_ge": a.is_ge,
-                "faculty_dept": a.faculty_dept_code
+                "faculty_dept": a.faculty_dept_code,
+                "category": _assignment_category(a.subject_type, a.is_ge),
+                "program": block_program_map.get(a.block_code) or a.block_code
             } for a in assignments
         ],
         "conflicts": [
