@@ -21,40 +21,46 @@ for (let h = 6; h <= 20; h++) {
   TIMES.push(`${h}:30`)
 }
 
-// "7:30" instead of "19:30" — the grid stores/compares 24-hour time
-// internally (see parseTime below) but only ever displays it this way.
+// "7:30" instead of "19:30" — only the Overall view's grid uses this;
+// Block/Faculty/Room keep the plain 24-hour-ish labels they always had.
 const to12Hour = (time24) => {
   const [h, m] = time24.split(':').map(Number)
   const hour12 = h % 12 === 0 ? 12 : h % 12
   return `${hour12}:${String(m).padStart(2, '0')}`
 }
 
-// Block/Faculty/Room/GE-Faculty views color-code by what KIND of class it
-// is — fixed, always the same three buckets and colors.
-const CATEGORY_COLORS = {
-  'Laboratory': 'bg-orange-200 text-orange-900 dark:bg-orange-900/30 dark:text-orange-300',
-  'Lecture': 'bg-yellow-200 text-yellow-900 dark:bg-yellow-900/30 dark:text-yellow-300',
-  'General Education': 'bg-teal-200 text-teal-900 dark:bg-teal-900/30 dark:text-teal-300',
-}
-const CATEGORY_LEGEND = [
-  { label: 'Laboratory', swatch: 'bg-orange-300 dark:bg-orange-700' },
-  { label: 'Lecture', swatch: 'bg-yellow-300 dark:bg-yellow-700' },
-  { label: 'General Education', swatch: 'bg-teal-300 dark:bg-teal-700' },
-]
-const getCategoryColor = (category) => CATEGORY_COLORS[category] || CATEGORY_COLORS['Lecture']
-
-// The Overall view instead color-codes by program/track, since that's the
-// dimension that actually matters when you're looking at everything at
-// once — the top 3 busiest programs each get their own color, everything
-// else is grouped under "Others" so the legend never grows unbounded.
-const PROGRAM_PALETTE = [
-  'bg-orange-200 text-orange-900 dark:bg-orange-900/30 dark:text-orange-300',
+// Block/Faculty/GE-Faculty/Room keep their original look: pastel colors
+// picked by hashing the subject code, so the same subject is always the
+// same color but there's no fixed legend.
+const COLORS = [
+  'bg-red-200 text-red-900 dark:bg-red-900/30 dark:text-red-300',
+  'bg-blue-200 text-blue-900 dark:bg-blue-900/30 dark:text-blue-300',
+  'bg-green-200 text-green-900 dark:bg-green-900/30 dark:text-green-300',
   'bg-yellow-200 text-yellow-900 dark:bg-yellow-900/30 dark:text-yellow-300',
+  'bg-purple-200 text-purple-900 dark:bg-purple-900/30 dark:text-purple-300',
+  'bg-pink-200 text-pink-900 dark:bg-pink-900/30 dark:text-pink-300',
+  'bg-indigo-200 text-indigo-900 dark:bg-indigo-900/30 dark:text-indigo-300',
+  'bg-orange-200 text-orange-900 dark:bg-orange-900/30 dark:text-orange-300',
   'bg-teal-200 text-teal-900 dark:bg-teal-900/30 dark:text-teal-300',
 ]
-const PROGRAM_SWATCHES = ['bg-orange-300 dark:bg-orange-700', 'bg-yellow-300 dark:bg-yellow-700', 'bg-teal-300 dark:bg-teal-700']
-const OTHERS_COLOR = 'bg-blue-200 text-blue-900 dark:bg-blue-900/30 dark:text-blue-300'
-const OTHERS_SWATCH = 'bg-blue-300 dark:bg-blue-700'
+const getColorForString = (str) => {
+  let hash = 0
+  for (let i = 0; i < (str || '').length; i++) {
+    hash = str.charCodeAt(i) + ((hash << 5) - hash)
+  }
+  return COLORS[Math.abs(hash) % COLORS.length]
+}
+
+// The Overall view is a different shape entirely: rows are ROOMS, columns
+// are grouped by meeting pattern (MW/TTH/F/SAT/SUN) and then by the actual
+// timeslot boundaries in use, and a class occupies a horizontal span of
+// columns matching how long it runs — a room-utilization board, not a
+// per-day calendar. Plain outlined cells, no color-coding/legend.
+const DAY_GROUP_ORDER = ['MW', 'TTH', 'F', 'SAT', 'SUN']
+const toMinutes = (t) => {
+  const [h, m] = t.split(':').map(Number)
+  return h * 60 + m
+}
 
 const TABS = [
   { id: 'Overall', label: 'Overall', icon: Calendar },
@@ -69,6 +75,13 @@ const TABS = [
  * Takes already-fetched data as props rather than fetching its own, so an
  * admin view can feed it an all-departments (or department-filtered) run
  * while a secretary view feeds it just their own department's run.
+ *
+ * Overall intentionally looks different from Block/Faculty/GE-Faculty/Room:
+ * Overall uses the newer folder-tab / bordered-panel / legend / auto-height
+ * calendar (rows grow when several classes stack into the same slot).
+ * Block/Faculty/GE-Faculty/Room keep the original look — a plain pill tab
+ * bar, a calendar where each class spans rows by its real duration, and no
+ * legend.
  *
  * `extraFilter` is an optional node rendered alongside the Block/Faculty/
  * Room filter dropdown — the admin view uses this slot for its "which
@@ -91,6 +104,7 @@ function ScheduleReportView({
   const [exporting, setExporting] = useState(false)
   const exportMenuRef = useRef(null)
 
+  const isOverall = activeTab === 'Overall'
   const tabs = isGEProvider ? [...TABS.slice(0, 3), { id: 'GE-Faculty', label: 'GE-Faculty', icon: Users }, TABS[3]] : TABS
 
   // Downloads a printable PDF — one page per block or per room, meant to be
@@ -154,23 +168,6 @@ function ScheduleReportView({
     filteredAssignments = assignments.filter(a => a.room === filterValue)
   }
 
-  // Overall's program->color assignment: whichever 3 programs show up most
-  // in the CURRENT filtered set get their own color; everything else falls
-  // under "Others". Recomputed whenever what's on screen changes.
-  const programColorMap = useMemo(() => {
-    if (activeTab !== 'Overall') return {}
-    const counts = {}
-    filteredAssignments.forEach(a => {
-      const p = a.program || a.block
-      if (p) counts[p] = (counts[p] || 0) + 1
-    })
-    const ranked = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([p]) => p)
-    const map = {}
-    ranked.slice(0, 3).forEach((p, i) => { map[p] = { color: PROGRAM_PALETTE[i], swatch: PROGRAM_SWATCHES[i] } })
-    return { map, hasOthers: ranked.length > 3, topPrograms: ranked.slice(0, 3) }
-  }, [filteredAssignments, activeTab])
-
-  const getProgramColor = (program) => programColorMap.map?.[program]?.color || OTHERS_COLOR
 
   const parseTime = (timeStr) => {
     // timeStr format: "MW 7:30-9:00" — the first token is a compound day
@@ -180,7 +177,7 @@ function ScheduleReportView({
     if (parts.length !== 2) return null
     const code = parts[0].toUpperCase()
     const days = DAY_EXPAND[code] || [code]
-    const [start] = parts[1].split('-')
+    const [start, end] = parts[1].split('-')
 
     const timeToRow = (t) => {
       const [h, m] = t.split(':').map(Number)
@@ -190,6 +187,7 @@ function ScheduleReportView({
     return {
       days,
       startRow: timeToRow(start) + 1, // +1 because row 1 is header
+      endRow: timeToRow(end) + 1,
     }
   }
 
@@ -205,91 +203,225 @@ function ScheduleReportView({
     ))
   ), [])
 
-  const renderCalendar = () => {
-    // Events are grouped into their starting half-hour slot (not spanned
-    // across rows by real duration) — when several classes land in the same
-    // day+slot, they stack vertically in that one cell and the row grows to
-    // fit all of them, rather than overlapping or being clipped.
-    const cells = {}
-    filteredAssignments.forEach((event, idx) => {
-      const parsed = parseTime(event.time)
-      if (!parsed) return
-      parsed.days.forEach(day => {
-        const dayCol = DAYS.indexOf(day) + 2
-        if (dayCol < 2) return
-        const key = `${dayCol}-${parsed.startRow}`
-        if (!cells[key]) cells[key] = { dayCol, startRow: parsed.startRow, events: [] }
-        cells[key].events.push({ ...event, _key: `${idx}-${day}` })
+  // --- Overall: a room-utilization board — one row per room, columns
+  // grouped by meeting pattern (MW/TTH/F/SAT/SUN) then by the actual
+  // timeslot boundaries in use that day, a class spans however many
+  // columns its real duration covers.
+  const renderOverallCalendar = () => {
+    const groupsPresent = DAY_GROUP_ORDER.filter(g =>
+      filteredAssignments.some(a => (a.time || '').split(' ')[0]?.toUpperCase() === g)
+    )
+
+    if (groupsPresent.length === 0) {
+      return <div className="p-10 text-center text-gray-400 text-sm bg-white dark:bg-[#1a1a1a]">No classes to show yet.</div>
+    }
+
+    // Every distinct start/end time within a day-group, shared across all
+    // rooms so a class's start/end always lands exactly on a column edge.
+    const boundarySets = {}
+    const roomSet = new Set()
+    filteredAssignments.forEach(a => {
+      const [code, range] = (a.time || '').split(' ')
+      if (!code || !range || !groupsPresent.includes(code)) return
+      const [start, end] = range.split('-')
+      if (!start || !end) return
+      if (!boundarySets[code]) boundarySets[code] = new Set()
+      boundarySets[code].add(start)
+      boundarySets[code].add(end)
+      if (a.room) roomSet.add(a.room)
+    })
+    const boundaries = {}
+    groupsPresent.forEach(g => {
+      boundaries[g] = [...(boundarySets[g] || [])].sort((x, y) => toMinutes(x) - toMinutes(y))
+    })
+    const rooms = [...roomSet].sort()
+
+    // Flatten every group's sub-columns into one ordered list, remembering
+    // each group's offset into that flat space.
+    let offset = 0
+    const groupInfo = {}
+    const flatColumns = []
+    groupsPresent.forEach(g => {
+      const b = boundaries[g]
+      const width = Math.max(b.length - 1, 0)
+      groupInfo[g] = { offset, width, boundaries: b }
+      for (let i = 0; i < width; i++) flatColumns.push({ group: g, label: to12Hour(b[i]) })
+      offset += width
+    })
+
+    if (rooms.length === 0 || flatColumns.length === 0) {
+      return <div className="p-10 text-center text-gray-400 text-sm bg-white dark:bg-[#1a1a1a]">No classes to show yet.</div>
+    }
+
+    const eventsByRoom = {}
+    filteredAssignments.forEach(event => {
+      const [code, range] = (event.time || '').split(' ')
+      if (!code || !range || !groupsPresent.includes(code) || !event.room) return
+      const [start, end] = range.split('-')
+      const info = groupInfo[code]
+      const startIdx = info.boundaries.indexOf(start)
+      const endIdx = info.boundaries.indexOf(end)
+      if (startIdx < 0 || endIdx <= startIdx) return
+      if (!eventsByRoom[event.room]) eventsByRoom[event.room] = []
+      eventsByRoom[event.room].push({
+        flatStart: info.offset + startIdx,
+        span: endIdx - startIdx,
+        event,
+        timeLabel: `${to12Hour(start)}-${to12Hour(end)}`
       })
     })
+    Object.values(eventsByRoom).forEach(list => list.sort((a, b) => a.flatStart - b.flatStart))
 
     return (
       <div className="overflow-x-auto bg-white dark:bg-[#1a1a1a]">
+        <table className="border-collapse text-xs" style={{ minWidth: `${140 + flatColumns.length * 90}px` }}>
+          <thead>
+            <tr>
+              <th rowSpan={2} className="border border-gray-200 dark:border-[#333] px-3 py-2 bg-gray-50 dark:bg-[#222] sticky left-0 z-10 min-w-[130px]"></th>
+              {groupsPresent.map(g => (
+                <th key={g} colSpan={groupInfo[g].width} className="border border-gray-200 dark:border-[#333] px-2 py-2 bg-gray-50 dark:bg-[#222] font-bold text-gray-700 dark:text-gray-300">
+                  {g}
+                </th>
+              ))}
+            </tr>
+            <tr>
+              {flatColumns.map((col, i) => (
+                <th key={i} className="border border-gray-200 dark:border-[#333] px-1 py-1.5 bg-gray-50 dark:bg-[#222] font-normal text-gray-500 dark:text-gray-400 min-w-[90px] whitespace-nowrap">
+                  {col.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rooms.map(room => {
+              const events = eventsByRoom[room] || []
+              const cells = []
+              let col = 0
+              let ei = 0
+              while (col < flatColumns.length) {
+                if (ei < events.length && events[ei].flatStart === col) {
+                  const e = events[ei]
+                  cells.push(
+                    <td key={col} colSpan={e.span} className="border border-gray-200 dark:border-[#333] p-1.5 align-top">
+                      <div className="leading-tight">
+                        <div className="font-bold truncate">{e.event.block}- {e.event.subject}</div>
+                        <div className="text-gray-600 dark:text-gray-400 truncate">{e.event.faculty}</div>
+                        <div className="text-gray-600 dark:text-gray-400 truncate">{e.event.block}</div>
+                        <div className="text-red-700 dark:text-red-400 font-semibold truncate">{e.timeLabel}</div>
+                      </div>
+                    </td>
+                  )
+                  col += e.span
+                  ei++
+                } else {
+                  cells.push(<td key={col} className="border border-gray-200 dark:border-[#333]" />)
+                  col++
+                }
+              }
+              return (
+                <tr key={room}>
+                  <td className="border border-gray-200 dark:border-[#333] px-3 py-2 font-bold text-gray-800 dark:text-gray-200 bg-gray-50/50 dark:bg-[#181818] sticky left-0">
+                    {room}
+                  </td>
+                  {cells}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
+  // --- Block/Faculty/GE-Faculty/Room: original look — fixed row height,
+  // each class spans rows by real duration, hash-based subject color.
+  const renderClassicCalendar = () => {
+    return (
+      <div className="border border-gray-200 dark:border-[#333] rounded-lg overflow-x-auto bg-white dark:bg-[#1a1a1a]">
         <div
           className="min-w-[800px]"
           style={{
             display: 'grid',
             gridTemplateColumns: '80px repeat(6, 1fr)',
-            gridTemplateRows: `50px repeat(${TIMES.length}, minmax(40px, auto))`
+            gridTemplateRows: `50px repeat(${TIMES.length}, 40px)`
           }}
         >
-          {/* Header */}
           <div className="border-b border-r border-gray-200 dark:border-[#333] flex items-center justify-center font-bold text-xs text-gray-500">TIME</div>
-          {DAYS.map((day, i) => (
+          {DAYS.map((day) => (
             <div key={day} className="border-b border-r border-gray-200 dark:border-[#333] flex items-center justify-center font-bold text-xs text-gray-700 dark:text-gray-300 uppercase">
               {day}
             </div>
           ))}
 
-          {/* Time Labels (Left Column) */}
           {TIMES.map((time, i) => (
             <div
               key={time}
               className="border-r border-b border-gray-100 dark:border-[#222] flex items-start justify-center pt-2 text-xs text-gray-500"
               style={{ gridColumn: 1, gridRow: i + 2 }}
             >
-              {to12Hour(time)}
+              {time}
             </div>
           ))}
 
-          {/* Grid Lines */}
           {gridLines}
 
-          {/* Event stacks — one cell per (day, starting slot), events inside stack vertically */}
-          {Object.values(cells).map(cell => (
-            <div
-              key={`${cell.dayCol}-${cell.startRow}`}
-              className="flex flex-col gap-1 p-[2px] relative z-10"
-              style={{ gridColumn: cell.dayCol, gridRow: cell.startRow }}
-            >
-              {cell.events.map(event => {
-                const colorClass = activeTab === 'Overall'
-                  ? getProgramColor(event.program || event.block)
-                  : getCategoryColor(event.category)
-                return (
-                  <div
-                    key={event._key}
-                    className={`p-2 rounded text-[11px] leading-tight shadow-sm flex flex-col justify-start overflow-hidden ${colorClass}`}
-                  >
-                    <div className="font-bold truncate">{event.block}- {event.subject}</div>
-                    <div className="opacity-80 truncate">{event.faculty}</div>
-                    <div className="opacity-80 truncate">{event.room}</div>
-                    <div className="text-red-700 dark:text-red-300 font-bold mt-1 truncate">{event.block}</div>
-                  </div>
-                )
-              })}
-            </div>
-          ))}
+          {filteredAssignments.flatMap((event, idx) => {
+            const parsed = parseTime(event.time)
+            if (!parsed) return []
+            const colorClass = getColorForString(event.subject)
+
+            return parsed.days.map(day => {
+              const dayCol = DAYS.indexOf(day) + 2
+              if (dayCol < 2) return null
+
+              return (
+                <div
+                  key={`${idx}-${day}`}
+                  className={`m-[2px] p-2 rounded text-xs leading-tight shadow-sm flex flex-col justify-start overflow-hidden ${colorClass}`}
+                  style={{
+                    gridColumn: dayCol,
+                    gridRow: `${parsed.startRow} / ${parsed.endRow}`,
+                    zIndex: 10
+                  }}
+                >
+                  <div className="font-bold truncate">{event.block} - {event.subject}</div>
+                  <div className="opacity-80 truncate">{event.faculty}</div>
+                  <div className="opacity-80 truncate">{event.room}</div>
+                  <div className="text-red-700 dark:text-red-400 font-bold mt-1 truncate">{event.block}</div>
+                </div>
+              )
+            })
+          })}
         </div>
       </div>
     )
   }
 
-  const showFilterRow = extraFilter || activeTab !== 'Overall'
+  const filterDropdown = (
+    <div className="relative">
+      <select
+        value={filterValue}
+        onChange={(e) => setFilterValue(e.target.value)}
+        className="appearance-none pl-4 pr-10 py-2.5 text-sm font-medium border border-gray-300 dark:border-[#444] rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#1a1a1a] dark:text-gray-200 shadow-sm min-w-[200px]"
+      >
+        {activeTab === 'Block' && blocks.map(b => <option key={b} value={b}>{b}</option>)}
+        {activeTab === 'Faculty' && faculties.map(f => <option key={f} value={f}>{f}</option>)}
+        {activeTab === 'GE-Faculty' && geFaculties.map(f => <option key={f} value={f}>{f}</option>)}
+        {activeTab === 'Room' && rooms.map(r => <option key={r} value={r}>{r}</option>)}
+        {activeTab === 'Block' && blocks.length === 0 && <option value="">No Blocks Found</option>}
+        {activeTab === 'Faculty' && faculties.length === 0 && <option value="">No Faculty Found</option>}
+        {activeTab === 'GE-Faculty' && geFaculties.length === 0 && <option value="">No GE Faculty Found</option>}
+        {activeTab === 'Room' && rooms.length === 0 && <option value="">No Rooms Found</option>}
+      </select>
+      <div className="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-gray-500">
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+      </div>
+    </div>
+  )
 
   return (
-    <div className="max-w-7xl mx-auto space-y-0 animate-in fade-in duration-300">
-      {/* Header */}
+    <div className="max-w-7xl mx-auto animate-in fade-in duration-300">
+      {/* Header — same for every tab */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white">{title}</h1>
@@ -333,89 +465,72 @@ function ScheduleReportView({
         </div>
       </div>
 
-      {/* Folder-style sub-tabs */}
-      <div className="flex gap-1 px-1">
-        {tabs.map(t => {
-          const isActive = activeTab === t.id
-          const Icon = t.icon
-          return (
-            <button
-              key={t.id}
-              onClick={() => setActiveTab(t.id)}
-              className={
-                isActive
-                  ? 'flex items-center gap-2 px-6 py-2.5 text-sm font-bold rounded-t-xl bg-white dark:bg-[#1a1a1a] text-red-800 dark:text-red-400 border-t-4 border-t-red-700 dark:border-t-red-500 border-x border-x-red-200 dark:border-x-red-900/40 border-b-0 relative z-10 -mb-px shadow-sm'
-                  : 'flex items-center gap-2 px-6 py-2.5 mt-1 text-sm font-medium rounded-t-xl bg-gray-100 dark:bg-[#181818] text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-[#222] transition-colors'
-              }
-            >
-              <Icon className="w-4 h-4" />
-              {t.label}
-            </button>
-          )
-        })}
-      </div>
-
-      {/* Panel — filter row, calendar grid, legend, all inside one bordered card */}
-      <div className="border border-red-200 dark:border-red-900/40 rounded-2xl rounded-tl-none bg-white dark:bg-[#1a1a1a] shadow-sm overflow-hidden relative z-0">
-        {showFilterRow && (
-          <div className="flex flex-wrap items-center gap-3 p-4 border-b border-gray-100 dark:border-[#222]">
-            {extraFilter}
-            {activeTab !== 'Overall' && (
-              <div className="relative">
-                <select
-                  value={filterValue}
-                  onChange={(e) => setFilterValue(e.target.value)}
-                  className="appearance-none pl-4 pr-10 py-2.5 text-sm font-medium border border-gray-300 dark:border-[#444] rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#1a1a1a] dark:text-gray-200 shadow-sm min-w-[200px]"
+      {isOverall ? (
+        <>
+          {/* Folder-style sub-tabs */}
+          <div className="flex gap-1 px-1">
+            {tabs.map(t => {
+              const isActive = activeTab === t.id
+              const Icon = t.icon
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setActiveTab(t.id)}
+                  className={
+                    isActive
+                      ? 'flex items-center gap-2 px-6 py-2.5 text-sm font-bold rounded-t-xl bg-white dark:bg-[#1a1a1a] text-red-800 dark:text-red-400 border-t-4 border-t-red-700 dark:border-t-red-500 border-x border-x-red-200 dark:border-x-red-900/40 border-b-0 relative z-10 -mb-px shadow-sm'
+                      : 'flex items-center gap-2 px-6 py-2.5 mt-1 text-sm font-medium rounded-t-xl bg-gray-100 dark:bg-[#181818] text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-[#222] transition-colors'
+                  }
                 >
-                  {activeTab === 'Block' && blocks.map(b => <option key={b} value={b}>{b}</option>)}
-                  {activeTab === 'Faculty' && faculties.map(f => <option key={f} value={f}>{f}</option>)}
-                  {activeTab === 'GE-Faculty' && geFaculties.map(f => <option key={f} value={f}>{f}</option>)}
-                  {activeTab === 'Room' && rooms.map(r => <option key={r} value={r}>{r}</option>)}
-                  {activeTab === 'Block' && blocks.length === 0 && <option value="">No Blocks Found</option>}
-                  {activeTab === 'Faculty' && faculties.length === 0 && <option value="">No Faculty Found</option>}
-                  {activeTab === 'GE-Faculty' && geFaculties.length === 0 && <option value="">No GE Faculty Found</option>}
-                  {activeTab === 'Room' && rooms.length === 0 && <option value="">No Rooms Found</option>}
-                </select>
-                <div className="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-gray-500">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
-                </div>
+                  <Icon className="w-4 h-4" />
+                  {t.label}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Panel — filter row + the room x time grid, inside one bordered card */}
+          <div className="border border-red-200 dark:border-red-900/40 rounded-2xl rounded-tl-none bg-white dark:bg-[#1a1a1a] shadow-sm overflow-hidden relative z-0">
+            {extraFilter && (
+              <div className="flex flex-wrap items-center gap-3 p-4 border-b border-gray-100 dark:border-[#222]">
+                {extraFilter}
               </div>
             )}
+
+            {renderOverallCalendar()}
           </div>
-        )}
+        </>
+      ) : (
+        <div className="space-y-6">
+          {/* Original pill-style sub-tabs + filter dropdown */}
+          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+            <div className="bg-white dark:bg-[#1a1a1a] p-1.5 rounded-xl border border-gray-200 dark:border-[#333] shadow-sm flex flex-wrap gap-1">
+              {tabs.map(t => {
+                const Icon = t.icon
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => setActiveTab(t.id)}
+                    className={`flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-medium transition-colors ${
+                      activeTab === t.id ? 'bg-red-800 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-[#222]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    {t.label}
+                  </button>
+                )
+              })}
+            </div>
 
-        {renderCalendar()}
+            <div className="flex items-center gap-3">
+              {extraFilter}
+              {filterDropdown}
+            </div>
+          </div>
 
-        {/* Legend */}
-        <div className="flex flex-wrap gap-x-5 gap-y-2 px-4 py-3 border-t border-gray-100 dark:border-[#222] text-xs text-gray-600 dark:text-gray-400">
-          {activeTab === 'Overall' ? (
-            <>
-              {(programColorMap.topPrograms || []).map((p, i) => (
-                <div key={p} className="flex items-center gap-1.5">
-                  <span className={`w-3 h-3 rounded-sm ${PROGRAM_SWATCHES[i]}`} />
-                  {p}
-                </div>
-              ))}
-              {programColorMap.hasOthers && (
-                <div className="flex items-center gap-1.5">
-                  <span className={`w-3 h-3 rounded-sm ${OTHERS_SWATCH}`} />
-                  Others
-                </div>
-              )}
-              {(!programColorMap.topPrograms || programColorMap.topPrograms.length === 0) && (
-                <span className="text-gray-400">No classes to show yet.</span>
-              )}
-            </>
-          ) : (
-            CATEGORY_LEGEND.map(item => (
-              <div key={item.label} className="flex items-center gap-1.5">
-                <span className={`w-3 h-3 rounded-sm ${item.swatch}`} />
-                {item.label}
-              </div>
-            ))
-          )}
+          {renderClassicCalendar()}
         </div>
-      </div>
+      )}
     </div>
   )
 }

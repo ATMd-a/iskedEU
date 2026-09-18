@@ -56,5 +56,19 @@
     "resolved_by": "ccms",
     "outcome": "applied",
     "timestamp": 1789491302.1154287
+  },
+  {
+    "block_code": "BSEMC-GD-2A",
+    "subject_code": "EMC03",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Relax specialization match",
+      "faculty": "Prof Data Science 1",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1789516326.7372823
   }
 ]

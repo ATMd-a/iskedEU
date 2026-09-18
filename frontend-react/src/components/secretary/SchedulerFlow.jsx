@@ -39,7 +39,6 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
   const [selectedBlockCurriculum, setSelectedBlockCurriculum] = useState(null)
   const [selectedBlockYear, setSelectedBlockYear] = useState(1)
   const [blocksData, setBlocksData] = useState({}) // { [program_code]: { [year]: [ { code, students } ] } }
-  const [newBlockCode, setNewBlockCode] = useState('')
 
   // --- Faculty Step ---
   const [faculty, setFaculty] = useState([])
@@ -288,29 +287,26 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
     }
   }
 
-  // Adds a block instantly from just a typed code — no modal — and persists
-  // it right away. Enrollment starts blank (0) and can be filled in via the
-  // edit icon; that's also where a block gets linked to another as its
-  // "child" (see the Major-split / GE-merge scheduling behavior).
-  const handleAddBlock = async () => {
-    const code = newBlockCode.trim()
+  // Add Block — a button opens a modal asking for the block name and its
+  // number of students together, then persists it.
+  const [showAddBlockModal, setShowAddBlockModal] = useState(false)
+  const [newBlockForm, setNewBlockForm] = useState({ code: '', students: '' })
+  const [addingBlock, setAddingBlock] = useState(false)
+
+  const handleSubmitAddBlock = async () => {
+    const code = newBlockForm.code.trim()
     if (!code) return
     const activeProgCode = selectedBlockCurriculum || activeCurriculaCodes[0]
     if (!activeProgCode) return
 
     const existing = blocksData[activeProgCode]?.[selectedBlockYear] || []
-    if (existing.some(b => b.code.toLowerCase() === code.toLowerCase())) return
+    if (existing.some(b => b.code.toLowerCase() === code.toLowerCase())) {
+      alert('A block with that name already exists for this program/year.')
+      return
+    }
 
-    const newBlock = { code, students: 0, parent_block: '' }
-    setBlocksData(prev => ({
-      ...prev,
-      [activeProgCode]: {
-        ...prev[activeProgCode],
-        [selectedBlockYear]: [...existing, newBlock]
-      }
-    }))
-    setNewBlockCode('')
-
+    const students = Number(newBlockForm.students) || 0
+    setAddingBlock(true)
     try {
       await API.post(`/dept/${dept}/blocks/manual`, {
         block_code: code,
@@ -318,76 +314,22 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
         track: '',
         year_level: selectedBlockYear,
         semester: semFilter || 1,
-        students: 0,
+        students,
         parent_block: ''
       })
+      setBlocksData(prev => ({
+        ...prev,
+        [activeProgCode]: {
+          ...prev[activeProgCode],
+          [selectedBlockYear]: [...existing, { code, students, parent_block: '' }]
+        }
+      }))
+      setNewBlockForm({ code: '', students: '' })
+      setShowAddBlockModal(false)
     } catch (err) {
       alert(err?.response?.data?.detail || 'Failed to save block')
-      setBlocksData(prev => ({
-        ...prev,
-        [activeProgCode]: {
-          ...prev[activeProgCode],
-          [selectedBlockYear]: (prev[activeProgCode]?.[selectedBlockYear] || []).filter(b => b.code !== code)
-        }
-      }))
-    }
-  }
-
-  // Quick-add: create several auto-lettered blocks (A, B, C...) in one call
-  // instead of typing/adding one code at a time — the biggest speed win for
-  // a department that just needs "4 blocks" right now and can rename or
-  // fine-tune them after.
-  const [quickAddCount, setQuickAddCount] = useState('')
-  const [quickAdding, setQuickAdding] = useState(false)
-
-  const handleQuickAddBlocks = async () => {
-    const count = parseInt(quickAddCount, 10)
-    if (!count || count < 1) return
-    const activeProgCode = selectedBlockCurriculum || activeCurriculaCodes[0]
-    if (!activeProgCode) return
-    setQuickAdding(true)
-    try {
-      const res = await API.post(`/dept/${dept}/blocks/batch`, {
-        program: activeProgCode, track: '', year_level: selectedBlockYear,
-        semester: semFilter || 1, count, students: 0
-      })
-      const newBlocks = (res.data.blocks || []).map(b => ({ code: b.block_code, students: b.students, parent_block: '' }))
-      setBlocksData(prev => ({
-        ...prev,
-        [activeProgCode]: {
-          ...prev[activeProgCode],
-          [selectedBlockYear]: [...(prev[activeProgCode]?.[selectedBlockYear] || []), ...newBlocks]
-        }
-      }))
-      setQuickAddCount('')
-    } catch (err) {
-      alert(err?.response?.data?.detail || 'Failed to add blocks')
     } finally {
-      setQuickAdding(false)
-    }
-  }
-
-  // Inline enrollment editing — no modal needed for the common case of just
-  // setting a headcount; saves on blur, and skips the API call entirely if
-  // the number didn't actually change.
-  const handleInlineEnrollmentSave = async (progCode, year, code, rawValue) => {
-    const students = Number(rawValue) || 0
-    const list = blocksData[progCode]?.[year] || []
-    const existing = list.find(b => b.code === code)
-    if (existing && existing.students === students) return
-    try {
-      await API.put(`/dept/${dept}/blocks/${encodeURIComponent(code)}`, {
-        students, parent_block: existing?.parent_block || ''
-      })
-      setBlocksData(prev => ({
-        ...prev,
-        [progCode]: {
-          ...prev[progCode],
-          [year]: (prev[progCode]?.[year] || []).map(b => b.code === code ? { ...b, students } : b)
-        }
-      }))
-    } catch (err) {
-      alert(err?.response?.data?.detail || 'Failed to update enrollment')
+      setAddingBlock(false)
     }
   }
 
@@ -749,54 +691,22 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                       </div>
 
                       <div className="p-6 flex-1 flex flex-col min-h-[300px]">
-                        <div className="flex flex-wrap justify-between items-center mb-4 gap-3">
+                        <div className="flex justify-between items-center mb-6 gap-3">
                           <h3 className="font-bold text-gray-800 dark:text-gray-200 shrink-0">Blocks</h3>
-                          <div className="flex flex-wrap gap-2">
-                            <input
-                              type="text"
-                              value={newBlockCode}
-                              onChange={e => setNewBlockCode(e.target.value)}
-                              onKeyDown={e => { if (e.key === 'Enter') handleAddBlock() }}
-                              placeholder="e.g. CSSTSE01"
-                              className="px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white focus:ring-2 focus:ring-red-500 outline-none w-36"
-                            />
-                            <button
-                              onClick={handleAddBlock}
-                              disabled={!newBlockCode.trim()}
-                              className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white w-9 h-9 rounded-lg flex items-center justify-center transition-colors shadow-sm shrink-0"
-                              title="Add block"
-                            >
-                              <Plus className="w-4 h-4" />
-                            </button>
-                            <div className="w-px bg-gray-200 dark:bg-[#333] mx-1" />
-                            <input
-                              type="number" min="1" max="26"
-                              value={quickAddCount}
-                              onChange={e => setQuickAddCount(e.target.value)}
-                              onKeyDown={e => { if (e.key === 'Enter') handleQuickAddBlocks() }}
-                              placeholder="# of blocks"
-                              className="px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white focus:ring-2 focus:ring-red-500 outline-none w-28"
-                            />
-                            <button
-                              onClick={handleQuickAddBlocks}
-                              disabled={!quickAddCount || quickAdding}
-                              className="bg-white dark:bg-[#222] border border-maroon-800 dark:border-red-400 text-maroon-800 dark:text-red-400 hover:bg-red-50 dark:hover:bg-[#2a2a2a] disabled:opacity-50 px-4 h-9 rounded-lg flex items-center gap-1.5 text-sm font-semibold transition-colors shadow-sm shrink-0 whitespace-nowrap"
-                              title="Auto-generate this many lettered blocks (A, B, C...) at once"
-                            >
-                              {quickAdding ? 'Adding…' : 'Quick Add'}
-                            </button>
-                          </div>
+                          <button
+                            onClick={() => { setNewBlockForm({ code: '', students: '' }); setShowAddBlockModal(true) }}
+                            className="bg-maroon-800 hover:bg-maroon-900 text-white px-4 h-9 rounded-lg flex items-center gap-1.5 text-sm font-semibold transition-colors shadow-sm shrink-0"
+                          >
+                            <Plus className="w-4 h-4" /> Add Block
+                          </button>
                         </div>
-                        <p className="text-xs text-gray-400 mb-4">
-                          Type a code and press + for one block, or use Quick Add to generate several at once (e.g. "4" → A, B, C, D). Enrollment is editable right in the list below.
-                        </p>
 
                         {yearBlocks.length === 0 ? (
                           <div className="flex-1 flex flex-col items-center justify-center text-center">
                             <Layers className="w-12 h-12 text-gray-300 dark:text-gray-600 mb-4" />
                             <h4 className="text-lg font-bold text-gray-900 dark:text-white mb-2">No blocks yet</h4>
                             <p className="text-gray-500 text-sm max-w-sm">
-                              No blocks added yet. Type a code and click + — or use Quick Add to create several at once.
+                              No blocks added yet. Click "Add Block" to create your first student section.
                             </p>
                           </div>
                         ) : (
@@ -805,24 +715,16 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                               <div key={idx} className="flex justify-between items-center p-4 rounded-xl border border-gray-200 dark:border-[#333] hover:border-gray-300 dark:hover:border-[#444] transition-colors">
                                 <div>
                                   <div className="font-bold text-gray-900 dark:text-white">{block.code}</div>
-                                  {block.parent_block && (
-                                    <span className="text-xs font-semibold text-maroon-800 dark:text-red-400">
-                                      linked to {block.parent_block}
-                                    </span>
-                                  )}
+                                  <div className="text-sm text-gray-500 mt-1">
+                                    {block.students || 0} students
+                                    {block.parent_block && (
+                                      <span className="ml-2 text-xs font-semibold text-maroon-800 dark:text-red-400">
+                                        linked to {block.parent_block}
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
-                                <div className="flex items-center gap-4">
-                                  <label className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400">
-                                    <input
-                                      key={block.code}
-                                      type="number" min="0"
-                                      defaultValue={block.students || 0}
-                                      onBlur={e => handleInlineEnrollmentSave(activeProgCode, selectedBlockYear, block.code, e.target.value)}
-                                      onKeyDown={e => { if (e.key === 'Enter') e.target.blur() }}
-                                      className="w-20 px-2 py-1.5 text-sm text-center border border-gray-200 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white focus:ring-2 focus:ring-red-500 outline-none"
-                                    />
-                                    students
-                                  </label>
+                                <div className="flex items-center gap-3">
                                   <button
                                     onClick={() => setEditingBlock({
                                       progCode: activeProgCode, year: selectedBlockYear,
@@ -830,7 +732,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                                       parent_block: block.parent_block || ''
                                     })}
                                     className="text-gray-400 hover:text-maroon-800 transition-colors"
-                                    title="Link to another block"
+                                    title="Edit enrollment / link"
                                   >
                                     <Edit3 className="w-4 h-4" />
                                   </button>
@@ -1372,20 +1274,76 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
         </div>
       )}
 
-      {/* Edit Block Modal — links this block to another one (used to split an
-          oversized block into a parent + child, or to mark two blocks as
-          combinable for GE subjects; see the scheduler's Major-split /
-          GE-merge behavior). Enrollment is edited inline in the list now. */}
+      {/* Add Block Modal — name + number of students, both filled in before saving */}
+      {showAddBlockModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+            <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white">Add Block</h2>
+              <button onClick={() => setShowAddBlockModal(false)} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Block Name</label>
+                <input
+                  type="text" autoFocus value={newBlockForm.code}
+                  onChange={e => setNewBlockForm(prev => ({ ...prev, code: e.target.value }))}
+                  onKeyDown={e => { if (e.key === 'Enter') handleSubmitAddBlock() }}
+                  placeholder="e.g. CSSTSE01"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Number of Students</label>
+                <input
+                  type="number" min="0" value={newBlockForm.students}
+                  onChange={e => setNewBlockForm(prev => ({ ...prev, students: e.target.value }))}
+                  onKeyDown={e => { if (e.key === 'Enter') handleSubmitAddBlock() }}
+                  placeholder="e.g. 40"
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold"
+                />
+              </div>
+            </div>
+            <div className="p-6 pt-0 flex justify-end gap-3">
+              <button onClick={() => setShowAddBlockModal(false)} className="px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222]">
+                Cancel
+              </button>
+              <button
+                onClick={handleSubmitAddBlock}
+                disabled={!newBlockForm.code.trim() || addingBlock}
+                className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-4 py-2 rounded-lg font-bold"
+              >
+                {addingBlock ? 'Adding…' : 'Add Block'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Block Modal — real enrollment + optional link to another block
+          (used to split an oversized block into a parent + child, or to
+          mark two blocks as combinable for GE subjects; see the scheduler's
+          Major-split / GE-merge behavior). */}
       {editingBlock && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
             <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white">Link {editingBlock.code}</h2>
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white">Edit {editingBlock.code}</h2>
               <button onClick={() => setEditingBlock(null)} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Number of Students</label>
+                <input
+                  type="number" min="0" value={editingBlock.students}
+                  onChange={e => setEditingBlock(prev => ({ ...prev, students: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold"
+                />
+              </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1" title="For a Major subject, a linked pair is scheduled as two separate sections. For a GE subject, they're merged into one shared class if the combined enrollment fits a room.">
                   Link to (optional)
