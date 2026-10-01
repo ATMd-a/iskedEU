@@ -13,6 +13,13 @@ const DAY_EXPAND = {
   F: ['FRIDAY'],
   SAT: ['SATURDAY'],
   SUN: ['SUNDAY'],
+  // Solo weekday codes -- PE activity subjects can land on any single
+  // weekday (once-a-week rule), not just the compound/Friday patterns
+  // above, so each needs its own one-day expansion too.
+  M: ['MONDAY'],
+  T: ['TUESDAY'],
+  W: ['WEDNESDAY'],
+  TH: ['THURSDAY'],
 }
 
 const TIMES = []
@@ -52,11 +59,12 @@ const getColorForString = (str) => {
 }
 
 // The Overall view is a different shape entirely: rows are ROOMS, columns
-// are grouped by meeting pattern (MW/TTH/F/SAT/SUN) and then by the actual
-// timeslot boundaries in use, and a class occupies a horizontal span of
-// columns matching how long it runs — a room-utilization board, not a
-// per-day calendar. Plain outlined cells, no color-coding/legend.
-const DAY_GROUP_ORDER = ['MW', 'TTH', 'F', 'SAT', 'SUN']
+// are grouped by meeting pattern (MW/TTH/F/SAT/SUN, plus the solo weekday
+// codes M/T/W/TH that PE's once-a-week rule can produce) and then by the
+// actual timeslot boundaries in use, and a class occupies a horizontal
+// span of columns matching how long it runs — a room-utilization board,
+// not a per-day calendar. Plain outlined cells, no color-coding/legend.
+const DAY_GROUP_ORDER = ['MW', 'TTH', 'M', 'T', 'W', 'TH', 'F', 'SAT', 'SUN']
 const toMinutes = (t) => {
   const [h, m] = t.split(':').map(Number)
   return h * 60 + m
@@ -370,6 +378,15 @@ function ScheduleReportView({
             if (!parsed) return []
             const colorClass = getColorForString(event.subject)
 
+            // Each grid row is a 30-min slot (40px tall). The box below
+            // packs up to 4 text lines, which only fits when the event
+            // spans at least ~3 rows (1.5hrs) -- a short 30/60-min event
+            // showing all 4 unconditionally would overflow the box height
+            // and get clipped mid-line by overflow-hidden, which reads as
+            // garbled/corrupted text rather than a clean truncation. Show
+            // fewer lines the shorter the slot instead.
+            const rowSpan = parsed.endRow - parsed.startRow
+
             return parsed.days.map(day => {
               const dayCol = DAYS.indexOf(day) + 2
               if (dayCol < 2) return null
@@ -385,9 +402,9 @@ function ScheduleReportView({
                   }}
                 >
                   <div className="font-bold truncate">{event.block} - {event.subject}</div>
-                  <div className="opacity-80 truncate">{event.faculty}</div>
-                  <div className="opacity-80 truncate">{event.room}</div>
-                  <div className="text-red-700 dark:text-red-400 font-bold mt-1 truncate">{event.block}</div>
+                  {rowSpan >= 2 && <div className="opacity-80 truncate">{event.faculty}</div>}
+                  {rowSpan >= 3 && <div className="opacity-80 truncate">{event.room}</div>}
+                  {rowSpan >= 4 && <div className="text-red-700 dark:text-red-400 font-bold mt-1 truncate">{event.block}</div>}
                 </div>
               )
             })

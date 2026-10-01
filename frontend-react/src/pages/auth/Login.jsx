@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import API from '../../api'
-import { GraduationCap, Zap, Moon, Sun } from 'lucide-react'
+import { Moon, Sun } from 'lucide-react'
+import logo from '../../assets/logoisked.png'
 
 export default function Login() {
   const [username, setUsername] = useState('')
@@ -89,10 +90,7 @@ export default function Login() {
         {/* Left Section: Branding & Features */}
         <div className="w-full md:w-[55%] p-12 md:pl-24 md:pr-12 flex flex-col justify-center">
           <div className="mb-12 flex items-center">
-            <GraduationCap className="w-8 h-8 mr-2 text-yellow-500" />
-            <span className="text-4xl font-bold tracking-tight text-orange-400">Isked</span>
-            <Zap className="w-8 h-8 text-yellow-500 mx-1" fill="currentColor" />
-            <span className="text-4xl font-bold tracking-tight text-red-800 dark:text-red-700">EU</span>
+            <img src={logo} alt="IskedEU Logo" className="h-14 w-auto object-contain" />
           </div>
 
           <h1 className="text-5xl md:text-6xl font-bold text-black dark:text-white mb-6 uppercase tracking-tight">

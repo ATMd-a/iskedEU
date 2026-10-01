@@ -6,7 +6,11 @@ export default function BlocksTab({ dept }) {
   const [blocks, setBlocks] = useState([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
+  const [semesterFilter, setSemesterFilter] = useState('all')
   const [showAddModal, setShowAddModal] = useState(false)
+  const [showEditModal, setShowEditModal] = useState(false)
+  const [editingBlock, setEditingBlock] = useState(null)
+  const [editFormData, setEditFormData] = useState({ students: '', parent_block: '' })
 
   const [formData, setFormData] = useState({
     block_code: '',
@@ -70,8 +74,48 @@ export default function BlocksTab({ dept }) {
     }
   }
 
+  const openEditModal = (block) => {
+    setEditingBlock(block)
+    setEditFormData({ students: block.students ?? '', parent_block: block.parent_block || '' })
+    setShowEditModal(true)
+  }
+
+  const handleEditBlock = async (e) => {
+    e.preventDefault()
+    try {
+      // A block_code isn't unique on its own — the same code has one row
+      // per semester (e.g. "BSCRIM-1A" for sem 1 and sem 2), so the
+      // semester has to be passed to update the right one.
+      await API.put(`/dept/${dept}/blocks/${editingBlock.block_code}`, {
+        students: parseInt(editFormData.students, 10) || 0,
+        parent_block: editFormData.parent_block
+      }, { params: { semester: editingBlock.semester } })
+      setShowEditModal(false)
+      setEditingBlock(null)
+      fetchBlocks()
+    } catch (err) {
+      console.error("Failed to update block:", err)
+      alert(err?.response?.data?.detail || "Failed to update block.")
+    }
+  }
+
+  const handleDeleteBlock = async (block) => {
+    if (!window.confirm(`Delete block "${block.block_code}" (Semester ${block.semester})? This cannot be undone.`)) return;
+    try {
+      // Same reasoning as edit above — without the semester this would
+      // delete every row sharing that code, wiping both semesters' blocks
+      // at once.
+      await API.delete(`/dept/${dept}/blocks/${block.block_code}`, { params: { semester: block.semester } })
+      fetchBlocks()
+    } catch (err) {
+      console.error("Failed to delete block:", err)
+      alert(err?.response?.data?.detail || "Failed to delete block.")
+    }
+  }
+
   const filteredBlocks = blocks.filter(b => {
     if (searchQuery && !b.block_code.toLowerCase().includes(searchQuery.toLowerCase()) && !b.program.toLowerCase().includes(searchQuery.toLowerCase())) return false
+    if (semesterFilter !== 'all' && String(b.semester) !== semesterFilter) return false
     return true
   })
 
@@ -83,7 +127,7 @@ export default function BlocksTab({ dept }) {
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [searchQuery])
+  }, [searchQuery, semesterFilter])
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
@@ -130,6 +174,15 @@ export default function BlocksTab({ dept }) {
               className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
             />
           </div>
+          <select
+            value={semesterFilter}
+            onChange={(e) => setSemesterFilter(e.target.value)}
+            className="px-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
+          >
+            <option value="all">All Semesters</option>
+            <option value="1">Semester 1</option>
+            <option value="2">Semester 2</option>
+          </select>
         </div>
 
         {/* Table */}
@@ -171,10 +224,10 @@ export default function BlocksTab({ dept }) {
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.students}</td>
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.parent_block}</td>
                     <td className="px-6 py-4 flex justify-center gap-3">
-                      <button className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition">
+                      <button onClick={() => openEditModal(d)} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition">
                         <Pencil className="w-4 h-4" />
                       </button>
-                      <button className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition">
+                      <button onClick={() => handleDeleteBlock(d)} className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
@@ -263,6 +316,34 @@ export default function BlocksTab({ dept }) {
                   <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Parent Block</label>
                   <input type="text" placeholder="Optional" value={formData.parent_block} onChange={e => setFormData({ ...formData, parent_block: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
                 </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Block Modal */}
+      {showEditModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col">
+            <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Edit Block — {editingBlock?.block_code}</h2>
+              <button onClick={() => { setShowEditModal(false); setEditingBlock(null) }} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleEditBlock} className="p-8 space-y-6">
+              <div>
+                <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Number of Students</label>
+                <input required type="number" min="0" value={editFormData.students} onChange={e => setEditFormData({ ...editFormData, students: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Parent Block</label>
+                <input type="text" placeholder="Optional — links this block to another" value={editFormData.parent_block} onChange={e => setEditFormData({ ...editFormData, parent_block: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <button type="button" onClick={() => { setShowEditModal(false); setEditingBlock(null) }} className="px-5 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222] transition-colors">Cancel</button>
+                <button type="submit" className="px-5 py-2 bg-maroon-800 hover:bg-maroon-900 text-white rounded-lg font-bold shadow-sm transition-colors">Save</button>
               </div>
             </form>
           </div>

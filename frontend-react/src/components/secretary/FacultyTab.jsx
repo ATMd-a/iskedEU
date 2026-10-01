@@ -8,8 +8,14 @@ export default function FacultyTab({ dept, isGEProvider }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
+  const [showEditModal, setShowEditModal] = useState(false)
+  const [editingFaculty, setEditingFaculty] = useState(null)
   const [facultyView, setFacultyView] = useState('own') // 'own' | 'ge' — two separate rosters, never merged
   const fileInputRef = useRef(null)
+
+  const emptyFacultyForm = { faculty_code: '', name: '', specialization: '', type: 'fulltime', max_load: '' }
+  const [formData, setFormData] = useState(emptyFacultyForm)
+  const [editFormData, setEditFormData] = useState(emptyFacultyForm)
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1)
@@ -59,6 +65,65 @@ export default function FacultyTab({ dept, isGEProvider }) {
     } catch (err) {
       console.error("Failed to delete faculty:", err)
       alert("Failed to delete faculty.")
+    }
+  }
+
+  const handleAddFaculty = async (e) => {
+    e.preventDefault()
+    try {
+      await API.post(`/dept/${dept}/faculty`, {
+        faculty_code: formData.faculty_code,
+        name: formData.name,
+        specialization: formData.specialization.split(',').map(s => s.trim()).filter(Boolean),
+        type: formData.type,
+        max_load: formData.max_load ? parseInt(formData.max_load, 10) : null
+      }, { params: { pool: facultyView } })
+      setShowAddModal(false)
+      setFormData(emptyFacultyForm)
+      fetchFaculty()
+    } catch (err) {
+      console.error("Failed to add faculty:", err)
+      alert(err?.response?.data?.detail || "Failed to add faculty.")
+    }
+  }
+
+  const openEditModal = (f) => {
+    setEditingFaculty(f)
+    setEditFormData({
+      faculty_code: f.faculty_code,
+      name: f.name,
+      specialization: (f.specialization || []).join(', '),
+      type: f.type || 'fulltime',
+      max_load: f.max_load ?? ''
+    })
+    setShowEditModal(true)
+  }
+
+  const handleEditFaculty = async (e) => {
+    e.preventDefault()
+    try {
+      await API.put(`/dept/${dept}/faculty/${editingFaculty.faculty_code}`, {
+        specialization: editFormData.specialization.split(',').map(s => s.trim()).filter(Boolean),
+        type: editFormData.type,
+        max_load: editFormData.max_load ? parseInt(editFormData.max_load, 10) : null
+      }, { params: { pool: facultyView } })
+      setShowEditModal(false)
+      setEditingFaculty(null)
+      fetchFaculty()
+    } catch (err) {
+      console.error("Failed to update faculty:", err)
+      alert(err?.response?.data?.detail || "Failed to update faculty.")
+    }
+  }
+
+  const handleDeleteFaculty = async (f) => {
+    if (!window.confirm(`Delete faculty "${f.name}"? This cannot be undone.`)) return;
+    try {
+      await API.delete(`/dept/${dept}/faculty/${f.faculty_code}`, { params: { pool: facultyView } })
+      fetchFaculty()
+    } catch (err) {
+      console.error("Failed to delete faculty:", err)
+      alert(err?.response?.data?.detail || "Failed to delete faculty.")
     }
   }
 
@@ -182,10 +247,10 @@ export default function FacultyTab({ dept, isGEProvider }) {
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">Active</td>
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.type}</td>
                     <td className="px-6 py-4 flex justify-center gap-3">
-                      <button className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition">
+                      <button onClick={() => openEditModal(d)} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition">
                         <Pencil className="w-4 h-4" />
                       </button>
-                      <button className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition">
+                      <button onClick={() => handleDeleteFaculty(d)} className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
@@ -247,6 +312,90 @@ export default function FacultyTab({ dept, isGEProvider }) {
                 />
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Faculty Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-xl w-full max-w-lg border border-gray-200 dark:border-[#333]">
+            <div className="flex justify-between items-center p-6 border-b border-gray-200 dark:border-[#333]">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Add Faculty</h2>
+              <button onClick={() => { setShowAddModal(false); setFormData(emptyFacultyForm) }} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleAddFaculty} className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Faculty Code</label>
+                <input required type="text" value={formData.faculty_code} onChange={e => setFormData({ ...formData, faculty_code: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. F001" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Name</label>
+                <input required type="text" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. Prof Juan Dela Cruz" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Specialization</label>
+                <input type="text" value={formData.specialization} onChange={e => setFormData({ ...formData, specialization: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. python, programming" />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Type</label>
+                  <select value={formData.type} onChange={e => setFormData({ ...formData, type: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white">
+                    <option value="fulltime">Full-time</option>
+                    <option value="parttime">Part-time</option>
+                    <option value="Contractual">Contractual</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Max Load</label>
+                  <input type="number" min="0" value={formData.max_load} onChange={e => setFormData({ ...formData, max_load: e.target.value })} disabled={formData.type === 'fulltime' || formData.type === 'parttime'} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white disabled:opacity-50" placeholder={formData.type === 'fulltime' || formData.type === 'parttime' ? 'Set automatically' : 'e.g. 24'} />
+                </div>
+              </div>
+              <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-[#333]">
+                <button type="button" onClick={() => { setShowAddModal(false); setFormData(emptyFacultyForm) }} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#222] rounded-lg transition">Cancel</button>
+                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm">Save Faculty</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Faculty Modal */}
+      {showEditModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-xl w-full max-w-lg border border-gray-200 dark:border-[#333]">
+            <div className="flex justify-between items-center p-6 border-b border-gray-200 dark:border-[#333]">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Edit Faculty — {editingFaculty?.name}</h2>
+              <button onClick={() => { setShowEditModal(false); setEditingFaculty(null) }} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleEditFaculty} className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Specialization</label>
+                <input type="text" value={editFormData.specialization} onChange={e => setEditFormData({ ...editFormData, specialization: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. python, programming" />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Type</label>
+                  <select value={editFormData.type} onChange={e => setEditFormData({ ...editFormData, type: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white">
+                    <option value="fulltime">Full-time</option>
+                    <option value="parttime">Part-time</option>
+                    <option value="Contractual">Contractual</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Max Load</label>
+                  <input type="number" min="0" value={editFormData.max_load} onChange={e => setEditFormData({ ...editFormData, max_load: e.target.value })} disabled={editFormData.type === 'fulltime' || editFormData.type === 'parttime'} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white disabled:opacity-50" placeholder={editFormData.type === 'fulltime' || editFormData.type === 'parttime' ? 'Set automatically' : 'e.g. 24'} />
+                </div>
+              </div>
+              <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-[#333]">
+                <button type="button" onClick={() => { setShowEditModal(false); setEditingFaculty(null) }} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#222] rounded-lg transition">Cancel</button>
+                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm">Save Changes</button>
+              </div>
+            </form>
           </div>
         </div>
       )}

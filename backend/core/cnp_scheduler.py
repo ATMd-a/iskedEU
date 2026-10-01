@@ -7,73 +7,210 @@ from agents.faculty_agent import bid
 from agents.subject_agent import SubjectAgent
 from agents.room_agent import RoomAgent
 
-from core.csp import CSP
-from core.heuristics import score_slot
+from core.csp import CSP, ROTC_NSTP_CODES, PE_CODES
+from core.heuristics import score_slot, COMPOUND_DAYS
 from core.models import Assignment, TimeRange
 from core.builder import ordered_rooms_for_subject, ordered_faculty_for_subject
 
 
-TIMESLOTS_BY_DAY = {
-    "MW": [
-        ("MW", "06:00", "07:30"), ("MW", "07:30", "09:00"),
-        ("MW", "09:00", "10:30"), ("MW", "10:30", "12:00"),
-        ("MW", "13:00", "14:30"), ("MW", "14:30", "16:00"),
-        ("MW", "16:00", "18:00"), ("MW", "18:00", "20:00"),
-    ],
-    "TTH": [
-        ("TTH", "06:00", "07:30"), ("TTH", "07:30", "09:00"),
-        ("TTH", "09:00", "10:30"), ("TTH", "10:30", "12:00"),
-        ("TTH", "13:00", "14:30"), ("TTH", "14:30", "16:00"),
-        ("TTH", "16:00", "18:00"), ("TTH", "18:00", "20:00"),
-    ],
-    "F": [
-        ("F", "06:00", "07:30"), ("F", "07:30", "09:00"),
-        ("F", "09:00", "10:30"), ("F", "10:30", "12:00"),
-        ("F", "13:00", "14:30"), ("F", "14:30", "16:00"),
-        ("F", "16:00", "18:00"), ("F", "18:00", "20:00"),
-    ],
-    "SAT": [
-        ("SAT", "06:00", "07:30"), ("SAT", "07:30", "09:00"),
-        ("SAT", "09:00", "10:30"), ("SAT", "10:30", "12:00"),
-        ("SAT", "13:00", "14:30"), ("SAT", "14:30", "16:00"),
-        ("SAT", "16:00", "18:00"),
-    ],
-    "SUN": [
-        ("SUN", "07:30", "09:00"), ("SUN", "09:00", "10:30"),
-        ("SUN", "10:30", "12:00"), ("SUN", "13:00", "14:30"),
-        ("SUN", "14:30", "16:00"),
-    ],
+# A faculty member's teaching day (earliest start to latest end, on any one
+# real weekday) shouldn't sprawl across the whole day -- e.g. a 7:00 start
+# should be done by 15:00, not stretch to a 19:00 evening class with dead
+# time in between. Soft preference like the GE/Major day-cluster rule
+# above: _schedule_one's Step 3 tries hard to keep every faculty within
+# this span, but falls back to violating it rather than manufacturing a
+# fresh NO_FACULTY_AVAILABLE conflict when no compliant option exists.
+FACULTY_MAX_DAY_SPAN_MINUTES = 8 * 60
+
+
+# Each day pattern's operating window — how early a meeting can start and
+# how late it can end. No class starts before 07:30 on any day; weekday
+# patterns run until 20:00, Saturday/Sunday close earlier. Solo weekday
+# codes (M/T/W/TH) are listed alongside their compound-pattern counterparts
+# because the PE and 1-unit-subject once-a-week rules generate timeslots
+# one solo day at a time (see get_timeslots_for_subject) -- without an
+# entry here they'd silently fall back to generate_timeslots_for_day()'s
+# default window instead of this one.
+DAY_WINDOWS = {
+    "MW": ("07:30", "20:00"),
+    "TTH": ("07:30", "20:00"),
+    "F": ("07:30", "20:00"),
+    "M": ("07:30", "20:00"),
+    "T": ("07:30", "20:00"),
+    "W": ("07:30", "20:00"),
+    "TH": ("07:30", "20:00"),
+    "SAT": ("07:30", "18:00"),
+    "SUN": ("07:30", "16:00"),
 }
 
-DEFAULT_TIMESLOTS = (
-    TIMESLOTS_BY_DAY["MW"] +
-    TIMESLOTS_BY_DAY["TTH"] +
-    TIMESLOTS_BY_DAY["F"]
-)
+# MW/TTH meet on both constituent days each week; every other pattern meets
+# once. This is what turns a subject's total weekly units into a per-meeting
+# duration: units=3 on MW -> 1.5h x 2 meetings = 3h/week; units=3 on F ->
+# one 3h sitting.
+_MEETINGS_PER_WEEK = {"MW": 2, "TTH": 2, "F": 1, "SAT": 1, "SUN": 1}
+
+_LUNCH_START_MIN = 12 * 60
+_LUNCH_END_MIN = 13 * 60
+_STEP_MINUTES = 30
+_DEFAULT_UNITS = 3  # fallback for subjects with missing/zero units data
+
+# Dwarfs score_slot()'s normal few-points range so a block's GE/Major day
+# preference always wins the ordering, while remaining a soft preference
+# (not a hard filter) -- the "wrong" day is still picked if it's ever the
+# only option with a valid room+faculty.
+_DAY_CLUSTER_MISMATCH_PENALTY = 1000
+
+
+def _time_to_minutes(t):
+    h, m = map(int, t.split(":"))
+    return h * 60 + m
+
+
+def _minutes_to_time(m):
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def generate_timeslots_for_day(day_code, units):
+    """
+    Builds every candidate (day, start, end) slot for one day pattern where
+    the meeting is exactly as long as the subject's units require it to be
+    — not a fixed 1.5h/2h table lookup. A slot's length = (units hours,
+    total per week) / (how many days that pattern meets per week), rounded
+    to a clean 30-min boundary. Candidates are generated every 30 minutes
+    across the pattern's operating window so score_slot() still has several
+    real options to rank (time-of-day preference, gap minimization) — this
+    only changes how long each candidate class runs, not the scheduler's
+    ability to pick a good time for it.
+    """
+    meetings = _MEETINGS_PER_WEEK.get(day_code, 1)
+    total_minutes = round((units or _DEFAULT_UNITS) * 60)
+    per_meeting = max(_STEP_MINUTES, round(total_minutes / meetings / _STEP_MINUTES) * _STEP_MINUTES)
+
+    window_start, window_end = DAY_WINDOWS.get(day_code, ("07:30", "20:00"))
+    start_min = _time_to_minutes(window_start)
+    end_min = _time_to_minutes(window_end)
+
+    slots = []
+    t = start_min
+    while t + per_meeting <= end_min:
+        slot_end = t + per_meeting
+        # A meeting can't straddle the lunch break — it has to fit entirely
+        # before or entirely after it.
+        if not (t < _LUNCH_END_MIN and slot_end > _LUNCH_START_MIN):
+            slots.append((day_code, _minutes_to_time(t), _minutes_to_time(slot_end)))
+        t += _STEP_MINUTES
+    return slots
 
 
 def is_ge_subject(subject):
     return (subject.priority or "").strip().lower() == "ge"
 
 
+# Subjects with their own hardcoded day rule (ROTC/NSTP's fixed Saturday
+# slot, PE's once-a-week weekday rule, any 1-unit subject's once-a-week
+# weekday rule) don't participate in the GE-day/Major-day split below --
+# they already have a fixed day story of their own.
+def _is_day_cluster_exempt(subject):
+    return subject.code in ROTC_NSTP_CODES or subject.code in PE_CODES or subject.units == 1
+
+
+def _block_day_preference(block_subjects):
+    """
+    A block whose curriculum mixes GE and Major subjects gets one weekday
+    pattern reserved for GE and a different one reserved for Major, so the
+    week reads as "a day full of GE, a day full of majors" -- a block with
+    only one of the two categories (all-GE, or no GE at all) gets no
+    preference here, i.e. full freedom across MW/TTH/F as before.
+    """
+    clusterable = [s for s in block_subjects if s.requires_scheduling and not _is_day_cluster_exempt(s)]
+    has_ge = any(is_ge_subject(s) for s in clusterable)
+    has_major = any(not is_ge_subject(s) for s in clusterable)
+    if has_ge and has_major:
+        return {"major": "MW", "ge": "TTH"}
+    return None
+
+
+def _lecture_lab_pairs(block_subjects):
+    """
+    Detects lecture/lab pairs within one block's curriculum that share a
+    base code, e.g. "ACHM1101" (lecture) + "ACHM1101L" (lab), or "HIS101" +
+    "HIS101L" -- really one course split into two class types, so both
+    halves must land with the same instructor. Returns a dict covering
+    both directions ({lecture_code: lab_code, lab_code: lecture_code}) so
+    whichever half is scheduled first can be looked up from the other.
+    """
+    codes = {s.code for s in block_subjects}
+    pairs = {}
+    for code in codes:
+        if code.endswith("L") and len(code) > 1:
+            base = code[:-1]
+            if base in codes:
+                pairs[code] = base
+                pairs[base] = code
+    return pairs
+
+
 def get_timeslots_for_subject(subject, dept_config, pattern):
     """
     Returns allowed timeslots for a subject based on:
+    - ROTC/NSTP hardcoded Saturday 7:30-12:00 (see ROTC_NSTP_CODES)
+    - PE hardcoded once-a-week, full duration, weekday-only (see PE_CODES)
+    - 1-unit subjects hardcoded to once-a-week, full 1-hour sitting
     - SAT/SUN override (secretary-marked subjects)
     - lecture/lab split pattern (admin-assigned)
     - standard fallback (MW + TTH + F)
+    Every candidate's duration is derived from the subject's units (see
+    generate_timeslots_for_day) rather than a fixed table, so a 3-unit
+    subject always totals 3 hours/week and a 5-unit subject 5 hours/week,
+    regardless of which day pattern it lands on.
     """
     code = subject.code
     subject_type = (subject.subject_type or "lecture").strip().lower()
+    units = subject.units
+
+    # NROTC/NSTP are a hardcoded special case, not the units-based duration
+    # every other subject gets: they're mandated GE requirements taught as
+    # one shared Saturday formation, always in exactly the same 7:30-12:00
+    # window regardless of unit count -- see ROTC_NSTP_CODES in core/csp.py
+    # for the matching room/block double-booking exemption that lets many
+    # blocks' sections co-occur in the gym during that window.
+    if code in ROTC_NSTP_CODES:
+        return [("SAT", "07:30", "12:00")]
+
+    # PE activity subjects (see PE_CODES in core/csp.py) are the second
+    # hardcoded special case: exactly one meeting a week, the full
+    # unit-derived duration in a single sitting -- never split across two
+    # days like the standard MW/TTH compound patterns -- and only on a
+    # weekday. generate_timeslots_for_day() already treats an unrecognized
+    # day code as a single weekly meeting by default, so a solo "M"/"T"/
+    # "W"/"TH"/"F" code naturally produces one full-duration slot per day
+    # without needing any table changes.
+    if code in PE_CODES:
+        slots = []
+        for day in ("M", "T", "W", "TH", "F"):
+            slots.extend(generate_timeslots_for_day(day, units))
+        return slots
+
+    # Third hardcoded rule: any 1-unit subject meets exactly once a week
+    # for the full hour, never split into two 30-min sittings. The
+    # standard MW/TTH compound patterns below both meet twice a week, so
+    # a 1-unit subject landing on one of them would otherwise get sliced
+    # into two 30-min halves (1 unit = 60 min / 2 meetings = 30 min each)
+    # instead of one real 1-hour class.
+    if units == 1:
+        slots = []
+        for day in ("M", "T", "W", "TH", "F"):
+            slots.extend(generate_timeslots_for_day(day, units))
+        return slots
 
     sat_subjects = dept_config.get("saturday_subjects", [])
     sun_subjects = dept_config.get("sunday_subjects", [])
 
     # SAT/SUN overrides take priority over everything
     if code in sat_subjects:
-        return TIMESLOTS_BY_DAY["SAT"]
+        return generate_timeslots_for_day("SAT", units)
     if code in sun_subjects:
-        return TIMESLOTS_BY_DAY["SUN"]
+        return generate_timeslots_for_day("SUN", units)
 
     if pattern == "lecture_lab_split":
         is_lab = subject_type in ("laboratory", "lab")
@@ -85,21 +222,53 @@ def get_timeslots_for_subject(subject, dept_config, pattern):
 
     slots = []
     for day in allowed_days:
-        slots.extend(TIMESLOTS_BY_DAY.get(day, []))
-    return slots if slots else DEFAULT_TIMESLOTS
+        slots.extend(generate_timeslots_for_day(day, units))
+    return slots if slots else generate_timeslots_for_day("F", units)
+
+
+def _faculty_day_span_violation(faculty, slot_time, state):
+    """
+    Would adding slot_time push this faculty's day span -- earliest start to
+    latest end, on whichever real weekday(s) the slot touches -- beyond
+    FACULTY_MAX_DAY_SPAN_MINUTES? Checked per real weekday (a slot on "MW"
+    is checked against Monday's existing assignments and Wednesday's
+    separately), same expansion csp.py's own availability check uses.
+    """
+    existing = state["faculty"].get(faculty.faculty_code, [])
+    cand_days = set(COMPOUND_DAYS.get(slot_time.day, [slot_time.day]))
+    cand_start, cand_end = _time_to_minutes(slot_time.start), _time_to_minutes(slot_time.end)
+
+    for day in cand_days:
+        day_start, day_end = cand_start, cand_end
+        for a in existing:
+            a_days = set(COMPOUND_DAYS.get(a.time.day, [a.time.day]))
+            if day not in a_days:
+                continue
+            day_start = min(day_start, _time_to_minutes(a.time.start))
+            day_end = max(day_end, _time_to_minutes(a.time.end))
+        if day_end - day_start > FACULTY_MAX_DAY_SPAN_MINUTES:
+            return True
+    return False
 
 
 def _schedule_one(block, subject, ordered_faculty, ordered_rooms, timeslots, state,
-                   blocks_context, trace, conflicts, subject_dept, subject_agent, room_agent,
+                   trace, conflicts, subject_dept, room_agent,
                    record_conflict=True):
     """
-    Runs the bid -> winner-selection -> best room/timeslot search for exactly
-    one (block, subject) pair, and — on success — records it into `state`
-    and returns the winning Assignment. Extracted so it can be reused for a
-    plain single-block subject, a linked child scheduled independently, and
-    a linked-pair GE merge attempt (called once against a transient
-    combined-enrollment block) without duplicating this search three times.
+    Room/timeslot first, faculty last: finds the best-scoring valid
+    room+timeslot for this (block, subject) pair WITHOUT reference to any
+    specific faculty member, then — only once that slot is fixed — picks
+    the highest-utility faculty (specialization overlap + fair-load
+    discount, same formula as before) who's actually free at that exact
+    slot. On success, records it into `state` and returns the winning
+    Assignment. Extracted so it can be reused for a plain single-block
+    subject, a linked child scheduled independently, and a linked-pair GE
+    merge attempt (called once against a transient combined-enrollment
+    block) without duplicating this search three times.
     """
+    # --- Step 1: who could even teach this subject, roster-wide? A cheap,
+    # slot-independent fact — if nobody has the right specialization at
+    # all, there's no point enumerating rooms/timeslots.
     bids = []
     for f in ordered_faculty:
         b = bid(f, subject)
@@ -124,70 +293,151 @@ def _schedule_one(block, subject, ordered_faculty, ordered_rooms, timeslots, sta
             })
         return None
 
-    winner = subject_agent.select_winner(list(bids), subject)
-    bids = [winner] + [b for b in bids if b is not winner] if winner else bids
+    # Cross-department teaching is allowed (ordered_faculty already includes
+    # every department's roster), but a faculty member's own department must
+    # always outrank an outsider regardless of utility score — an own-dept
+    # bid, however marginal, is tried against every candidate slot before
+    # any other-dept bid gets a turn. Only when no own-dept bidder can take
+    # the subject (no bid at all, or none free at any valid slot) does an
+    # other-dept faculty member ever end up teaching it.
+    bids.sort(key=lambda x: (x["faculty"].dept_code == subject_dept, x["utility"]), reverse=True)
 
-    trace.append({
-        "event": "CNP_WINNER_SELECTED",
-        "block": block.block_code,
-        "subject": subject.code,
-        "faculty": winner["faculty"].faculty_code if winner else None,
-        "faculty_name": winner["faculty"].name if winner else None,
-        "utility": winner["utility"] if winner else None,
-        "rationale": winner.get("selection_rationale") if winner else None
-    })
+    # --- Step 2: enumerate every valid room+timeslot for this subject/block,
+    # entirely independent of which faculty ends up teaching it. Scored the
+    # same way as before (time-of-day preference, same-day gap avoidance).
+    candidate_slots = []
+    for room in ordered_rooms:
+        if not room_agent.is_valid(room, subject, block, subject_dept):
+            continue
+        for day, start, end in timeslots:
+            slot_time = TimeRange(day, start, end)
+            valid, _ = CSP.validate_room_time(subject, room, block, slot_time, state)
+            if not valid:
+                continue
+            score = score_slot(
+                subject, room, slot_time,
+                state["block"].get(block.block_code, [])
+            )
+            # Soft preference, not a hard filter: a slot on the "wrong" day
+            # for this block's GE/Major split is still usable if it's ever
+            # the only option (e.g. the preferred day is fully booked) --
+            # this penalty just makes every same-day slot get tried first,
+            # since score_slot() sorts ascending (lower = better) and this
+            # dwarfs the normal few-points scoring range.
+            day_pref = state["block_day_pref"].get(block.block_code)
+            if day_pref:
+                preferred_day = day_pref["ge" if is_ge_subject(subject) else "major"]
+                if slot_time.day != preferred_day:
+                    score += _DAY_CLUSTER_MISMATCH_PENALTY
+            candidate_slots.append((score, room, slot_time))
 
-    for b in bids:
-        faculty = b["faculty"]
-        best_candidate = None
-        best_score = float("inf")
+    if not candidate_slots:
+        if record_conflict:
+            conflicts.append({
+                "block": block.block_code,
+                "subject": subject.code,
+                "reason": "NO_VALID_SLOT"
+            })
+        return None
 
-        for room in ordered_rooms:
-            if not room_agent.is_valid(room, subject, block, subject_dept):
+    candidate_slots.sort(key=lambda x: x[0])
+
+    def _commit(faculty, room, slot_time, b, rationale):
+        candidate = Assignment(
+            faculty=faculty, subject=subject, room=room, time=slot_time, block=block
+        )
+        state["faculty"].setdefault(faculty.faculty_code, []).append(candidate)
+        state["room"].setdefault(room.room_code, []).append(candidate)
+        state["block"].setdefault(block.block_code, []).append(candidate)
+        # Accumulate load for the rest of THIS run — previously never
+        # updated, which silently neutered both the hard overload cap in
+        # CSP.validate and the load-based bid discount, letting one
+        # faculty member absorb far more than their fair share before
+        # anyone else got a look-in.
+        faculty.current_load += subject.units
+        SYSTEM_METRICS["assignments"] += 1
+
+        # Fired here (at actual commit time, with the real winner) rather
+        # than at bid-sort time — the AI Insights panel renders this
+        # event as fact, and under room-first ordering the highest
+        # utility bidder isn't always who ends up with the slot.
+        trace.append({
+            "event": "CNP_WINNER_SELECTED",
+            "block": block.block_code,
+            "subject": subject.code,
+            "faculty": faculty.faculty_code,
+            "faculty_name": faculty.name,
+            "utility": b["utility"],
+            "rationale": rationale
+        })
+        return candidate
+
+    # --- Step 3: walk slots best-first, faculty utility-first, take the
+    # first (room, time, faculty) combination that actually holds up AND
+    # keeps this faculty's day compact. A combination that would blow a
+    # faculty's day span is remembered as a fallback but not taken
+    # immediately — every other slot/faculty pairing gets first crack, so
+    # the span cap only actually gets violated when nothing else works.
+    fallback = None
+    for score, room, slot_time in candidate_slots:
+        for b in bids:
+            faculty = b["faculty"]
+            valid, _ = CSP.validate_faculty(faculty, subject, slot_time, state)
+            if not valid:
                 continue
 
-            for day, start, end in timeslots:
-                candidate = Assignment(
-                    faculty=faculty,
-                    subject=subject,
-                    room=room,
-                    time=TimeRange(day, start, end),
-                    block=block
-                )
+            if _faculty_day_span_violation(faculty, slot_time, state):
+                if fallback is None:
+                    fallback = (faculty, room, slot_time, b)
+                continue
 
-                valid, _ = CSP.validate(candidate, state, context=blocks_context)
-                if not valid:
-                    continue
+            return _commit(faculty, room, slot_time, b, "highest utility available at the chosen slot, within day-span limit")
 
-                score = score_slot(
-                    subject, room, candidate.time,
-                    state["block"].get(block.block_code, [])
-                )
-
-                if score < best_score:
-                    best_score = score
-                    best_candidate = candidate
-
-        if best_candidate:
-            state["faculty"].setdefault(best_candidate.faculty.faculty_code, []).append(best_candidate)
-            state["room"].setdefault(best_candidate.room.room_code, []).append(best_candidate)
-            state["block"].setdefault(best_candidate.block.block_code, []).append(best_candidate)
-            # Accumulate load for the rest of THIS run — previously never
-            # updated, which silently neutered both the hard overload cap in
-            # CSP.validate and the load-based bid discount, letting one
-            # faculty member absorb far more than their fair share before
-            # anyone else got a look-in.
-            best_candidate.faculty.current_load += subject.units
-            SYSTEM_METRICS["assignments"] += 1
-            return best_candidate
+    if fallback is not None:
+        faculty, room, slot_time, b = fallback
+        return _commit(faculty, room, slot_time, b, "only option available — faculty day-span limit could not be kept")
 
     if record_conflict:
         conflicts.append({
             "block": block.block_code,
             "subject": subject.code,
-            "reason": "NO_VALID_SLOT"
+            "reason": "NO_FACULTY_AVAILABLE"
         })
     return None
+
+
+def _schedule_with_pairing(block, subject, paired_code, ordered_faculty, ordered_rooms, timeslots,
+                            state, trace, conflicts, subject_dept, room_agent):
+    """
+    Schedules subject for block, honoring a lecture/lab pairing (see
+    _lecture_lab_pairs) if this subject has a paired code and that other
+    half has already been placed for this exact block: tries ONLY that
+    same faculty member first, since a lecture and its lab are really one
+    course and should be taught by the same instructor. Falls back to the
+    normal full faculty pool if that specific person genuinely can't take
+    the second half (already fully booked at every slot, etc.) rather than
+    manufacturing a fresh conflict over it — same soft-preference/fallback
+    pattern as the faculty day-span and GE/Major day-cluster rules above.
+    """
+    required_faculty = None
+    if paired_code:
+        for a in state["block"].get(block.block_code, []):
+            if a.subject.code == paired_code:
+                required_faculty = a.faculty
+                break
+
+    if required_faculty:
+        result = _schedule_one(
+            block, subject, [required_faculty], ordered_rooms, timeslots,
+            state, trace, conflicts, subject_dept, room_agent, record_conflict=False
+        )
+        if result:
+            return result
+
+    return _schedule_one(
+        block, subject, ordered_faculty, ordered_rooms, timeslots,
+        state, trace, conflicts, subject_dept, room_agent
+    )
 
 
 def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semester, dept_configs=None):
@@ -210,7 +460,11 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
     state = {
         "faculty": {},
         "room": {},
-        "block": {}
+        "block": {},
+        # Per-block day-pattern preference: {block_code: {"major": "MW", "ge": "TTH"}}
+        # -- populated below, once per block, before any of its subjects are
+        # scheduled. See _schedule_one()'s scoring step for how this is used.
+        "block_day_pref": {}
     }
 
     PRIORITY_MAP = {
@@ -264,6 +518,12 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
 
         block_subjects.sort(key=lambda s: PRIORITY_MAP.get((s.priority or "").lower(), 99))
 
+        day_pref = _block_day_preference(block_subjects)
+        if day_pref:
+            state["block_day_pref"][block.block_code] = day_pref
+
+        lecture_lab_pairs = _lecture_lab_pairs(block_subjects)
+
         subject_dept = block.dept_code
         dept_cfg = dept_configs.get(subject_dept, {})
         pattern = dept_cfg.get("pattern", "standard")
@@ -272,8 +532,27 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
         ordered_faculty = ordered_faculty_for_subject(subject_dept, faculty_by_dept)
 
         child = children_by_parent_code.get(block.block_code)
+        if child and day_pref:
+            # The child is sometimes scheduled independently under its own
+            # block_code (see below) rather than through the shared merge
+            # attempt, which only registers the parent's code -- register
+            # the same preference under the child's code too so it isn't
+            # left with no clustering at all in that fallback path.
+            state["block_day_pref"][child.block_code] = day_pref
 
         for subject in block_subjects:
+
+            if not subject.requires_scheduling:
+                # OJT, internships, practicums, field study — these don't
+                # happen in a department's own classrooms, so there's
+                # nothing to search a room/faculty/timeslot for. Skipped
+                # entirely: not an assignment, not a conflict.
+                trace.append({
+                    "event": "SKIPPED_NO_SCHEDULING",
+                    "block": block.block_code,
+                    "subject": subject.code
+                })
+                continue
 
             subject_agent.announce(subject)
 
@@ -293,7 +572,7 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
                 merged_block = dataclasses.replace(block, students=block.students + child.students)
                 merged_candidate = _schedule_one(
                     merged_block, subject, ordered_faculty, ordered_rooms, timeslots,
-                    state, blocks, trace, conflicts, subject_dept, subject_agent, room_agent,
+                    state, trace, conflicts, subject_dept, room_agent,
                     record_conflict=False
                 )
                 if merged_candidate:
@@ -316,17 +595,18 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
 
             # Major (or any non-GE subject), or a GE merge that didn't fit:
             # parent and child are scheduled completely independently.
-            result = _schedule_one(
-                block, subject, ordered_faculty, ordered_rooms, timeslots,
-                state, blocks, trace, conflicts, subject_dept, subject_agent, room_agent
+            paired_code = lecture_lab_pairs.get(subject.code)
+            result = _schedule_with_pairing(
+                block, subject, paired_code, ordered_faculty, ordered_rooms, timeslots,
+                state, trace, conflicts, subject_dept, room_agent
             )
             if result:
                 assignments.append(result)
 
             if child:
-                child_result = _schedule_one(
-                    child, subject, ordered_faculty, ordered_rooms, timeslots,
-                    state, blocks, trace, conflicts, subject_dept, subject_agent, room_agent
+                child_result = _schedule_with_pairing(
+                    child, subject, paired_code, ordered_faculty, ordered_rooms, timeslots,
+                    state, trace, conflicts, subject_dept, room_agent
                 )
                 if child_result:
                     assignments.append(child_result)

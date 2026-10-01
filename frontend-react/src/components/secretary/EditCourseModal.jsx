@@ -247,6 +247,7 @@ export default function EditCourseModal({ course, onClose, onSave, allPrograms }
                   <option value="2">2nd year</option>
                   <option value="3">3rd year</option>
                   <option value="4">4th year</option>
+                  <option value="5">5th year</option>
                 </select>
                 <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
               </div>

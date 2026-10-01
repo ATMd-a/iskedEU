@@ -16,6 +16,7 @@ import ScheduleTab from '../../components/shared/ScheduleTab'
 import ConflictsTab from '../../components/secretary/ConflictsTab'
 import AuditTab from '../../components/shared/AuditTab'
 import SchedulerFlow from '../../components/secretary/SchedulerFlow'
+import logo from '../../assets/logoisked.png'
 
 const DEPT_NAMES = {
   'CCMS': 'College of Computing and Multimedia Studies',
@@ -112,8 +113,8 @@ export default function SecretaryDashboard() {
               <Menu className="w-5 h-5 text-white" />
             </button>
             {sidebarOpen && (
-              <div className="font-bold text-lg flex items-center gap-1">
-                Isked <span className="text-yellow-400">⚡</span> EU
+              <div className="flex-1 flex items-center justify-start overflow-hidden">
+                <img src={logo} alt="IskedEU Logo" className="h-8 w-auto object-contain max-w-full" />
               </div>
             )}
           </div>

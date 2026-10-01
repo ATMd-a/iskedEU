@@ -6,10 +6,13 @@ from database import get_db
 from auth import require_admin, hash_password
 from models_db import (User, Program, FacultyData, RoomData, DeptReady, BlockData,
                         ScheduleRun, ScheduleAssignment, ScheduleConflict, AuditLog)
-from core.builder import build_curricula, build_blocks
-from core.cnp_scheduler import is_ge_subject
+from core.builder import build_curricula, build_blocks, ordered_faculty_for_subject, ordered_rooms_for_subject
+from core.cnp_scheduler import is_ge_subject, get_timeslots_for_subject, _schedule_one
+from core.heuristics import score_slot
 from agents.orchestrator_agent import OrchestratorAgent
-from core.models import Subject, Faculty, Room, TimeRange
+from agents.room_agent import RoomAgent
+from agents.reflection_agent import ReflectionAgent
+from core.models import Subject, Faculty, Room, TimeRange, Assignment
 from data.faculty_rules import apply_type_rules
 from datetime import datetime
 from models_db import DeptPattern, DeptScheduleConfig
@@ -89,7 +92,8 @@ def rebuild_subjects(subjects_json):
             allow_cross_dept=s["allow_cross_dept"],
             subject_type=s["subject_type"],
             year=s.get("year", 0), sem=s.get("sem", 0),
-            additional_units=s.get("additional_units", 0)
+            additional_units=s.get("additional_units", 0),
+            requires_scheduling=s.get("requires_scheduling", True)
         ))
     return result
 
@@ -126,11 +130,10 @@ def rebuild_rooms(rooms_json):
             dept_code=r["dept_code"], building=r["building"],
             capacity=r["capacity"], room_tag=r["room_tag"],
             cross_dept_allowed=r["cross_dept_allowed"],
-            is_available=r.get("is_available", True)
+            is_available=r.get("is_available", True),
+            authorized_subjects=r.get("authorized_subjects", [])
         ))
     return result
-
-from agents.reflection_agent import ReflectionAgent
 
 
 def _diagnose_conflict(reason, subject_obj, block_obj, dept_code, faculty_by_dept, rooms_by_dept):
@@ -163,25 +166,37 @@ def _diagnose_conflict(reason, subject_obj, block_obj, dept_code, faculty_by_dep
         return (f"{len(matching_faculty)} faculty match this subject's specialization but none "
                 f"actually bid — check their type/availability settings.")
 
+    dept_rooms = rooms_by_dept.get(dept_code, []) if dept_code else []
+    room_tags = set(x.strip().lower() for x in (subject_obj.room_tags or []))
+    block_size = getattr(block_obj, "students", 0) if block_obj else 0
+    fitting_rooms = [
+        r for r in dept_rooms
+        if r.capacity >= block_size and (not room_tags or room_tags & set(x.strip().lower() for x in r.room_tag))
+    ]
+
+    # The scheduler picks a room/timeslot before it ever looks at faculty
+    # (see core/cnp_scheduler.py's _schedule_one), so these two reasons are
+    # now cleanly separate: NO_VALID_SLOT means no room/time exists at all
+    # for this subject/block, independent of any faculty; NO_FACULTY_AVAILABLE
+    # means a room/time DID exist but no qualified faculty was free at any
+    # of them.
     if reason == "NO_VALID_SLOT":
-        dept_rooms = rooms_by_dept.get(dept_code, []) if dept_code else []
-        room_tags = set(x.strip().lower() for x in (subject_obj.room_tags or []))
-        block_size = getattr(block_obj, "students", 0) if block_obj else 0
-        fitting_rooms = [
-            r for r in dept_rooms
-            if r.capacity >= block_size and (not room_tags or room_tags & set(x.strip().lower() for x in r.room_tag))
-        ]
         if not fitting_rooms:
             return (f"No room in {dept_code or 'this department'} has capacity ≥ {block_size} with "
                      f"a matching tag ({sorted(room_tags) or 'any'}). Add a bigger/tagged room, or "
                      f"mark an existing one available for other departments.")
+        return ("A fitting room exists, but every timeslot for it (and every other fitting room) "
+                "is already taken by another class — likely too many classes competing for the "
+                "same day/timeslots for this block.")
+
+    if reason == "NO_FACULTY_AVAILABLE":
         maxed_out = [f for f in matching_faculty if f.current_load >= f.max_load]
         if matching_faculty and len(maxed_out) == len(matching_faculty):
             return (f"All {len(matching_faculty)} qualified faculty are already at their max "
                      f"teaching load. Raise a load cap or add another qualified faculty member.")
-        return ("A qualified faculty member and a fitting room both exist, but every valid "
-                "combination was already taken by another class — likely too many classes "
-                "competing for the same day/timeslots for this block.")
+        return ("A qualified faculty member and a fitting room/timeslot both exist, but no "
+                "qualified faculty member was free (availability or double-booking) at any of "
+                "the open slots found for this block/subject.")
 
     return "Cause could not be automatically determined."
 
@@ -231,16 +246,19 @@ def set_ge_provider(dept: str, req: GEProviderRequest,
     return {"status": "updated", "dept": dept, "is_ge_provider": req.is_ge_provider}
 
 
-@router.post("/run_schedule")
-def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
-                 current_user=Depends(require_admin)):
-
+def _gather_scheduling_context(db: Session, semester: int):
+    """
+    Builds every input the CNP scheduler needs for one semester: subjects,
+    faculty (own + merged-in GE providers), rooms, blocks, and curricula,
+    scoped to whichever departments are currently marked Ready. Shared by
+    run_schedule and the second-pass refinement endpoint below so both
+    reconstruct the exact same scheduling world from the current DB state.
+    """
     all_subjects = []
     rooms_by_dept = {}
     faculty_by_dept = {}
     all_blocks = []
     all_curricula = []
-    dept_subject_map = {}
 
     dept_codes = get_all_dept_codes(db)
     ready_depts = []
@@ -264,12 +282,12 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
         programs = db.query(Program).filter_by(dept_code=dept).all()
         for prog in programs:
             subjects = rebuild_subjects(prog.subjects)
-            dept_subjects = [s for s in subjects if s.sem == req.semester]
+            dept_subjects = [s for s in subjects if s.sem == semester]
             all_subjects.extend(dept_subjects)
             all_curricula.extend(build_curricula(subjects, prog.program_code))
             prog_blocks = build_blocks(
                 prog.program_code, dept,
-                block_rows, req.semester
+                block_rows, semester
             )
             if dept_subjects and not prog_blocks:
                 # A ready program with subjects for this semester but zero
@@ -278,13 +296,11 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
                 raise HTTPException(
                     status_code=400,
                     detail=f"'{prog.program_code}' ({dept}) is marked Ready and has "
-                           f"subjects for semester {req.semester}, but no blocks have "
+                           f"subjects for semester {semester}, but no blocks have "
                            f"been added for it yet. Add at least one block before "
                            f"running the schedule."
                 )
             all_blocks.extend(prog_blocks)
-            for s in dept_subjects:
-                dept_subject_map[s.code] = dept
 
     if not ready_depts:
         raise HTTPException(
@@ -310,6 +326,51 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
         if ge_faculty_row and ge_faculty_row.data:
             faculty_by_dept[dept] = faculty_by_dept.get(dept, []) + rebuild_faculty(ge_faculty_row.data)
 
+    return all_subjects, faculty_by_dept, rooms_by_dept, all_blocks, all_curricula, ready_depts
+
+
+def _generate_insights_task(run_id: int, all_subjects, faculty_by_dept, rooms_by_dept,
+                             all_blocks, all_curricula, semester, result, conflicts, metrics):
+    """
+    Runs after run_schedule's response has already been sent (see
+    BackgroundTasks below) — the Scheduling Brief and Reflection are both
+    LLM calls that can take 100s+ seconds each on a local Ollama model, and
+    the admin shouldn't have to stare at a spinner for minutes just to see
+    their schedule. Opens its own DB session since the request's session is
+    long gone by the time this runs.
+    """
+    from database import SessionLocal
+    task_db = SessionLocal()
+    try:
+        agent_output = OrchestratorAgent().generate_insights(
+            all_subjects, faculty_by_dept, rooms_by_dept,
+            all_blocks, all_curricula, semester, result, conflicts, metrics
+        )
+        run = task_db.query(ScheduleRun).filter_by(id=run_id).first()
+        if run:
+            run.scheduling_brief = agent_output["brief"]
+            run.reflection = agent_output["reflection"]
+            task_db.commit()
+    except Exception as e:
+        run = task_db.query(ScheduleRun).filter_by(id=run_id).first()
+        if run:
+            run.reflection = {
+                "summary": f"AI insight generation failed: {e}",
+                "flags": [], "refinement_suggested": False, "refinement_targets": []
+            }
+            task_db.commit()
+    finally:
+        task_db.close()
+
+
+@router.post("/run_schedule")
+def run_schedule(req: AdminScheduleRequest, background_tasks: BackgroundTasks,
+                 db: Session = Depends(get_db), current_user=Depends(require_admin)):
+
+    dept_codes = get_all_dept_codes(db)
+    all_subjects, faculty_by_dept, rooms_by_dept, all_blocks, all_curricula, ready_depts = \
+        _gather_scheduling_context(db, req.semester)
+
     # Diagnostic: print exactly what's about to be scheduled. If the run
     # finishes instantly with no assignments, one of these counts being 0
     # tells us immediately which piece is missing, instead of guessing.
@@ -322,7 +383,7 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
     )
 
     orchestrator = OrchestratorAgent()
-    result, trace, conflicts, metrics, agent_output = orchestrator.run(
+    result, trace, conflicts, metrics = orchestrator.run(
         all_subjects, faculty_by_dept, rooms_by_dept,
         all_blocks, all_curricula, req.semester
     )
@@ -330,16 +391,17 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
     # -------------------------
     # REFLECTION
     # -------------------------
-    # AI suggestions for a conflict are NOT generated here anymore — with a
-    # real LLM key configured, generating one for every conflict eagerly
-    # (hundreds per run, several seconds each) would make this request hang
-    # for tens of minutes to hours. Instead each conflict's suggestions are
-    # generated on demand, the moment a secretary actually opens it in the
-    # Conflicts tab — see POST /dept/{dept}/schedule/conflicts/{id}/resolve_ai
-    # in dept_router.py. resolved_conflicts stays empty unless the
-    # orchestrator's own agent_output already computed some.
-    reflection_report = agent_output.get("reflection") or ReflectionAgent().review(result, conflicts, metrics)
-    resolved_conflicts = agent_output.get("resolutions") or []
+    # The Scheduling Brief and Reflection are both LLM calls (each 100s+ on
+    # a local Ollama model) — generated in the background after this
+    # response goes out (see background_tasks.add_task below) instead of
+    # blocking the admin's Run Schedule click for minutes. The frontend
+    # polls GET /admin/schedule/runs/{run_id} and shows "Generating..."
+    # until these fields stop being None/pending.
+    reflection_report = {
+        "summary": None, "flags": [], "refinement_suggested": False,
+        "refinement_targets": [], "status": "generating"
+    }
+    resolved_conflicts = []
 
     # -------------------------
     # SAVE TO DB
@@ -350,7 +412,7 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
     run = ScheduleRun(
         label=label, semester=req.semester, created_by=current_user.username,
         reflection=reflection_report, metrics=metrics, trace=trace,
-        scheduling_brief=agent_output.get("brief")
+        scheduling_brief=None
     )
     db.add(run)
     db.flush()
@@ -363,6 +425,7 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
             subject_code=a.subject.code,
             faculty_name=a.faculty.name,
             room_name=a.room.name,
+            room_code=a.room.room_code,
             time_day=a.time.day,
             time_start=a.time.start,
             time_end=a.time.end,
@@ -395,6 +458,12 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
                     dept_code = dept
                     break
 
+        # Attach to the raw conflict dict too, not just the persisted row —
+        # the immediate run_schedule response returns this same list
+        # verbatim, and the Home tab's department-conflict breakdown needs
+        # dept_code there without a round-trip through get_run_detail.
+        c["dept_code"] = dept_code
+
         details = {
             "specialization": subject_obj.specializations if subject_obj else "Unknown",
             "block_size": getattr(block_obj, 'students', "Unknown") if block_obj else "Unknown",
@@ -425,6 +494,14 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
 
     db.commit()
 
+    # Kick off the LLM-backed Brief + Reflection now that the run has a
+    # real id, AFTER the response below is sent — see
+    # _generate_insights_task's docstring for why this isn't done inline.
+    background_tasks.add_task(
+        _generate_insights_task, run.id, all_subjects, faculty_by_dept, rooms_by_dept,
+        all_blocks, all_curricula, req.semester, result, conflicts, metrics
+    )
+
     return {
         "run_id": run.id,
         "label": label,
@@ -433,7 +510,7 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
                 "block": a.block.block_code,
                 "subject": a.subject.code,
                 "faculty": a.faculty.name,
-                "room": a.room.name,
+                "room": a.room.room_code,
                 "time": f"{a.time.day} {a.time.start}-{a.time.end}",
                 "dept": a.block.dept_code,
                 "is_ge": is_ge_subject(a.subject),
@@ -448,7 +525,7 @@ def run_schedule(req: AdminScheduleRequest, db: Session = Depends(get_db),
         "reflection": reflection_report,
         "metrics": metrics,
         "trace": trace,
-        "scheduling_brief": agent_output.get("brief"),
+        "scheduling_brief": None,
     }
 
 
@@ -516,7 +593,7 @@ def get_run_detail(run_id: int, db: Session = Depends(get_db), current_user=Depe
                 "block": a.block_code,
                 "subject": a.subject_code,
                 "faculty": a.faculty_name,
-                "room": a.room_name,
+                "room": a.room_code or a.room_name,
                 "time": f"{a.time_day} {a.time_start}-{a.time_end}",
                 "dept": a.dept_code,
                 "is_ge": a.is_ge,
@@ -542,6 +619,193 @@ def get_run_detail(run_id: int, db: Session = Depends(get_db), current_user=Depe
         "metrics": run.metrics,
         "trace": run.trace,
         "scheduling_brief": run.scheduling_brief,
+    }
+
+
+def _refresh_reflection_task(run_id: int, live_assignments: list, conflicts: list, metrics: dict):
+    """
+    Background follow-up to a second pass: recomputes the Reflection (an
+    LLM call, ~100s+ on a local model) against the UPDATED assignment set so
+    refinement_targets reflects what's still worth improving, rather than
+    leaving stale targets that a second pass already fixed.
+    """
+    from database import SessionLocal
+    task_db = SessionLocal()
+    try:
+        reflection = ReflectionAgent().review(live_assignments, conflicts, metrics)
+        run = task_db.query(ScheduleRun).filter_by(id=run_id).first()
+        if run:
+            run.reflection = reflection
+            task_db.commit()
+    finally:
+        task_db.close()
+
+
+@router.post("/schedule/{run_id}/second_pass")
+def run_second_pass(run_id: int, background_tasks: BackgroundTasks,
+                     db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    """
+    Targeted refinement, not a full re-run: takes the Reflection Agent's
+    flagged refinement_targets (subjects that DID get scheduled but landed
+    in a high-penalty slot — bad time of day, big same-day gap, etc.) and,
+    for each one, frees just that single assignment and re-searches for a
+    better room/time/faculty with every OTHER committed assignment still
+    held fixed as a hard constraint. Only adopts a candidate that scores
+    strictly better than what was there before; otherwise the original
+    placement is restored untouched. This can't fix two subjects fighting
+    over the same best slot (only one target is freed at a time) — that
+    needs a real backtracking scheduler, a separate, bigger undertaking —
+    but it reliably cleans up slots that were never contested in the first
+    place and just got a suboptimal pick during the greedy first pass.
+    """
+    run = db.query(ScheduleRun).filter_by(id=run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Schedule run not found")
+
+    reflection = run.reflection or {}
+    targets = list(dict.fromkeys(reflection.get("refinement_targets") or []))
+    if not targets:
+        raise HTTPException(
+            status_code=400,
+            detail="No refinement targets on this run — nothing for a second pass to improve."
+        )
+
+    # The LLM is instructed to return subject codes, but a model can still
+    # drift off-format (e.g. returning department codes instead) — check
+    # targets actually match something in this run before doing any work,
+    # rather than silently returning an empty improved/unchanged/skipped.
+    real_subject_codes = {a.subject_code for a in db.query(ScheduleAssignment).filter_by(run_id=run_id).all()}
+    targets = [t for t in targets if t in real_subject_codes]
+    if not targets:
+        raise HTTPException(
+            status_code=400,
+            detail="This run's refinement_targets don't match any subject in it (the AI may have "
+                   "returned department names instead of subject codes) — nothing safe to refine."
+        )
+
+    all_subjects, faculty_by_dept, rooms_by_dept, all_blocks, all_curricula, ready_depts = \
+        _gather_scheduling_context(db, run.semester)
+
+    subject_by_code = {s.code: s for s in all_subjects}
+    block_by_code = {b.block_code: b for b in all_blocks}
+    # Room codes are globally unique (dept-prefixed, e.g. "CENG-Rm101"), so a
+    # flat lookup also correctly finds a room used cross-department — unlike
+    # faculty names below, which are only unique scoped to their own dept.
+    room_by_code = {r.room_code: r for rlist in rooms_by_dept.values() for r in rlist}
+
+    db_assignments = db.query(ScheduleAssignment).filter_by(run_id=run_id).all()
+
+    # Replay every persisted assignment into a CNP-style state so the
+    # refinement search sees the exact same world the original run
+    # committed — every assignment besides the flagged targets stays a
+    # hard constraint the whole time.
+    state = {"faculty": {}, "room": {}, "block": {}, "block_day_pref": {}}
+    live_by_db_id = {}
+    for db_a in db_assignments:
+        subj = subject_by_code.get(db_a.subject_code)
+        blk = block_by_code.get(db_a.block_code)
+        dept_faculty = faculty_by_dept.get(db_a.faculty_dept_code, [])
+        fac = next((f for f in dept_faculty if f.name == db_a.faculty_name), None)
+        room = room_by_code.get(db_a.room_code)
+        if not (subj and blk and fac and room):
+            # Data has drifted since the run (a subject/room/faculty was
+            # renamed or removed) — can't safely replay this one, so it's
+            # left out of the state entirely rather than guessed at.
+            continue
+        time = TimeRange(day=db_a.time_day, start=db_a.time_start, end=db_a.time_end)
+        a_obj = Assignment(faculty=fac, subject=subj, room=room, time=time, block=blk,
+                            merged_block_code=db_a.merged_block_code or "")
+        state["faculty"].setdefault(fac.faculty_code, []).append(a_obj)
+        state["room"].setdefault(room.room_code, []).append(a_obj)
+        state["block"].setdefault(blk.block_code, []).append(a_obj)
+        fac.current_load += subj.units
+        live_by_db_id[db_a.id] = a_obj
+
+    room_agent = RoomAgent()
+    improved, unchanged, skipped = [], [], []
+
+    for db_a in db_assignments:
+        if db_a.subject_code not in targets:
+            continue
+        old_a = live_by_db_id.get(db_a.id)
+        if not old_a:
+            skipped.append({"block": db_a.block_code, "subject": db_a.subject_code, "reason": "could not replay (data drift since the run)"})
+            continue
+
+        subj, blk, fac_old, room_old = old_a.subject, old_a.block, old_a.faculty, old_a.room
+        old_score = score_slot(subj, room_old, old_a.time,
+                                [a for a in state["block"].get(blk.block_code, []) if a is not old_a])
+
+        state["faculty"][fac_old.faculty_code].remove(old_a)
+        state["room"][room_old.room_code].remove(old_a)
+        state["block"][blk.block_code].remove(old_a)
+        fac_old.current_load -= subj.units
+
+        subject_dept = blk.dept_code
+        timeslots = get_timeslots_for_subject(subj, {}, "standard")
+        ordered_faculty = ordered_faculty_for_subject(subject_dept, faculty_by_dept)
+        ordered_rooms = ordered_rooms_for_subject(subject_dept, rooms_by_dept)
+
+        new_a = _schedule_one(
+            blk, subj, ordered_faculty, ordered_rooms, timeslots, state,
+            [], [], subject_dept, room_agent, record_conflict=False
+        )
+
+        adopted = False
+        if new_a:
+            new_score = score_slot(subj, new_a.room, new_a.time,
+                                    [a for a in state["block"].get(blk.block_code, []) if a is not new_a])
+            if new_score < old_score:
+                adopted = True
+                db_a.faculty_name = new_a.faculty.name
+                db_a.room_name = new_a.room.name
+                db_a.room_code = new_a.room.room_code
+                db_a.time_day = new_a.time.day
+                db_a.time_start = new_a.time.start
+                db_a.time_end = new_a.time.end
+                db_a.faculty_dept_code = new_a.faculty.dept_code
+                live_by_db_id[db_a.id] = new_a
+                improved.append({
+                    "block": blk.block_code, "subject": subj.code,
+                    "old": {"faculty": fac_old.name, "room": room_old.room_code, "time": f"{old_a.time.day} {old_a.time.start}-{old_a.time.end}", "penalty": old_score},
+                    "new": {"faculty": new_a.faculty.name, "room": new_a.room.room_code, "time": f"{new_a.time.day} {new_a.time.start}-{new_a.time.end}", "penalty": new_score},
+                })
+            else:
+                # Not actually better — undo the trial placement _schedule_one
+                # just committed into state.
+                state["faculty"][new_a.faculty.faculty_code].remove(new_a)
+                state["room"][new_a.room.room_code].remove(new_a)
+                state["block"][blk.block_code].remove(new_a)
+                new_a.faculty.current_load -= subj.units
+
+        if not adopted:
+            state["faculty"].setdefault(fac_old.faculty_code, []).append(old_a)
+            state["room"].setdefault(room_old.room_code, []).append(old_a)
+            state["block"].setdefault(blk.block_code, []).append(old_a)
+            fac_old.current_load += subj.units
+            unchanged.append({"block": blk.block_code, "subject": subj.code, "penalty": old_score})
+
+    # Recomputing the Reflection is another LLM call — deferred to the
+    # background exactly like the initial run, so this endpoint responds
+    # with the concrete before/after diff right away. Marking it
+    # "generating" here (same sentinel run_schedule uses) makes the
+    # frontend's existing polling pick this up automatically. ReflectionAgent
+    # only ever reads len(conflicts), so the persisted rows are enough here.
+    run.reflection = {**reflection, "status": "generating"}
+    db.commit()
+
+    still_open_conflicts = db.query(ScheduleConflict).filter_by(run_id=run_id).all()
+    background_tasks.add_task(
+        _refresh_reflection_task, run.id, list(live_by_db_id.values()),
+        still_open_conflicts, run.metrics or {}
+    )
+
+    return {
+        "run_id": run.id,
+        "targets_requested": len(targets),
+        "improved": improved,
+        "unchanged": unchanged,
+        "skipped": skipped,
     }
 
 

@@ -8,11 +8,15 @@ import EditCourseModal from './EditCourseModal'
 import EditFacultyModal from './EditFacultyModal'
 import EditRoomModal from './EditRoomModal'
 
+// Setup order: Subjects (Curriculum) -> Blocks -> Rooms -> Faculty -> Review.
+// Faculty is deliberately second-to-last, right before Mark as Ready — the
+// scheduling algorithm itself (CNP) is unaffected by this; it just reads
+// whatever's on file once a run starts, regardless of input order.
 const STEPS = [
   { id: 0, label: 'Curriculum', icon: BookOpen },
   { id: 1, label: 'Blocks', icon: Blocks },
-  { id: 2, label: 'Faculty', icon: Users },
-  { id: 3, label: 'Rooms', icon: Building },
+  { id: 2, label: 'Rooms', icon: Building },
+  { id: 3, label: 'Faculty', icon: Users },
   { id: 4, label: 'Review', icon: CheckCircle },
 ]
 
@@ -105,8 +109,8 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
   useEffect(() => { setCurrPage(1) }, [selectedCurriculumCode, yearFilter, semFilter])
   useEffect(() => {
     if (currentStep === 1) fetchBlocks()
-    if (currentStep === 2) fetchFaculty()
-    if (currentStep === 3) fetchRooms()
+    if (currentStep === 2) fetchRooms()
+    if (currentStep === 3) fetchFaculty()
   }, [currentStep])
 
   // Build the visible course list whenever the set of loaded curricula
@@ -287,49 +291,41 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
     }
   }
 
-  // Add Block — a button opens a modal asking for the block name and its
-  // number of students together, then persists it.
-  const [showAddBlockModal, setShowAddBlockModal] = useState(false)
-  const [newBlockForm, setNewBlockForm] = useState({ code: '', students: '' })
-  const [addingBlock, setAddingBlock] = useState(false)
+  // Blocks are generated automatically now — the secretary just enters how
+  // many students are enrolled for this program/year, and the system works
+  // out how many blocks that needs (each capped at 40) and creates them,
+  // auto-lettered, with enrollment spread as evenly as possible.
+  const [totalStudentsInput, setTotalStudentsInput] = useState('')
+  const [generatingBlocks, setGeneratingBlocks] = useState(false)
 
-  const handleSubmitAddBlock = async () => {
-    const code = newBlockForm.code.trim()
-    if (!code) return
+  const handleGenerateBlocks = async () => {
+    const total = parseInt(totalStudentsInput, 10)
+    if (!total || total < 1) return
     const activeProgCode = selectedBlockCurriculum || activeCurriculaCodes[0]
     if (!activeProgCode) return
 
-    const existing = blocksData[activeProgCode]?.[selectedBlockYear] || []
-    if (existing.some(b => b.code.toLowerCase() === code.toLowerCase())) {
-      alert('A block with that name already exists for this program/year.')
-      return
-    }
-
-    const students = Number(newBlockForm.students) || 0
-    setAddingBlock(true)
+    setGeneratingBlocks(true)
     try {
-      await API.post(`/dept/${dept}/blocks/manual`, {
-        block_code: code,
+      const res = await API.post(`/dept/${dept}/blocks/auto`, {
         program: activeProgCode,
         track: '',
         year_level: selectedBlockYear,
         semester: semFilter || 1,
-        students,
-        parent_block: ''
+        total_students: total
       })
+      const newBlocks = (res.data.blocks || []).map(b => ({ code: b.block_code, students: b.students, parent_block: '' }))
       setBlocksData(prev => ({
         ...prev,
         [activeProgCode]: {
           ...prev[activeProgCode],
-          [selectedBlockYear]: [...existing, { code, students, parent_block: '' }]
+          [selectedBlockYear]: [...(prev[activeProgCode]?.[selectedBlockYear] || []), ...newBlocks]
         }
       }))
-      setNewBlockForm({ code: '', students: '' })
-      setShowAddBlockModal(false)
+      setTotalStudentsInput('')
     } catch (err) {
-      alert(err?.response?.data?.detail || 'Failed to save block')
+      alert(err?.response?.data?.detail || 'Failed to generate blocks')
     } finally {
-      setAddingBlock(false)
+      setGeneratingBlocks(false)
     }
   }
 
@@ -419,8 +415,8 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
   // ----------------------
   const canAdvance = () => {
     if (currentStep === 0) return activeCurriculaCodes.length > 0
-    if (currentStep === 2) return faculty.length > 0
-    if (currentStep === 3) return rooms.length > 0
+    if (currentStep === 2) return rooms.length > 0
+    if (currentStep === 3) return faculty.length > 0
     return true
   }
 
@@ -543,7 +539,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                   </div>
                   <div className="flex flex-col gap-2">
                     <div className="flex gap-2">
-                      {[1,2,3,4].map(y => (
+                      {[1,2,3,4,5].map(y => (
                         <button key={y} onClick={() => { setYearFilter(yearFilter === y ? null : y); setCurrPage(1) }}
                           className={`flex-1 py-1.5 px-3 rounded-full border text-sm font-semibold transition ${yearFilter === y ? 'bg-maroon-800 text-white border-maroon-800' : 'bg-white dark:bg-[#222] text-gray-700 dark:text-gray-300 border-gray-300 dark:border-[#444]'}`}>
                           {y}{y===1?'st':y===2?'nd':y===3?'rd':'th'} year
@@ -674,7 +670,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
 
                       <div className="px-6 py-4 border-b border-gray-100 dark:border-[#333] bg-gray-50/50 dark:bg-[#222]">
                         <div className="flex gap-3">
-                          {[1, 2, 3, 4].map(year => (
+                          {[1, 2, 3, 4, 5].map(year => (
                             <button
                               key={year}
                               onClick={() => setSelectedBlockYear(year)}
@@ -691,22 +687,36 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                       </div>
 
                       <div className="p-6 flex-1 flex flex-col min-h-[300px]">
-                        <div className="flex justify-between items-center mb-6 gap-3">
+                        <div className="flex flex-wrap justify-between items-center mb-2 gap-3">
                           <h3 className="font-bold text-gray-800 dark:text-gray-200 shrink-0">Blocks</h3>
-                          <button
-                            onClick={() => { setNewBlockForm({ code: '', students: '' }); setShowAddBlockModal(true) }}
-                            className="bg-maroon-800 hover:bg-maroon-900 text-white px-4 h-9 rounded-lg flex items-center gap-1.5 text-sm font-semibold transition-colors shadow-sm shrink-0"
-                          >
-                            <Plus className="w-4 h-4" /> Add Block
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="number" min="1"
+                              value={totalStudentsInput}
+                              onChange={e => setTotalStudentsInput(e.target.value)}
+                              onKeyDown={e => { if (e.key === 'Enter') handleGenerateBlocks() }}
+                              placeholder="Total students"
+                              className="px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white focus:ring-2 focus:ring-red-500 outline-none w-36"
+                            />
+                            <button
+                              onClick={handleGenerateBlocks}
+                              disabled={!totalStudentsInput || generatingBlocks}
+                              className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-4 h-9 rounded-lg flex items-center gap-1.5 text-sm font-semibold transition-colors shadow-sm shrink-0 whitespace-nowrap"
+                            >
+                              <Plus className="w-4 h-4" /> {generatingBlocks ? 'Generating…' : 'Generate Blocks'}
+                            </button>
+                          </div>
                         </div>
+                        <p className="text-xs text-gray-400 mb-4">
+                          Enter how many students are enrolled for this program/year — blocks are created automatically, capped at 40 students each.
+                        </p>
 
                         {yearBlocks.length === 0 ? (
                           <div className="flex-1 flex flex-col items-center justify-center text-center">
                             <Layers className="w-12 h-12 text-gray-300 dark:text-gray-600 mb-4" />
                             <h4 className="text-lg font-bold text-gray-900 dark:text-white mb-2">No blocks yet</h4>
                             <p className="text-gray-500 text-sm max-w-sm">
-                              No blocks added yet. Click "Add Block" to create your first student section.
+                              Enter the total number of enrolled students above and click "Generate Blocks."
                             </p>
                           </div>
                         ) : (
@@ -755,8 +765,8 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
             </div>
           )}
 
-          {/* ===================== STEP 2: FACULTY ===================== */}
-          {currentStep === 2 && (
+          {/* ===================== STEP 3: FACULTY ===================== */}
+          {currentStep === 3 && (
             <div className="flex flex-col lg:flex-row gap-8 w-full mt-4">
               <div className="w-full lg:w-80 shrink-0 flex flex-col gap-4">
                 <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">Faculty</h1>
@@ -814,7 +824,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                       {facultyLoading ? 'Loading…' : `${facultyFiltered.length} shown`}
                     </div>
                   </div>
-                  <button onClick={() => setCurrentStep(3)} disabled={faculty.length === 0} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
+                  <button onClick={() => setCurrentStep(4)} disabled={faculty.length === 0} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
                     Confirm & Next →
                   </button>
                 </div>
@@ -868,8 +878,8 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
             </div>
           )}
 
-          {/* ===================== STEP 3: ROOMS ===================== */}
-          {currentStep === 3 && (
+          {/* ===================== STEP 2: ROOMS ===================== */}
+          {currentStep === 2 && (
             <div className="flex flex-col lg:flex-row gap-8 w-full mt-4">
               <div className="w-full lg:w-80 shrink-0 flex flex-col gap-4">
                 <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">Rooms</h1>
@@ -901,7 +911,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                     <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-1">All Rooms</h2>
                     <div className="text-sm text-gray-500">{roomsLoading ? 'Loading…' : `${rooms.length} rooms`}</div>
                   </div>
-                  <button onClick={() => setCurrentStep(4)} disabled={rooms.length === 0} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
+                  <button onClick={() => setCurrentStep(3)} disabled={rooms.length === 0} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
                     Confirm & Next →
                   </button>
                 </div>
@@ -1269,54 +1279,6 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
               <p className="text-xs text-gray-500 mb-4 text-center">room_code, name, dept_code, building, capacity, room_tags, can_share, authorized_subjects, cross_dept_allowed</p>
               <input type="file" accept=".xlsx" className="hidden" ref={roomsFileRef} onChange={handleRoomsUpload} />
               <button onClick={() => roomsFileRef.current?.click()} className="bg-maroon-800 hover:bg-maroon-900 text-white px-5 py-2 rounded-lg font-bold transition">Browse Files</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Add Block Modal — name + number of students, both filled in before saving */}
-      {showAddBlockModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
-            <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white">Add Block</h2>
-              <button onClick={() => setShowAddBlockModal(false)} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Block Name</label>
-                <input
-                  type="text" autoFocus value={newBlockForm.code}
-                  onChange={e => setNewBlockForm(prev => ({ ...prev, code: e.target.value }))}
-                  onKeyDown={e => { if (e.key === 'Enter') handleSubmitAddBlock() }}
-                  placeholder="e.g. CSSTSE01"
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Number of Students</label>
-                <input
-                  type="number" min="0" value={newBlockForm.students}
-                  onChange={e => setNewBlockForm(prev => ({ ...prev, students: e.target.value }))}
-                  onKeyDown={e => { if (e.key === 'Enter') handleSubmitAddBlock() }}
-                  placeholder="e.g. 40"
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold"
-                />
-              </div>
-            </div>
-            <div className="p-6 pt-0 flex justify-end gap-3">
-              <button onClick={() => setShowAddBlockModal(false)} className="px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222]">
-                Cancel
-              </button>
-              <button
-                onClick={handleSubmitAddBlock}
-                disabled={!newBlockForm.code.trim() || addingBlock}
-                className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-4 py-2 rounded-lg font-bold"
-              >
-                {addingBlock ? 'Adding…' : 'Add Block'}
-              </button>
             </div>
           </div>
         </div>

@@ -54,12 +54,18 @@ class ReflectionAgent:
         system_prompt = (
             "You are the Reflection Agent, a post-run quality reviewer for a university "
             "scheduling system. Review the aggregate statistics of a completed run. Flag any "
-            "fairness issues (one department getting disproportionately worse slots), suboptimal "
-            "greedy choices, and say whether a targeted second-pass refinement is worth running. "
+            "fairness issues (one department getting disproportionately worse slots) and "
+            "suboptimal greedy choices in your summary/flags text. "
+            "Separately, decide whether a targeted second-pass refinement is worth running: "
+            "set refinement_suggested to true only if the high-penalty assignments list below is "
+            "non-empty, and if so set refinement_targets to the exact \"subject\" code of each one "
+            "you'd want re-attempted (copy the codes verbatim from that list — e.g. \"CSHCI101\", "
+            "never a department code like \"CENG\" or a general theme). If the list is empty, "
+            "refinement_suggested must be false and refinement_targets must be []. "
             'Return JSON: {"summary": str, "flags": [str, ...], "refinement_suggested": bool, '
             '"refinement_targets": [str, ...]}'
         )
-        user_prompt = stats_summary + f"\n\nSample high-penalty assignments: {high_penalty_assignments[:10]}"
+        user_prompt = stats_summary + f"\n\nHigh-penalty assignments needing a second pass (subject codes to use verbatim in refinement_targets): {high_penalty_assignments[:10]}"
 
         stats_block = {
             "avg_penalty": avg_penalty,

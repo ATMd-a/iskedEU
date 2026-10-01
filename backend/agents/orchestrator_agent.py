@@ -53,33 +53,45 @@ class OrchestratorAgent:
             return {"brief": f"[fallback] {stats}", "bottlenecks": bottlenecks}
 
     def run(self, subjects, faculty, rooms, blocks, curricula, semester):
+        """
+        Fast path only — runs the actual CNP scheduler and returns
+        immediately. The Scheduling Brief and Reflection are both LLM
+        calls (each ~100s+ on a local Ollama model) and are NOT generated
+        here anymore; call generate_insights() separately for those, ideally
+        as a background task, so a slow LLM provider doesn't block the
+        request that's waiting on the actual schedule.
+        """
         start = time.time()
         print("🧠 Orchestrator: Starting scheduling run")
-
-        brief = self._build_brief(subjects, faculty, rooms, blocks, curricula, semester)
 
         result, trace, conflicts, metrics = run_cnp(
             subjects, faculty, rooms, blocks, curricula, semester
         )
-
-        # AI resolution suggestions are NOT generated here anymore. A run
-        # can produce hundreds of conflicts, and generating suggestions for
-        # every one of them eagerly — one real LLM call each — turned this
-        # method into a run lasting tens of minutes to hours once a real
-        # LLM key was configured (previously masked because every call
-        # failed instantly with no key). They're generated on demand per
-        # conflict instead — see dept_router.py's resolve_ai endpoint.
-        resolutions = []
-
-        reflection = self.reflection_agent.review(result, conflicts, metrics)
 
         metrics = dict(metrics)
         metrics["orchestrator_runtime_seconds"] = round(time.time() - start, 4)
 
         print("🧠 Orchestrator: Scheduling complete")
 
-        return result, trace, conflicts, metrics, {
-            "brief": brief,
-            "resolutions": resolutions,
-            "reflection": reflection
-        }
+        return result, trace, conflicts, metrics
+
+    def generate_insights(self, subjects, faculty, rooms, blocks, curricula, semester,
+                           result, conflicts, metrics):
+        """
+        The slow, LLM-backed half of a run: the pre-run Scheduling Brief and
+        the post-run Reflection. Split out from run() so it can be executed
+        after the response for the actual schedule has already gone out
+        (see admin_router.py's use of BackgroundTasks) instead of making
+        the caller wait through two ~100s+ LLM calls before seeing their
+        schedule.
+        """
+        brief = self._build_brief(subjects, faculty, rooms, blocks, curricula, semester)
+        reflection = self.reflection_agent.review(result, conflicts, metrics)
+
+        # AI resolution suggestions are NOT generated here. A run can
+        # produce hundreds of conflicts, and generating suggestions for
+        # every one of them eagerly — one real LLM call each — would turn
+        # this into a task lasting tens of minutes to hours. They're
+        # generated on demand per conflict instead — see dept_router.py's
+        # resolve_ai endpoint.
+        return {"brief": brief, "resolutions": [], "reflection": reflection}

@@ -16,6 +16,14 @@ COMPOUND_DAYS = {"MW": ["M", "W"], "TTH": ["T", "TH"], "F": ["F"], "SAT": ["SAT"
 # dead time worth steering away from.
 GAP_GRACE_MINUTES = 30
 
+# A gap this long or longer (3 hours) is a real vacant stretch in a block's
+# day, not just an inconvenient wait between classes -- penalized far more
+# heavily than the linear scale below so the scheduler goes well out of its
+# way to avoid it, same soft-preference/heavy-penalty pattern as the
+# GE/Major day-cluster and faculty day-span rules.
+GAP_SEVERE_MINUTES = 180
+GAP_SEVERE_PENALTY = 500
+
 
 def _to_minutes(t):
     h, m = map(int, t.split(":"))
@@ -56,7 +64,10 @@ def _gap_penalty(time, block_assignments):
     if min_gap is None or min_gap <= GAP_GRACE_MINUTES:
         return 0
 
-    return round((min_gap - GAP_GRACE_MINUTES) / 30) * 2
+    penalty = round((min_gap - GAP_GRACE_MINUTES) / 30) * 2
+    if min_gap >= GAP_SEVERE_MINUTES:
+        penalty += GAP_SEVERE_PENALTY
+    return penalty
 
 
 def score_slot(subject, room, time, block_assignments=None):

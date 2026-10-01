@@ -53,9 +53,9 @@ router = APIRouter(prefix="/admin/dev", tags=["dev"])
 # "Seed 10 Department Accounts" creates — there is no other hardcoded
 # department list anywhere else in the app anymore.
 DEPARTMENTS = [
-    # ("CAFA", "College of Architecture and Fine Arts"),
+    ("CAFA", "College of Architecture and Fine Arts"),
     ("CAS", "College of Arts and Sciences"),
-    # ("CBA", "College of Business and Accountancy"),
+    ("CBA", "College of Business and Accountancy"),
     ("CCMS", "College of Computing and Multimedia Studies"),
     ("CCJC", "College of Criminal Justice and Criminology"),
     ("CED", "College of Education"),
@@ -450,7 +450,7 @@ def mark_all_ready(db: Session = Depends(get_db), current_user: User = Depends(r
             if prog.program_code in existing_programs:
                 continue
             years = prog.year_levels or []
-            for sem in (1, 2):
+            for sem in (1, 2, 3):
                 new_rows.extend(_default_block_rows(
                     [(prog.program_code, y, 1) for y in years], sem
                 ))

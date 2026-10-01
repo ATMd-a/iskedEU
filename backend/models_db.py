@@ -88,6 +88,10 @@ class ScheduleAssignment(Base):
     subject_code = Column(String)
     faculty_name = Column(String)
     room_name = Column(String)
+    # Kept alongside room_name (not a replacement) — exports and the
+    # Conflicts tab's manual room-assignment flow look rooms up by name,
+    # but the Schedule Report display shows the shorter code instead.
+    room_code = Column(String, nullable=True)
     time_day = Column(String)
     time_start = Column(String)
     time_end = Column(String)

@@ -8,8 +8,14 @@ export default function RoomTab({ dept }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
-  const [laboratoryFilter, setLaboratoryFilter] = useState('Laboratory')
+  const [showEditModal, setShowEditModal] = useState(false)
+  const [editingRoom, setEditingRoom] = useState(null)
+  const [laboratoryFilter, setLaboratoryFilter] = useState('')
   const fileInputRef = useRef(null)
+
+  const emptyRoomForm = { room_code: '', name: '', building: '', capacity: '', room_tag: '', cross_dept_allowed: false, is_available: true }
+  const [formData, setFormData] = useState(emptyRoomForm)
+  const [editFormData, setEditFormData] = useState(emptyRoomForm)
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1)
@@ -60,17 +66,80 @@ export default function RoomTab({ dept }) {
     }
   }
 
+  const handleAddRoom = async (e) => {
+    e.preventDefault()
+    try {
+      await API.post(`/dept/${dept}/rooms`, {
+        room_code: formData.room_code,
+        name: formData.name,
+        building: formData.building,
+        capacity: parseInt(formData.capacity, 10) || 0,
+        room_tag: formData.room_tag.split(',').map(s => s.trim()).filter(Boolean),
+        cross_dept_allowed: formData.cross_dept_allowed,
+        is_available: formData.is_available
+      })
+      setShowAddModal(false)
+      setFormData(emptyRoomForm)
+      fetchRooms()
+    } catch (err) {
+      console.error("Failed to add room:", err)
+      alert(err?.response?.data?.detail || "Failed to add room.")
+    }
+  }
+
+  const openEditModal = (r) => {
+    setEditingRoom(r)
+    setEditFormData({
+      room_code: r.room_code,
+      name: r.name || '',
+      building: r.building || '',
+      capacity: r.capacity ?? '',
+      room_tag: (r.room_tag || []).join(', '),
+      cross_dept_allowed: !!r.cross_dept_allowed,
+      is_available: r.is_available !== false
+    })
+    setShowEditModal(true)
+  }
+
+  const handleEditRoom = async (e) => {
+    e.preventDefault()
+    try {
+      await API.put(`/dept/${dept}/rooms/${editingRoom.room_code}`, {
+        name: editFormData.name,
+        building: editFormData.building,
+        capacity: parseInt(editFormData.capacity, 10) || 0,
+        room_tag: editFormData.room_tag.split(',').map(s => s.trim()).filter(Boolean),
+        cross_dept_allowed: editFormData.cross_dept_allowed,
+        is_available: editFormData.is_available
+      })
+      setShowEditModal(false)
+      setEditingRoom(null)
+      fetchRooms()
+    } catch (err) {
+      console.error("Failed to update room:", err)
+      alert(err?.response?.data?.detail || "Failed to update room.")
+    }
+  }
+
+  const handleDeleteRoom = async (r) => {
+    if (!window.confirm(`Delete room "${r.name || r.room_code}"? This cannot be undone.`)) return;
+    try {
+      await API.delete(`/dept/${dept}/rooms/${r.room_code}`)
+      fetchRooms()
+    } catch (err) {
+      console.error("Failed to delete room:", err)
+      alert(err?.response?.data?.detail || "Failed to delete room.")
+    }
+  }
+
+  // Real room tags vary a lot beyond a simple Lab/Lecture split (gym, court,
+  // pool, chemistry_lab, etc.) — the filter options are built from whatever
+  // tags actually exist in this department's own room data.
+  const roomTagOptions = [...new Set(rooms.flatMap(r => r.room_tag || []))].sort()
+
   const filteredRooms = rooms.filter(r => {
     if (searchQuery && !r.name.toLowerCase().includes(searchQuery.toLowerCase()) && !r.room_code.toLowerCase().includes(searchQuery.toLowerCase())) return false
-    
-    // Check laboratory filter (mockup shows a dropdown for Laboratory, assuming it filters based on room tag or name)
-    if (laboratoryFilter !== 'Laboratory') {
-      // Very basic filtering logic depending on what they want.
-      // E.g. filter by room tags matching the selection
-      if (!(r.room_tag || []).includes(laboratoryFilter)) {
-         // return false // uncomment if it's a strict filter
-      }
-    }
+    if (laboratoryFilter && !(r.room_tag || []).includes(laboratoryFilter)) return false
     return true
   })
 
@@ -137,13 +206,13 @@ export default function RoomTab({ dept }) {
             />
           </div>
           
-          <select 
+          <select
             value={laboratoryFilter}
             onChange={e => setLaboratoryFilter(e.target.value)}
             className="px-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white min-w-[150px] transition-colors"
           >
-            <option value="Laboratory">Laboratory</option>
-            <option value="Lecture">Lecture</option>
+            <option value="">All Room Types</option>
+            {roomTagOptions.map(tag => <option key={tag} value={tag}>{tag}</option>)}
           </select>
         </div>
 
@@ -182,10 +251,10 @@ export default function RoomTab({ dept }) {
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{(d.room_tag || []).join(', ')}</td>
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">Active</td>
                     <td className="px-6 py-4 flex justify-center gap-3">
-                      <button className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition">
+                      <button onClick={() => openEditModal(d)} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition">
                         <Pencil className="w-4 h-4" />
                       </button>
-                      <button className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition">
+                      <button onClick={() => handleDeleteRoom(d)} className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
@@ -247,6 +316,102 @@ export default function RoomTab({ dept }) {
                 />
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Room Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-xl w-full max-w-lg border border-gray-200 dark:border-[#333]">
+            <div className="flex justify-between items-center p-6 border-b border-gray-200 dark:border-[#333]">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Add Room</h2>
+              <button onClick={() => { setShowAddModal(false); setFormData(emptyRoomForm) }} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleAddRoom} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room Code</label>
+                  <input required type="text" value={formData.room_code} onChange={e => setFormData({ ...formData, room_code: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. Rm101" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Name</label>
+                  <input required type="text" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. Room 101" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Building</label>
+                  <input type="text" value={formData.building} onChange={e => setFormData({ ...formData, building: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Capacity</label>
+                  <input required type="number" min="0" value={formData.capacity} onChange={e => setFormData({ ...formData, capacity: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room Tags</label>
+                  <input type="text" value={formData.room_tag} onChange={e => setFormData({ ...formData, room_tag: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. lecture_room, comp_lab" />
+                </div>
+                <div className="flex items-center gap-2">
+                  <input type="checkbox" id="cross_dept_allowed" checked={formData.cross_dept_allowed} onChange={e => setFormData({ ...formData, cross_dept_allowed: e.target.checked })} className="w-4 h-4 accent-red-700" />
+                  <label htmlFor="cross_dept_allowed" className="text-sm text-gray-700 dark:text-gray-300">Cross-dept allowed</label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input type="checkbox" id="is_available" checked={formData.is_available} onChange={e => setFormData({ ...formData, is_available: e.target.checked })} className="w-4 h-4 accent-red-700" />
+                  <label htmlFor="is_available" className="text-sm text-gray-700 dark:text-gray-300">Available</label>
+                </div>
+              </div>
+              <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-[#333]">
+                <button type="button" onClick={() => { setShowAddModal(false); setFormData(emptyRoomForm) }} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#222] rounded-lg transition">Cancel</button>
+                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm">Save Room</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Room Modal */}
+      {showEditModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-xl w-full max-w-lg border border-gray-200 dark:border-[#333]">
+            <div className="flex justify-between items-center p-6 border-b border-gray-200 dark:border-[#333]">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Edit Room — {editingRoom?.room_code}</h2>
+              <button onClick={() => { setShowEditModal(false); setEditingRoom(null) }} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleEditRoom} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Name</label>
+                  <input required type="text" value={editFormData.name} onChange={e => setEditFormData({ ...editFormData, name: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Building</label>
+                  <input type="text" value={editFormData.building} onChange={e => setEditFormData({ ...editFormData, building: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Capacity</label>
+                  <input required type="number" min="0" value={editFormData.capacity} onChange={e => setEditFormData({ ...editFormData, capacity: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room Tags</label>
+                  <input type="text" value={editFormData.room_tag} onChange={e => setEditFormData({ ...editFormData, room_tag: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. lecture_room, comp_lab" />
+                </div>
+                <div className="flex items-center gap-2">
+                  <input type="checkbox" id="edit_cross_dept_allowed" checked={editFormData.cross_dept_allowed} onChange={e => setEditFormData({ ...editFormData, cross_dept_allowed: e.target.checked })} className="w-4 h-4 accent-red-700" />
+                  <label htmlFor="edit_cross_dept_allowed" className="text-sm text-gray-700 dark:text-gray-300">Cross-dept allowed</label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input type="checkbox" id="edit_is_available" checked={editFormData.is_available} onChange={e => setEditFormData({ ...editFormData, is_available: e.target.checked })} className="w-4 h-4 accent-red-700" />
+                  <label htmlFor="edit_is_available" className="text-sm text-gray-700 dark:text-gray-300">Available</label>
+                </div>
+              </div>
+              <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-[#333]">
+                <button type="button" onClick={() => { setShowEditModal(false); setEditingRoom(null) }} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#222] rounded-lg transition">Cancel</button>
+                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm">Save Changes</button>
+              </div>
+            </form>
           </div>
         </div>
       )}

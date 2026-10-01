@@ -277,6 +277,26 @@ def edit_faculty(dept: str, faculty_code: str, req: EditFacultyRequest, pool: st
     return roster[idx]
 
 
+@router.delete("/{dept}/faculty/{faculty_code}")
+def delete_one_faculty(dept: str, faculty_code: str, pool: str = "own",
+                        db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    row = db.query(FacultyData).filter_by(dept_code=dept, pool=pool).first()
+    if not row or not row.data:
+        raise HTTPException(status_code=404, detail=f"No faculty roster found for {dept} ({pool})")
+
+    new_data = [f for f in row.data if f.get("faculty_code") != faculty_code]
+    if len(new_data) == len(row.data):
+        raise HTTPException(status_code=404, detail=f"Faculty '{faculty_code}' not found in {dept} ({pool})")
+
+    row.data = new_data
+    db.commit()
+    return {"status": "deleted", "faculty_code": faculty_code}
+
+
 @router.delete("/{dept}/faculty")
 def delete_faculty(dept: str, pool: str = "own", db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
@@ -385,6 +405,26 @@ def edit_room(dept: str, room_code: str, req: EditRoomRequest,
     db.commit()
 
     return roster[idx]
+
+
+@router.delete("/{dept}/rooms/{room_code}")
+def delete_one_room(dept: str, room_code: str,
+                     db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    row = db.query(RoomData).filter_by(dept_code=dept).first()
+    if not row or not row.data:
+        raise HTTPException(status_code=404, detail=f"No rooms found for {dept}")
+
+    new_data = [r for r in row.data if r.get("room_code") != room_code]
+    if len(new_data) == len(row.data):
+        raise HTTPException(status_code=404, detail=f"Room '{room_code}' not found in {dept}")
+
+    row.data = new_data
+    db.commit()
+    return {"status": "deleted", "room_code": room_code}
 
 
 @router.delete("/{dept}/rooms")
@@ -501,14 +541,87 @@ def add_blocks_batch(dept: str, req: BatchBlockRequest, db: Session = Depends(ge
     return {"status": "added", "blocks": created}
 
 
+MAX_STUDENTS_PER_BLOCK = 40
+
+
+class AutoBlockRequest(BaseModel):
+    program: str
+    track: str = ""
+    year_level: int
+    semester: int
+    total_students: int
+
+
+@router.post("/{dept}/blocks/auto")
+def add_blocks_auto(dept: str, req: AutoBlockRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """
+    The secretary enters ONE number — how many students are enrolled for
+    this program/year — and the system works out how many blocks that
+    needs (each capped at MAX_STUDENTS_PER_BLOCK) and creates them,
+    auto-lettered, with enrollment spread as evenly as possible across them
+    instead of maxing each one out before starting the next.
+    """
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+    if req.total_students < 1:
+        raise HTTPException(status_code=400, detail="Total students must be at least 1.")
+
+    import math
+    count = math.ceil(req.total_students / MAX_STUDENTS_PER_BLOCK)
+    if count > 26:
+        raise HTTPException(status_code=400, detail=f"{req.total_students} students would need more than 26 blocks — add them in smaller batches.")
+
+    base, extra = divmod(req.total_students, count)
+    sizes = [base + (1 if i < extra else 0) for i in range(count)]
+
+    program = req.program.upper()
+    row = db.query(BlockData).filter_by(dept_code=dept).first()
+    if not row:
+        row = BlockData(dept_code=dept, data=[])
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+
+    existing = list(row.data)
+    existing_codes = {b.get("block_code", "").upper() for b in existing}
+
+    created = []
+    letter_idx = 0
+    for size in sizes:
+        while letter_idx < 26:
+            letter = chr(65 + letter_idx)
+            code = f"{program}-{req.year_level}{letter}"
+            letter_idx += 1
+            if code.upper() in existing_codes:
+                continue
+            new_block = {
+                "block_code": code, "program": program, "track": req.track,
+                "year_level": req.year_level, "semester": req.semester,
+                "students": size, "parent_block": ""
+            }
+            created.append(new_block)
+            existing_codes.add(code.upper())
+            break
+
+    if not created:
+        raise HTTPException(status_code=400, detail="Couldn't generate any new block codes — try a different year or clear some existing blocks first.")
+
+    from sqlalchemy.orm.attributes import flag_modified
+    row.data = existing + created
+    flag_modified(row, "data")
+    db.commit()
+    return {"status": "added", "blocks": created}
+
+
 class BlockUpdateRequest(BaseModel):
     students: int
     parent_block: str = ""
 
 
 @router.put("/{dept}/blocks/{block_code}")
-def update_block(dept: str, block_code: str, req: BlockUpdateRequest, db: Session = Depends(get_db),
-                  current_user: User = Depends(get_current_user)):
+def update_block(dept: str, block_code: str, req: BlockUpdateRequest, semester: int | None = None,
+                  db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
@@ -517,7 +630,16 @@ def update_block(dept: str, block_code: str, req: BlockUpdateRequest, db: Sessio
         raise HTTPException(status_code=404, detail=f"No blocks found for '{dept}'.")
 
     new_data = list(row.data)
-    match = next((b for b in new_data if b.get("block_code") == block_code), None)
+    # block_code alone isn't unique -- the same code has one row per
+    # semester (e.g. a "1 block per year level, per semester" dev-seed
+    # produces "BSCRIM-1A" twice, once for sem 1 and once for sem 2). When
+    # the caller tells us which semester, match that exact row; otherwise
+    # fall back to the first match for older callers that don't send it.
+    match = next(
+        (b for b in new_data if b.get("block_code") == block_code
+         and (semester is None or int(b.get("semester", 1) or 1) == semester)),
+        None
+    )
     if not match:
         raise HTTPException(status_code=404, detail=f"Block '{block_code}' not found.")
     if req.parent_block and req.parent_block == block_code:
@@ -534,7 +656,8 @@ def update_block(dept: str, block_code: str, req: BlockUpdateRequest, db: Sessio
 
 
 @router.delete("/{dept}/blocks/{block_code}")
-def delete_block(dept: str, block_code: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def delete_block(dept: str, block_code: str, semester: int | None = None,
+                  db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
@@ -542,14 +665,27 @@ def delete_block(dept: str, block_code: str, db: Session = Depends(get_db), curr
     if not row:
         raise HTTPException(status_code=404, detail=f"No blocks found for '{dept}'.")
 
-    new_data = [b for b in row.data if b.get("block_code") != block_code]
+    # Same non-uniqueness as update_block above: without a semester, this
+    # used to delete every row sharing that code -- silently removing both
+    # semesters' blocks when the user meant to delete just one.
+    def _keep(b):
+        if b.get("block_code") != block_code:
+            return True
+        return semester is not None and int(b.get("semester", 1) or 1) != semester
+
+    new_data = [b for b in row.data if _keep(b)]
     if len(new_data) == len(row.data):
         raise HTTPException(status_code=404, detail=f"Block '{block_code}' not found.")
     # A block being linked to by other blocks as their parent would leave a
     # dangling parent_block reference — clear it rather than silently
-    # leaving those blocks pointing at a block that no longer exists.
+    # leaving those blocks pointing at a block that no longer exists. Only
+    # clear it on blocks from the SAME semester as the one actually
+    # deleted — a sem-2 "BSCRIM-1A" pointing at this parent is still valid
+    # if only the sem-1 "BSCRIM-1A" was removed.
     for b in new_data:
-        if b.get("parent_block") == block_code:
+        if b.get("parent_block") == block_code and (
+            semester is None or int(b.get("semester", 1) or 1) == semester
+        ):
             b["parent_block"] = ""
 
     from sqlalchemy.orm.attributes import flag_modified
@@ -814,7 +950,7 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
                     "block": a.block_code,
                     "subject": a.subject_code,
                     "faculty": a.faculty_name,
-                    "room": a.room_name,
+                    "room": a.room_code or a.room_name,
                     "time": f"{a.time_day} {a.time_start}-{a.time_end}",
                     "category": _assignment_category(a.subject_type, a.is_ge),
                     "program": block_program_map.get(a.block_code) or a.block_code
@@ -825,7 +961,7 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
                     "block": a.block_code,
                     "subject": a.subject_code,
                     "faculty": a.faculty_name,
-                    "room": a.room_name,
+                    "room": a.room_code or a.room_name,
                     "time": f"{a.time_day} {a.time_start}-{a.time_end}",
                     "dept": a.dept_code,
                     "category": _assignment_category(a.subject_type, a.is_ge),
@@ -1064,6 +1200,7 @@ class ManualSubjectRequest(BaseModel):
     program: str
     year: int = 0
     sem: int = 0
+    requires_scheduling: bool = True
 
 
 @router.post("/{dept}/subjects/manual")
@@ -1088,7 +1225,8 @@ def add_subject_manual(dept: str, req: ManualSubjectRequest, db: Session = Depen
         "priority": req.priority,
         "subject_type": subject_type,
         "year": req.year,
-        "sem": req.sem
+        "sem": req.sem,
+        "requires_scheduling": req.requires_scheduling
     }
 
     if row:
@@ -1103,6 +1241,84 @@ def add_subject_manual(dept: str, req: ManualSubjectRequest, db: Session = Depen
         
     db.commit()
     return {"status": "added", "subject": req.code}
+
+
+class SubjectUpdateRequest(BaseModel):
+    name: str
+    units: int
+    additional_units: int = 0
+    lab_hours: int = 0
+    lec_hours: int = 0
+    specializations: str = ""
+    room_tags: str = ""
+    priority: str = ""
+    year: int = 0
+    sem: int = 0
+    requires_scheduling: bool = True
+
+
+@router.put("/{dept}/subjects/{program}/{code}")
+def update_subject(dept: str, program: str, code: str, req: SubjectUpdateRequest,
+                    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    program = program.upper()
+    if current_user.role != "admin" and (current_user.dept_code or "").upper() != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    row = db.query(Program).filter_by(dept_code=dept, program_code=program).first()
+    if not row:
+        raise HTTPException(status_code=404, detail=f"Program '{program}' not found in {dept}.")
+
+    subjects = list(row.subjects or [])
+    idx = next((i for i, s in enumerate(subjects) if s.get("code") == code), None)
+    if idx is None:
+        raise HTTPException(status_code=404, detail=f"Subject '{code}' not found in {program}.")
+
+    subject_type = "Laboratory" if req.lab_hours > 0 else "Lecture"
+    subjects[idx] = {
+        **subjects[idx],
+        "name": req.name,
+        "units": req.units,
+        "additional_units": req.additional_units,
+        "lab_hours": req.lab_hours,
+        "lec_hours": req.lec_hours,
+        "specializations": req.specializations,
+        "room_tags": req.room_tags,
+        "priority": req.priority,
+        "subject_type": subject_type,
+        "year": req.year,
+        "sem": req.sem,
+        "requires_scheduling": req.requires_scheduling,
+    }
+    row.subjects = subjects
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(row, "subjects")
+    db.commit()
+    return {"status": "updated", "subject": code}
+
+
+@router.delete("/{dept}/subjects/{program}/{code}")
+def delete_subject(dept: str, program: str, code: str,
+                    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    program = program.upper()
+    if current_user.role != "admin" and (current_user.dept_code or "").upper() != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    row = db.query(Program).filter_by(dept_code=dept, program_code=program).first()
+    if not row:
+        raise HTTPException(status_code=404, detail=f"Program '{program}' not found in {dept}.")
+
+    subjects = list(row.subjects or [])
+    new_subjects = [s for s in subjects if s.get("code") != code]
+    if len(new_subjects) == len(subjects):
+        raise HTTPException(status_code=404, detail=f"Subject '{code}' not found in {program}.")
+
+    row.subjects = new_subjects
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(row, "subjects")
+    db.commit()
+    return {"status": "deleted", "subject": code}
 
 
 @router.get("/{dept}/subjects")
@@ -1146,7 +1362,8 @@ def get_dept_subjects(dept: str, db: Session = Depends(get_db),
                 "tags": s.get("room_tags", ""),
                 "cat": s.get("priority", ""),
                 "year": s.get("year", 0),
-                "sem": s.get("sem", 0)
+                "sem": s.get("sem", 0),
+                "requires_scheduling": s.get("requires_scheduling", True)
             })
     return all_subjects
 

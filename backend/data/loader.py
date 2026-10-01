@@ -33,6 +33,7 @@ def load_subjects_from_excel(file_path):
             subject_type=str(data.get("subject_type") or ""),
             year=int(data.get("year") or 0),
             sem=int(data.get("sem") or 0),
+            requires_scheduling=not bool(data.get("no_scheduling") or data.get("off_campus") or 0),
         ))
 
     return subjects
@@ -206,8 +207,9 @@ def load_subjects_from_excel(file_path):
                 subject_type=str(data.get("subject_type") or ""),
                 year=int(data.get("year") or 0),
                 sem=int(data.get("sem") or 0),
+                requires_scheduling=not bool(data.get("no_scheduling") or data.get("off_campus") or 0),
             ))
-        
+
         all_programs[sheet_name.strip()] = subjects
 
     return all_programs
@@ -288,6 +290,8 @@ def load_rooms_from_excel(file_path):
             continue
 
         room_tags = [t.strip().lower() for t in str(data.get("room_tags") or "").split(",") if t.strip()]
+        # Subject codes are case-sensitive (e.g. "NROTC1"), unlike room_tags.
+        authorized_subjects = [c.strip() for c in str(data.get("authorized_subjects") or "").split(",") if c.strip()]
 
         cross_raw = data.get("cross_dept_allowed")
         cross_dept_allowed = str(cross_raw).strip() in ("1", "True", "true", "TRUE", "1.0")
@@ -306,7 +310,8 @@ def load_rooms_from_excel(file_path):
             capacity=int(data.get("capacity") or 0),
             room_tag=room_tags,
             cross_dept_allowed=cross_dept_allowed,
-            is_available=is_available
+            is_available=is_available,
+            authorized_subjects=authorized_subjects
         ))
 
     return rooms
