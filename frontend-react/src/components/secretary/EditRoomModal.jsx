@@ -1,8 +1,20 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
+import API from '../../api'
 
-export default function EditRoomModal({ room, onClose, onSave, mode = 'edit' }) {
+export default function EditRoomModal({ room, onClose, onSave, mode = 'edit', dept }) {
   const isCreate = mode === 'create'
+
+  // Real subject codes from this department's own uploaded curriculum, so
+  // typing into Authorized Subjects can suggest a real code instead of the
+  // secretary having to remember or re-type one exactly.
+  const [subjectCodes, setSubjectCodes] = useState([])
+  useEffect(() => {
+    if (!dept) return
+    API.get(`/dept/${dept}/subjects`)
+      .then(res => setSubjectCodes([...new Set((res.data || []).map(s => s.code))].sort()))
+      .catch(() => {})
+  }, [dept])
 
   const [roomCode, setRoomCode] = useState(room.room_code || '')
   const [name, setName] = useState(room.name || '')
@@ -11,6 +23,7 @@ export default function EditRoomModal({ room, onClose, onSave, mode = 'edit' }) 
   const [roomTag, setRoomTag] = useState((room.room_tag || room.room_tags || []).join(', '))
   const [crossDeptAllowed, setCrossDeptAllowed] = useState(!!room.cross_dept_allowed)
   const [isAvailable, setIsAvailable] = useState(room.is_available ?? true)
+  const [authorizedSubjects, setAuthorizedSubjects] = useState((room.authorized_subjects || []).join(', '))
 
   const handleAddTag = (tag) => {
     const current = roomTag ? roomTag.split(',').map(s => s.trim()).filter(Boolean) : []
@@ -32,6 +45,26 @@ export default function EditRoomModal({ room, onClose, onSave, mode = 'edit' }) 
     ))
   }
 
+  const handleAddAuthorizedSubject = (code) => {
+    const current = authorizedSubjects ? authorizedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
+    if (code && !current.includes(code)) setAuthorizedSubjects([...current, code].join(', '))
+  }
+
+  const handleRemoveAuthorizedSubject = (code) => {
+    const current = authorizedSubjects ? authorizedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
+    setAuthorizedSubjects(current.filter(c => c !== code).join(', '))
+  }
+
+  const renderAuthorizedSubjectTags = () => {
+    const current = authorizedSubjects ? authorizedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
+    return current.map(code => (
+      <span key={code} className="inline-flex items-center gap-1 bg-green-700 text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
+        {code}
+        <button type="button" onClick={() => handleRemoveAuthorizedSubject(code)}><X className="w-3 h-3" /></button>
+      </span>
+    ))
+  }
+
   const handleSave = () => {
     const payload = {
       name: name.trim(),
@@ -40,6 +73,7 @@ export default function EditRoomModal({ room, onClose, onSave, mode = 'edit' }) 
       room_tag: roomTag ? roomTag.split(',').map(s => s.trim()).filter(Boolean) : [],
       cross_dept_allowed: crossDeptAllowed,
       is_available: isAvailable,
+      authorized_subjects: authorizedSubjects ? authorizedSubjects.split(',').map(s => s.trim()).filter(Boolean) : [],
     }
     if (isCreate) payload.room_code = roomCode.trim()
     onSave(payload)
@@ -127,6 +161,34 @@ export default function EditRoomModal({ room, onClose, onSave, mode = 'edit' }) 
                 }}
               />
             </div>
+          </div>
+
+          {/* Authorized Subjects — a shared-use venue (gym, pool, court) can
+              restrict itself to only these exact subject codes, independent
+              of whatever Room Tags a subject itself requires. Leave empty
+              for a normal, unrestricted room. */}
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">
+              Authorized Subjects <span className="text-gray-400 font-normal">— only these subjects may use this room (optional)</span>
+            </label>
+            <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
+              {renderAuthorizedSubjectTags()}
+              <input
+                type="text"
+                list="edit-room-subject-codes"
+                placeholder="Subject code, e.g. NROTC1"
+                className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') { e.preventDefault(); handleAddAuthorizedSubject(e.target.value.trim()); e.target.value = '' }
+                }}
+              />
+              <datalist id="edit-room-subject-codes">
+                {subjectCodes.map(code => <option key={code} value={code} />)}
+              </datalist>
+            </div>
+            <p className="text-xs text-gray-400 mt-1">
+              Leave empty for a normal room any matching subject can use. Set this only for a dedicated venue (e.g. the Gym for NROTC/NSTP).
+            </p>
           </div>
 
           {/* Cross-dept allowed & Availability */}

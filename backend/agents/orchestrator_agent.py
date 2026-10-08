@@ -1,9 +1,17 @@
 import time
 from collections import defaultdict
+from typing import TypedDict, Optional
+
+from langgraph.graph import StateGraph, START, END
 
 from core.cnp_scheduler import run_cnp
 from core.llm import call_llm_json, LLMError
 from agents.reflection_agent import ReflectionAgent
+
+
+class _InsightState(TypedDict):
+    brief: Optional[dict]
+    reflection: Optional[dict]
 
 
 class OrchestratorAgent:
@@ -79,19 +87,32 @@ class OrchestratorAgent:
                            result, conflicts, metrics):
         """
         The slow, LLM-backed half of a run: the pre-run Scheduling Brief and
-        the post-run Reflection. Split out from run() so it can be executed
-        after the response for the actual schedule has already gone out
-        (see admin_router.py's use of BackgroundTasks) instead of making
-        the caller wait through two ~100s+ LLM calls before seeing their
-        schedule.
+        the post-run Reflection, run as a 2-node LangGraph (brief -> reflection).
+        Split out from run() so it can be executed after the response for the
+        actual schedule has already gone out (see admin_router.py's use of
+        BackgroundTasks) instead of making the caller wait through two
+        ~100s+ LLM calls before seeing their schedule.
         """
-        brief = self._build_brief(subjects, faculty, rooms, blocks, curricula, semester)
-        reflection = self.reflection_agent.review(result, conflicts, metrics)
+        def brief_node(state):
+            return {"brief": self._build_brief(subjects, faculty, rooms, blocks, curricula, semester)}
+
+        def reflection_node(state):
+            return {"reflection": self.reflection_agent.review(result, conflicts, metrics)}
+
+        graph = StateGraph(_InsightState)
+        graph.add_node("brief", brief_node)
+        graph.add_node("reflection", reflection_node)
+        graph.add_edge(START, "brief")
+        graph.add_edge("brief", "reflection")
+        graph.add_edge("reflection", END)
+
+        final_state = graph.compile().invoke({"brief": None, "reflection": None})
 
         # AI resolution suggestions are NOT generated here. A run can
         # produce hundreds of conflicts, and generating suggestions for
         # every one of them eagerly — one real LLM call each — would turn
         # this into a task lasting tens of minutes to hours. They're
         # generated on demand per conflict instead — see dept_router.py's
-        # resolve_ai endpoint.
-        return {"brief": brief, "resolutions": [], "reflection": reflection}
+        # resolve_ai endpoint (now its own ReAct loop, see
+        # agents/conflict_resolution_agent.py).
+        return {"brief": final_state["brief"], "resolutions": [], "reflection": final_state["reflection"]}

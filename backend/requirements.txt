@@ -3,7 +3,7 @@ uvicorn[standard]
 python-dotenv
 python-multipart
 openpyxl
-sqlalchemy
+sqlalchemy<2.1
 psycopg2-binary
 python-jose[cryptography]
 bcrypt==4.0.1
@@ -12,3 +12,4 @@ openai
 anthropic
 requests
 reportlab
+langgraph

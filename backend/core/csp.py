@@ -1,4 +1,5 @@
 from services.metrics import SYSTEM_METRICS
+from core.models import to_tag_list
 
 DEBUG = False
 
@@ -121,12 +122,16 @@ class CSP:
         # specialization tag at all — that means "any qualified faculty is
         # fine," not "impossible to satisfy." An empty requirement list must
         # never be treated as a requirement of zero overlap.
-        subject_set = set([x.strip().lower() for x in (s.specializations or [])])
-        if subject_set:
-            faculty_set = set([x.strip().lower() for x in (f.specialization or [])])
-            if not faculty_set & subject_set:
-                if DEBUG: print("FAIL: specialization")
-                return False, "faculty-subject mismatch"
+        # Secretary-assigned subjects (Faculty.assigned_subjects) bypass
+        # just this one check -- a deliberate human priority override --
+        # every other hard constraint below still applies in full.
+        if s.code not in (f.assigned_subjects or []):
+            subject_set = set(x.lower() for x in to_tag_list(s.specializations))
+            if subject_set:
+                faculty_set = set(x.lower() for x in to_tag_list(f.specialization))
+                if not faculty_set & subject_set:
+                    if DEBUG: print("FAIL: specialization")
+                    return False, "faculty-subject mismatch"
 
         # 2. faculty availability (range check)
         if f.availability and not _avail_covers_slot(f.availability, t):
@@ -172,9 +177,9 @@ class CSP:
         # 1. room must match subject tag — only enforced when the subject
         # actually requires one (e.g. "lab"). A subject with no room_tags
         # can be held in any suitable room.
-        subject_room_set = set([x.strip().lower() for x in (s.room_tags or [])])
+        subject_room_set = set(x.lower() for x in to_tag_list(s.room_tags))
         if subject_room_set:
-            room_set = set([x.strip().lower() for x in (r.room_tag or [])])
+            room_set = set(x.lower() for x in to_tag_list(r.room_tag))
             if not room_set & subject_room_set:
                 if DEBUG:
                     print(f"FAIL: room tag | subject={s.code} needs={s.room_tags} room={r.name} has={r.room_tag}")

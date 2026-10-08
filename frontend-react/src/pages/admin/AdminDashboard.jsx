@@ -295,7 +295,7 @@ export default function AdminDashboard() {
     }
     try {
       await API.delete('/admin/reset/all')
-      setMsg('🗑 All data cleared — departments must re-upload faculty and rooms')
+      setMsg('🗑 All data cleared — departments must re-upload faculty, rooms, and blocks')
       setScheduleData(null)
       setRuns([])
       setResetConfirm('')
@@ -704,7 +704,7 @@ export default function AdminDashboard() {
                       <div>
                         <p className="font-medium text-gray-800 dark:text-white">New Semester Reset</p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                          Clears schedule runs, faculty, rooms, and ready status. Use at the start of each new semester.
+                          Clears schedule runs, faculty, rooms, blocks, and ready status. Use at the start of each new semester.
                         </p>
                       </div>
                       <button

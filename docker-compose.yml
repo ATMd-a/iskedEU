@@ -13,9 +13,12 @@ services:
     env_file:
       - .env
     environment:
-      - DATABASE_URL=postgresql://iskedeu:iskedeu123@db:5432/iskedeu_db
-      - SECRET_KEY=supersecretkey
-      - ALGORITHM=HS256
+      # SECRET_KEY, ALGORITHM, and DATABASE_URL deliberately come from .env
+      # only -- Compose's explicit `environment:` values take precedence
+      # over `env_file:` for the same key, so hardcoding them here (as this
+      # used to do, with values that happened to match .env) would silently
+      # ignore any change made in .env, including swapping in a real
+      # production secret.
       - PYTHONPATH=/app
       - FRONTEND_ORIGIN=http://localhost:3000
       # Force Python's stdout to flush immediately instead of buffering, so

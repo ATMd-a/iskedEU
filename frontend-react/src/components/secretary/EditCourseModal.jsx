@@ -10,8 +10,13 @@ export default function EditCourseModal({ course, onClose, onSave, allPrograms }
     additional_units: course.additional_units || '',
     lab_hours: course.lab_hours || '',
     lec_hours: course.lec_hours || '',
-    specialization: course.specialization || '',
-    room_tag: course.room_tag || '',
+    // The stored field names are plural (specializations/room_tags) and
+    // come back as either a real array (Excel-uploaded subjects) or a
+    // plain comma-joined string (manually-edited ones) -- normalize both
+    // to the comma-joined string this form already works with, so Edit
+    // actually shows what's on file instead of appearing blank.
+    specialization: Array.isArray(course.specializations) ? course.specializations.join(', ') : (course.specializations || ''),
+    room_tag: Array.isArray(course.room_tags) ? course.room_tags.join(', ') : (course.room_tags || ''),
     prerequisites: course.prerequisites || ''
   })
 

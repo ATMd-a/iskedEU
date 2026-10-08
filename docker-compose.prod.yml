@@ -1,0 +1,63 @@
+# Production overlay. Always used ALONGSIDE the base file, never alone:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Local development is untouched by this file's existence: plain
+# `docker compose up -d` (no -f docker-compose.prod.yml) keeps --reload,
+# the live backend bind-mount, and every port open on the host exactly as
+# it was before this file was added.
+#
+# Still required before this actually runs with real students/faculty data,
+# none of which this file can safely do for you:
+#   - Put real, random values in .env for SECRET_KEY, the db password, and
+#     PGADMIN_DEFAULT_PASSWORD. The ones currently in this repo are dev
+#     placeholders ("supersecretkey", "iskedeu123", "admin123") -- fine on
+#     your own machine, not safe the moment this is reachable by anyone else.
+#   - Set FRONTEND_ORIGIN in .env to the real domain this will be served
+#     from (comma-separated if there's more than one, e.g. with and without
+#     "www"). This file refuses to start the backend if it's left unset,
+#     rather than silently falling back to localhost in production.
+#   - HTTPS: depends entirely on where this actually gets hosted. If it
+#     runs behind a university-managed reverse proxy or load balancer that
+#     already terminates TLS, nothing more is needed here -- this overlay's
+#     frontend container can keep speaking plain HTTP to that proxy. If
+#     this runs on a VM you control directly with its own public IP, it
+#     still needs a real certificate (e.g. certbot) in front of the
+#     frontend container's port 80/443. Figure out which situation applies
+#     before going live -- they need different setups.
+
+services:
+
+  backend:
+    # !override, not a plain empty list -- Compose merges list fields
+    # across -f files by default, so `volumes: []` here does NOT clear the
+    # base file's bind-mount (confirmed: it silently stayed present even
+    # with this set to []). Prod must run the image as built, not live
+    # host files through a dev bind-mount.
+    volumes: !override []
+    # Nginx (the frontend container) reaches the backend over Docker's
+    # internal network (http://backend:8000, see frontend-react/nginx.conf)
+    # -- not through this host port mapping -- so publishing 8000 to every
+    # interface only adds a second, unproxied, non-HTTPS way to reach the
+    # raw API directly. Keep it reachable from this host only, for direct
+    # debugging (e.g. curl localhost:8000 from the server itself).
+    ports: !override
+      - "127.0.0.1:8000:8000"
+    command: >
+      sh -c "uvicorn main:app --host 0.0.0.0 --port 8000 --workers ${UVICORN_WORKERS:-4}"
+    environment:
+      - PYTHONPATH=/app
+      - FRONTEND_ORIGIN=${FRONTEND_ORIGIN:?Set FRONTEND_ORIGIN in .env to the real domain before deploying to production}
+      - PYTHONUNBUFFERED=1
+
+  db:
+    # !override (not a plain list) -- Compose merges list fields like ports
+    # across -f files by default, so a plain list here would ADD this
+    # localhost-only binding alongside the base file's "5432:5432" instead
+    # of replacing it, leaving the port open to everyone regardless.
+    ports: !override
+      - "127.0.0.1:5432:5432"  # reachable only from this host (e.g. via SSH tunnel for a DB client) -- not the open network
+
+  pgadmin:
+    ports: !override
+      - "127.0.0.1:5050:80"  # an admin DB UI has no business being reachable from the public internet

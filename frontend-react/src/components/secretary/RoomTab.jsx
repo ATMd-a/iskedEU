@@ -13,9 +13,19 @@ export default function RoomTab({ dept }) {
   const [laboratoryFilter, setLaboratoryFilter] = useState('')
   const fileInputRef = useRef(null)
 
-  const emptyRoomForm = { room_code: '', name: '', building: '', capacity: '', room_tag: '', cross_dept_allowed: false, is_available: true }
+  const emptyRoomForm = { room_code: '', name: '', building: '', capacity: '', room_tag: '', cross_dept_allowed: false, is_available: true, authorized_subjects: '' }
   const [formData, setFormData] = useState(emptyRoomForm)
   const [editFormData, setEditFormData] = useState(emptyRoomForm)
+
+  // Real subject codes from this department's own uploaded curriculum, so
+  // typing into Authorized Subjects can suggest a real code instead of the
+  // secretary having to remember or re-type one exactly.
+  const [subjectCodes, setSubjectCodes] = useState([])
+  useEffect(() => {
+    API.get(`/dept/${dept}/subjects`)
+      .then(res => setSubjectCodes([...new Set((res.data || []).map(s => s.code))].sort()))
+      .catch(() => {})
+  }, [dept])
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1)
@@ -76,7 +86,8 @@ export default function RoomTab({ dept }) {
         capacity: parseInt(formData.capacity, 10) || 0,
         room_tag: formData.room_tag.split(',').map(s => s.trim()).filter(Boolean),
         cross_dept_allowed: formData.cross_dept_allowed,
-        is_available: formData.is_available
+        is_available: formData.is_available,
+        authorized_subjects: formData.authorized_subjects.split(',').map(s => s.trim()).filter(Boolean)
       })
       setShowAddModal(false)
       setFormData(emptyRoomForm)
@@ -96,7 +107,8 @@ export default function RoomTab({ dept }) {
       capacity: r.capacity ?? '',
       room_tag: (r.room_tag || []).join(', '),
       cross_dept_allowed: !!r.cross_dept_allowed,
-      is_available: r.is_available !== false
+      is_available: r.is_available !== false,
+      authorized_subjects: (r.authorized_subjects || []).join(', ')
     })
     setShowEditModal(true)
   }
@@ -110,7 +122,8 @@ export default function RoomTab({ dept }) {
         capacity: parseInt(editFormData.capacity, 10) || 0,
         room_tag: editFormData.room_tag.split(',').map(s => s.trim()).filter(Boolean),
         cross_dept_allowed: editFormData.cross_dept_allowed,
-        is_available: editFormData.is_available
+        is_available: editFormData.is_available,
+        authorized_subjects: editFormData.authorized_subjects.split(',').map(s => s.trim()).filter(Boolean)
       })
       setShowEditModal(false)
       setEditingRoom(null)
@@ -352,6 +365,12 @@ export default function RoomTab({ dept }) {
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room Tags</label>
                   <input type="text" value={formData.room_tag} onChange={e => setFormData({ ...formData, room_tag: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. lecture_room, comp_lab" />
                 </div>
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    Authorized Subjects <span className="text-gray-400 font-normal">— only these subjects may use this room (optional)</span>
+                  </label>
+                  <input type="text" list="room-subject-codes" value={formData.authorized_subjects} onChange={e => setFormData({ ...formData, authorized_subjects: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. NROTC1, NSTP1" />
+                </div>
                 <div className="flex items-center gap-2">
                   <input type="checkbox" id="cross_dept_allowed" checked={formData.cross_dept_allowed} onChange={e => setFormData({ ...formData, cross_dept_allowed: e.target.checked })} className="w-4 h-4 accent-red-700" />
                   <label htmlFor="cross_dept_allowed" className="text-sm text-gray-700 dark:text-gray-300">Cross-dept allowed</label>
@@ -398,6 +417,12 @@ export default function RoomTab({ dept }) {
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room Tags</label>
                   <input type="text" value={editFormData.room_tag} onChange={e => setEditFormData({ ...editFormData, room_tag: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. lecture_room, comp_lab" />
                 </div>
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    Authorized Subjects <span className="text-gray-400 font-normal">— only these subjects may use this room (optional)</span>
+                  </label>
+                  <input type="text" list="room-subject-codes" value={editFormData.authorized_subjects} onChange={e => setEditFormData({ ...editFormData, authorized_subjects: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. NROTC1, NSTP1" />
+                </div>
                 <div className="flex items-center gap-2">
                   <input type="checkbox" id="edit_cross_dept_allowed" checked={editFormData.cross_dept_allowed} onChange={e => setEditFormData({ ...editFormData, cross_dept_allowed: e.target.checked })} className="w-4 h-4 accent-red-700" />
                   <label htmlFor="edit_cross_dept_allowed" className="text-sm text-gray-700 dark:text-gray-300">Cross-dept allowed</label>
@@ -415,6 +440,10 @@ export default function RoomTab({ dept }) {
           </div>
         </div>
       )}
+
+      <datalist id="room-subject-codes">
+        {subjectCodes.map(code => <option key={code} value={code} />)}
+      </datalist>
     </div>
   )
 }

@@ -12,7 +12,7 @@ from core.heuristics import score_slot
 from agents.orchestrator_agent import OrchestratorAgent
 from agents.room_agent import RoomAgent
 from agents.reflection_agent import ReflectionAgent
-from core.models import Subject, Faculty, Room, TimeRange, Assignment
+from core.models import Subject, Faculty, Room, TimeRange, Assignment, to_tag_list
 from data.faculty_rules import apply_type_rules
 from datetime import datetime
 from models_db import DeptPattern, DeptScheduleConfig
@@ -87,7 +87,12 @@ def rebuild_subjects(subjects_json):
     for s in subjects_json:
         result.append(Subject(
             code=s["code"], name=s["name"],
-            specializations=s["specializations"], room_tags=s["room_tags"],
+            # to_tag_list handles subjects stored as a comma-joined string
+            # (manually added/edited through the UI) as well as a real list
+            # (Excel-uploaded) -- a raw string here would otherwise get
+            # iterated character-by-character by every specialization/room
+            # tag match the real scheduler does.
+            specializations=to_tag_list(s["specializations"]), room_tags=to_tag_list(s["room_tags"]),
             units=s["units"], priority=s["priority"],
             allow_cross_dept=s["allow_cross_dept"],
             subject_type=s["subject_type"],
@@ -117,7 +122,8 @@ def rebuild_faculty(faculty_json):
             max_load=max_load,
             current_load=f.get("current_load") or 0,
             availability=avail,
-            type=norm_type
+            type=norm_type,
+            assigned_subjects=f.get("assigned_subjects") or []
         ))
     return result
 
@@ -151,11 +157,11 @@ def _diagnose_conflict(reason, subject_obj, block_obj, dept_code, faculty_by_dep
     if not subject_obj:
         return "Unable to determine cause — subject data unavailable for this conflict."
 
-    subject_tags = set(x.strip().lower() for x in (subject_obj.specializations or []))
+    subject_tags = set(x.lower() for x in to_tag_list(subject_obj.specializations))
     all_faculty = [f for lst in faculty_by_dept.values() for f in lst]
     matching_faculty = [
         f for f in all_faculty
-        if subject_tags & set(x.strip().lower() for x in f.specialization)
+        if subject_tags & set(x.lower() for x in to_tag_list(f.specialization))
     ]
 
     if reason == "NO_BIDS":
@@ -167,11 +173,11 @@ def _diagnose_conflict(reason, subject_obj, block_obj, dept_code, faculty_by_dep
                 f"actually bid — check their type/availability settings.")
 
     dept_rooms = rooms_by_dept.get(dept_code, []) if dept_code else []
-    room_tags = set(x.strip().lower() for x in (subject_obj.room_tags or []))
+    room_tags = set(x.lower() for x in to_tag_list(subject_obj.room_tags))
     block_size = getattr(block_obj, "students", 0) if block_obj else 0
     fitting_rooms = [
         r for r in dept_rooms
-        if r.capacity >= block_size and (not room_tags or room_tags & set(x.strip().lower() for x in r.room_tag))
+        if r.capacity >= block_size and (not room_tags or room_tags & set(x.lower() for x in to_tag_list(r.room_tag)))
     ]
 
     # The scheduler picks a room/timeslot before it ever looks at faculty
@@ -878,9 +884,10 @@ def reset_all(db: Session = Depends(get_db), current_user=Depends(require_admin)
     db.query(ScheduleRun).delete()
     db.query(FacultyData).delete()
     db.query(RoomData).delete()
+    db.query(BlockData).delete()
     db.query(DeptReady).delete()
     db.commit()
-    return {"status": "cleared", "message": "All schedule data, faculty, rooms, and ready status cleared"}
+    return {"status": "cleared", "message": "All schedule data, faculty, rooms, blocks, and ready status cleared"}
 
 @router.get("/schedule/export/{run_id}")
 def export_schedule_run(run_id: int, db: Session = Depends(get_db), current_user=Depends(require_admin)):

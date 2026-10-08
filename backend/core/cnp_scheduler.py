@@ -1,7 +1,7 @@
 import time
 import dataclasses
 from agents import subject_agent
-from services.metrics import SYSTEM_METRICS
+from services.metrics import SYSTEM_METRICS, reset_metrics
 
 from agents.faculty_agent import bid
 from agents.subject_agent import SubjectAgent
@@ -445,6 +445,10 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
     print("START CNP")
     print(f"[run_cnp] subjects={len(subjects)} blocks={len(blocks)} curricula={len(curricula)} semester={semester}")
 
+    # Thread-pool threads are reused across requests -- without this a run
+    # could silently inherit stale counts left over from a previous,
+    # unrelated run that happened to land on the same thread.
+    reset_metrics()
     SYSTEM_METRICS["schedule_start"] = time.time()
 
     if dept_configs is None:

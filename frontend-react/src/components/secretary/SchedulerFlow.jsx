@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import {
   BookOpen, FolderOpen, Blocks, Users, Building, CheckCircle, ChevronRight,
-  UploadCloud, X, Trash2, Edit2, Edit3, Plus, Layers, AlertTriangle, RefreshCw
+  UploadCloud, X, Trash2, Edit2, Edit3, Plus, Layers, AlertTriangle, RefreshCw, Clock
 } from 'lucide-react'
 import API from '../../api'
 import EditCourseModal from './EditCourseModal'
@@ -22,6 +22,20 @@ const STEPS = [
 
 export default function SchedulerFlow({ dept, isGEProvider }) {
   const [currentStep, setCurrentStep] = useState(0)
+
+  // --- Ready / waiting-for-admin state ---
+  // Once marked Ready, the secretary sees a dedicated waiting screen
+  // instead of the editable wizard, so it's obvious the schedule is now
+  // out of their hands until they explicitly choose to go back in.
+  const [isReady, setIsReady] = useState(false)
+
+  const fetchReadyStatus = async () => {
+    try {
+      const res = await API.get(`/dept/${dept}/status`)
+      setIsReady(!!res.data?.ready)
+    } catch (err) { console.error(err) }
+  }
+  useEffect(() => { fetchReadyStatus() }, [dept])
 
   // --- Curriculum Step ---
   const [curricula, setCurricula] = useState([])
@@ -149,10 +163,45 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
   // ----------------------
   // CURRICULUM HANDLERS
   // ----------------------
-  const handleDeleteCourse = (code) => setCourses(prev => prev.filter(c => c.code !== code))
-  const handleSaveEdit = (updated) => {
-    setCourses(prev => prev.map(c => c.code === editingCourse.code ? { ...c, ...updated } : c))
-    setEditingCourse(null)
+  const handleDeleteCourse = async (course) => {
+    if (!window.confirm(`Delete subject "${course.code}"? This cannot be undone.`)) return
+    try {
+      await API.delete(`/dept/${dept}/subjects/${course._sourceProgram}/${course.code}`)
+      await fetchCurricula()
+    } catch (err) {
+      console.error(err)
+      alert('Failed to delete subject.')
+    }
+  }
+
+  const handleSaveEdit = async (updated) => {
+    try {
+      await API.put(`/dept/${dept}/subjects/${editingCourse._sourceProgram}/${editingCourse.code}`, {
+        name: updated.name,
+        units: Number(updated.units) || 0,
+        additional_units: Number(updated.additional_units) || 0,
+        lab_hours: Number(updated.lab_hours) || 0,
+        lec_hours: Number(updated.lec_hours) || 0,
+        // The modal's fields are named singular (specialization/room_tag) and
+        // store a plain comma-joined string -- the backend's request model
+        // already accepts specializations/room_tags as a plain string too
+        // (manually-edited subjects have always stored it that way; only
+        // Excel-uploaded ones store a real array -- see tagsToText() above),
+        // so no array conversion is needed, just the plural field names.
+        specializations: updated.specialization || '',
+        room_tags: updated.room_tag || '',
+        // Not exposed in this modal -- keep whatever the subject already had.
+        priority: editingCourse.priority || '',
+        year: editingCourse.year || 0,
+        sem: editingCourse.sem || 0,
+        requires_scheduling: editingCourse.requires_scheduling !== false,
+      })
+      await fetchCurricula()
+      setEditingCourse(null)
+    } catch (err) {
+      console.error(err)
+      alert('Failed to save subject changes.')
+    }
   }
 
   const handleCurriculumUpload = async (e) => {
@@ -162,13 +211,32 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
     const form = new FormData()
     form.append('file', file)
     try {
-      await API.post(`/dept/${dept}/upload/subjects`, form)
+      const res = await API.post(`/dept/${dept}/upload/subjects`, form)
       await fetchCurricula()
+      // Show what was just uploaded right away instead of making the
+      // secretary open the separate Load modal and re-select it.
+      const uploadedCodes = (res.data?.programs || []).map(p => String(p).toUpperCase())
+      setActiveCurriculaCodes(prev => [...new Set([...prev, ...uploadedCodes])])
+      setModalSelectedCodes(prev => [...new Set([...prev, ...uploadedCodes])])
       setShowUploadModal(false)
     } catch { alert('Failed to upload file') }
     finally {
       setUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  const handleDeleteCurriculum = async (programCode) => {
+    if (!programCode) return
+    if (!window.confirm(`Delete curriculum "${programCode}" and all its subjects? This cannot be undone.`)) return
+    try {
+      await API.delete(`/dept/${dept}/programs/${programCode}`)
+      setCurricula(prev => prev.filter(c => c.program_code !== programCode))
+      setActiveCurriculaCodes(prev => prev.filter(code => code !== programCode))
+      setModalSelectedCodes(prev => prev.filter(code => code !== programCode))
+    } catch (err) {
+      console.error(err)
+      alert('Failed to delete curriculum.')
     }
   }
 
@@ -375,9 +443,21 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
   const handleMarkReady = async () => {
     try {
       await API.post(`/dept/${dept}/ready`, {})
-      alert(`✅ ${dept} marked as Ready! Admin can now run the schedule.`)
+      setIsReady(true)
     } catch (err) {
       alert(err?.response?.data?.detail || 'Failed to mark ready')
+    }
+  }
+
+  const handleUnready = async () => {
+    if (!window.confirm(
+      "Edit your data now? This will unmark your department as Ready — the admin will see it as not ready until you mark it Ready again."
+    )) return
+    try {
+      await API.post(`/dept/${dept}/unready`, {})
+      setIsReady(false)
+    } catch (err) {
+      alert(err?.response?.data?.detail || 'Failed to unmark ready')
     }
   }
 
@@ -420,6 +500,33 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
     return true
   }
 
+  if (isReady) {
+    return (
+      <div className="flex flex-col h-full items-center justify-center bg-gray-50 dark:bg-[#111] p-8 text-center animate-in fade-in duration-300">
+        <div className="max-w-md w-full bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-2xl shadow-sm p-10 flex flex-col items-center">
+          <div className="w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/20 flex items-center justify-center mb-5">
+            <Clock className="w-8 h-8 text-green-600 dark:text-green-400" />
+          </div>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Waiting for Admin</h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed mb-8">
+            {dept} has been marked Ready. Your curriculum, blocks, rooms, and faculty are submitted
+            and waiting for the admin to run the schedule. If you need to fix something before that
+            happens, click below to go back in.
+          </p>
+          <button
+            onClick={handleUnready}
+            className="w-full bg-white dark:bg-[#222] border border-gray-300 dark:border-[#444] text-gray-800 dark:text-gray-200 px-6 py-3 rounded-xl font-bold transition hover:bg-gray-50 dark:hover:bg-[#2a2a2a] flex items-center justify-center gap-2"
+          >
+            <Edit2 className="w-4 h-4" /> Edit My Data
+          </button>
+          <p className="text-xs text-gray-400 mt-3">
+            This unmarks Ready so you can make changes — you'll need to mark it Ready again when you're done.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col h-full bg-gray-50 dark:bg-[#111] animate-in fade-in duration-300">
 
@@ -453,17 +560,24 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
       <div className="flex-1 overflow-auto p-6 flex justify-center">
         <div className="w-full max-w-6xl flex flex-col">
 
-          {/* Back Button */}
+          {/* Back / Next Button Row */}
           {(currentStep > 0 || activeCurriculaCodes.length > 0) && (
-            <button
-              onClick={() => {
-                if (currentStep > 0) setCurrentStep(s => s - 1)
-                else setActiveCurriculaCodes([])
-              }}
-              className="self-start mb-5 px-5 py-2 border border-red-200 text-maroon-800 dark:border-red-900 dark:text-red-400 rounded-lg font-bold hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-sm"
-            >
-              ← Back
-            </button>
+            <div className="flex items-center justify-between mb-5">
+              <button
+                onClick={() => {
+                  if (currentStep > 0) setCurrentStep(s => s - 1)
+                  else setActiveCurriculaCodes([])
+                }}
+                className="px-5 py-2 border border-red-200 text-maroon-800 dark:border-red-900 dark:text-red-400 rounded-lg font-bold hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-sm"
+              >
+                ← Back
+              </button>
+              {currentStep === 0 && activeCurriculaCodes.length > 0 && (
+                <button onClick={() => setCurrentStep(1)} className="bg-maroon-800 hover:bg-maroon-900 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
+                  Confirm & Next →
+                </button>
+              )}
+            </div>
           )}
 
           {/* ===================== STEP 0: CURRICULUM ===================== */}
@@ -533,7 +647,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                       <h2 className="text-lg font-bold text-gray-900 dark:text-white">{selectedCurriculumCode || activeCurriculaCodes.join(', ')}</h2>
                       <p className="text-sm text-gray-500">{filteredCourses.length} of {courses.filter(c => c._sourceProgram === selectedCurriculumCode).length} courses shown</p>
                     </div>
-                    <button onClick={() => setActiveCurriculaCodes([])} className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition">
+                    <button onClick={() => handleDeleteCurriculum(selectedCurriculumCode)} title="Delete this curriculum" className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition">
                       <Trash2 className="w-5 h-5" />
                     </button>
                   </div>
@@ -559,9 +673,6 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                 <div className="flex-1 overflow-auto">
                   <div className="flex justify-between items-center p-4 bg-gray-50 dark:bg-[#111] border-b border-gray-100 dark:border-[#333]">
                     <span className="font-semibold text-gray-700 dark:text-gray-300 text-sm">Courses</span>
-                    <button onClick={() => setCurrentStep(1)} className="bg-maroon-800 hover:bg-maroon-900 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
-                      Confirm & Next →
-                    </button>
                   </div>
                   <table className="w-full text-left text-sm">
                     <thead className="text-gray-500 dark:text-gray-400 bg-white dark:bg-[#1a1a1a] sticky top-0 border-b border-gray-100 dark:border-[#333]">
@@ -590,7 +701,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                           <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{tagsToText(c.room_tags)}</td>
                           <td className="px-5 py-3 flex gap-1 opacity-0 group-hover:opacity-100 transition">
                             <button onClick={() => setEditingCourse(c)} className="p-1 text-gray-400 hover:text-blue-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444]"><Edit2 className="w-3 h-3" /></button>
-                            <button onClick={() => handleDeleteCourse(c.code)} className="p-1 text-gray-400 hover:text-red-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444]"><Trash2 className="w-3 h-3" /></button>
+                            <button onClick={() => handleDeleteCourse(c)} className="p-1 text-gray-400 hover:text-red-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444]"><Trash2 className="w-3 h-3" /></button>
                           </td>
                         </tr>
                       )) : (
@@ -1343,7 +1454,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
       )}
 
       {editingFaculty && (
-        <EditFacultyModal faculty={editingFaculty} onClose={() => setEditingFaculty(null)} onSave={handleSaveFacultyEdit} />
+        <EditFacultyModal faculty={editingFaculty} onClose={() => setEditingFaculty(null)} onSave={handleSaveFacultyEdit} dept={dept} />
       )}
 
       {showAddFaculty && (
@@ -1352,11 +1463,12 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
           faculty={{ faculty_code: '', name: '', specialization: [], type: 'Full-time', max_load: 24, availability: [] }}
           onClose={() => setShowAddFaculty(false)}
           onSave={handleCreateFaculty}
+          dept={dept}
         />
       )}
 
       {editingRoom && (
-        <EditRoomModal room={editingRoom} onClose={() => setEditingRoom(null)} onSave={handleSaveRoomEdit} />
+        <EditRoomModal room={editingRoom} onClose={() => setEditingRoom(null)} onSave={handleSaveRoomEdit} dept={dept} />
       )}
 
       {showAddRoom && (
@@ -1365,6 +1477,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
           room={{ room_code: '', name: '', building: '', capacity: '', room_tag: [], cross_dept_allowed: false, is_available: true }}
           onClose={() => setShowAddRoom(false)}
           onSave={handleCreateRoom}
+          dept={dept}
         />
       )}
 

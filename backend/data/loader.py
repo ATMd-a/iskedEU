@@ -264,6 +264,8 @@ def load_faculty_from_excel(file_path):
             str(data.get("type") or ""), int(data.get("max_load") or 0), availability
         )
 
+        assigned_subjects = [s.strip() for s in str(data.get("assigned_subjects") or "").split(",") if s.strip()]
+
         faculty.append(Faculty(
             faculty_code=str(data["faculty_code"]).strip(),
             name=str(data.get("name") or "").strip(),
@@ -272,7 +274,8 @@ def load_faculty_from_excel(file_path):
             max_load=max_load,
             current_load=int(data.get("current_load") or 0),
             availability=availability,
-            type=norm_type
+            type=norm_type,
+            assigned_subjects=assigned_subjects
         ))
 
     return faculty

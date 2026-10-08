@@ -20,9 +20,16 @@ load_dotenv()
 
 app = FastAPI(title="iSkedEU")
 
+# Dev origins always allowed; a real deployment's actual domain(s) come from
+# FRONTEND_ORIGIN (comma-separated for more than one, e.g. a bare domain
+# plus its www. variant) -- this env var already existed in
+# docker-compose.yml but was never actually read here, so CORS silently
+# stayed hardcoded to localhost regardless of what it was set to.
+_extra_origins = [o.strip() for o in os.environ.get("FRONTEND_ORIGIN", "").split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:5173"],
+    allow_origins=["http://localhost:3000", "http://localhost:5173"] + _extra_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

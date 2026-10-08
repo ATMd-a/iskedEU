@@ -11,6 +11,7 @@ import os, shutil
 
 from dataclasses import asdict, is_dataclass
 from data.faculty_rules import apply_type_rules
+from core.models import to_tag_list
 
 router = APIRouter(prefix="/dept", tags=["dept"])
 
@@ -190,6 +191,7 @@ class CreateFacultyRequest(BaseModel):
     type: str
     max_load: int | None = None
     availability: list[dict] | None = None
+    assigned_subjects: list[str] = []
 
 
 @router.post("/{dept}/faculty")
@@ -223,6 +225,7 @@ def create_faculty(dept: str, req: CreateFacultyRequest, pool: str = "own",
         "current_load": 0,
         "availability": availability,
         "type": norm_type,
+        "assigned_subjects": [c.strip() for c in (req.assigned_subjects or []) if c.strip()],
     }
     roster.append(new_faculty)
 
@@ -240,6 +243,7 @@ class EditFacultyRequest(BaseModel):
     type: str
     max_load: int | None = None              # only used when type resolves to something other than Full-time/Part-time
     availability: list[dict] | None = None    # [{day, start, end}], same — ignored for Full-time/Part-time
+    assigned_subjects: list[str] = []
 
 
 @router.put("/{dept}/faculty/{faculty_code}")
@@ -270,6 +274,7 @@ def edit_faculty(dept: str, faculty_code: str, req: EditFacultyRequest, pool: st
         "type": norm_type,
         "max_load": max_load,
         "availability": availability,
+        "assigned_subjects": [c.strip() for c in (req.assigned_subjects or []) if c.strip()],
     }
     row.data = roster
     db.commit()
@@ -327,6 +332,7 @@ class CreateRoomRequest(BaseModel):
     room_tag: list[str] = []
     cross_dept_allowed: bool = False
     is_available: bool = True
+    authorized_subjects: list[str] = []
 
 
 @router.post("/{dept}/rooms")
@@ -355,6 +361,7 @@ def create_room(dept: str, req: CreateRoomRequest,
         "room_tag": req.room_tag,
         "cross_dept_allowed": req.cross_dept_allowed,
         "is_available": req.is_available,
+        "authorized_subjects": [c.strip() for c in (req.authorized_subjects or []) if c.strip()],
     }
     roster.append(new_room)
 
@@ -374,6 +381,7 @@ class EditRoomRequest(BaseModel):
     room_tag: list[str] = []
     cross_dept_allowed: bool = False
     is_available: bool = True
+    authorized_subjects: list[str] = []
 
 
 @router.put("/{dept}/rooms/{room_code}")
@@ -400,6 +408,7 @@ def edit_room(dept: str, room_code: str, req: EditRoomRequest,
         "room_tag": req.room_tag,
         "cross_dept_allowed": req.cross_dept_allowed,
         "is_available": req.is_available,
+        "authorized_subjects": [c.strip() for c in (req.authorized_subjects or []) if c.strip()],
     }
     row.data = roster
     db.commit()
@@ -774,11 +783,11 @@ def readiness_check(dept: str, req: ReadinessCheckRequest, db: Session = Depends
 
             for s in year_subjects:
                 subjects_checked += 1
-                subject_tags = set(x.strip().lower() for x in (s.get("specializations") or []))
+                subject_tags = set(x.lower() for x in to_tag_list(s.get("specializations")))
                 if subject_tags:
                     matching_faculty = [
                         f for f in faculty_data
-                        if subject_tags & set(x.strip().lower() for x in (f.get("specialization") or []))
+                        if subject_tags & set(x.lower() for x in to_tag_list(f.get("specialization")))
                     ]
                     if not matching_faculty:
                         issues.append({
@@ -788,11 +797,11 @@ def readiness_check(dept: str, req: ReadinessCheckRequest, db: Session = Depends
                                         f"for {s.get('code')} (block {block_code}).")
                         })
 
-                room_tags = set(x.strip().lower() for x in (s.get("room_tags") or []))
+                room_tags = set(x.lower() for x in to_tag_list(s.get("room_tags")))
                 fitting_rooms = [
                     r for r in rooms_data
                     if (r.get("capacity") or 0) >= block_size
-                    and (not room_tags or room_tags & set(x.strip().lower() for x in (r.get("room_tag") or [])))
+                    and (not room_tags or room_tags & set(x.lower() for x in to_tag_list(r.get("room_tag"))))
                 ]
                 if not fitting_rooms:
                     issues.append({
@@ -857,6 +866,29 @@ def set_ready(dept: str, req: ReadyRequest | None = None, db: Session = Depends(
     db.commit()
 
     return {"status": "ready", "dept": dept}
+
+
+@router.post("/{dept}/unready")
+def set_not_ready(dept: str, db: Session = Depends(get_db),
+                   current_user: User = Depends(get_current_user)):
+    """
+    Explicit, secretary-initiated opposite of /ready -- lets a secretary
+    resume editing their own data after marking Ready but before the admin
+    has actually run the schedule, without waiting for an edit to happen
+    first (uploads/edits elsewhere already flip is_ready off as a
+    side-effect, but only once a change is made; this flips it off the
+    moment the secretary decides to go back in, so the admin's status view
+    reflects "not ready" immediately instead of lagging behind).
+    """
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
+    if ready_row:
+        ready_row.is_ready = False
+        db.commit()
+    return {"status": "not_ready", "dept": dept}
 
 class AssistantChatRequest(BaseModel):
     message: str
@@ -1220,8 +1252,13 @@ def add_subject_manual(dept: str, req: ManualSubjectRequest, db: Session = Depen
         "additional_units": req.additional_units,
         "lab_hours": req.lab_hours,
         "lec_hours": req.lec_hours,
-        "specializations": req.specializations,
-        "room_tags": req.room_tags,
+        # Store as a real list, matching the shape Excel-uploaded subjects
+        # already have -- req.specializations/room_tags arrive as a plain
+        # comma-joined string from the form, and storing that raw would
+        # make every later specialization/room-tag match iterate it
+        # character by character instead of tag by tag.
+        "specializations": to_tag_list(req.specializations),
+        "room_tags": to_tag_list(req.room_tags),
         "priority": req.priority,
         "subject_type": subject_type,
         "year": req.year,
@@ -1282,8 +1319,8 @@ def update_subject(dept: str, program: str, code: str, req: SubjectUpdateRequest
         "additional_units": req.additional_units,
         "lab_hours": req.lab_hours,
         "lec_hours": req.lec_hours,
-        "specializations": req.specializations,
-        "room_tags": req.room_tags,
+        "specializations": to_tag_list(req.specializations),
+        "room_tags": to_tag_list(req.room_tags),
         "priority": req.priority,
         "subject_type": subject_type,
         "year": req.year,

@@ -13,9 +13,19 @@ export default function FacultyTab({ dept, isGEProvider }) {
   const [facultyView, setFacultyView] = useState('own') // 'own' | 'ge' — two separate rosters, never merged
   const fileInputRef = useRef(null)
 
-  const emptyFacultyForm = { faculty_code: '', name: '', specialization: '', type: 'fulltime', max_load: '' }
+  const emptyFacultyForm = { faculty_code: '', name: '', specialization: '', type: 'fulltime', max_load: '', assigned_subjects: '' }
   const [formData, setFormData] = useState(emptyFacultyForm)
   const [editFormData, setEditFormData] = useState(emptyFacultyForm)
+
+  // Real subject codes from this department's own uploaded curriculum, so
+  // typing into Assigned Subjects can suggest a real code instead of the
+  // secretary having to remember or re-type one exactly.
+  const [subjectCodes, setSubjectCodes] = useState([])
+  useEffect(() => {
+    API.get(`/dept/${dept}/subjects`)
+      .then(res => setSubjectCodes([...new Set((res.data || []).map(s => s.code))].sort()))
+      .catch(() => {})
+  }, [dept])
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1)
@@ -76,7 +86,8 @@ export default function FacultyTab({ dept, isGEProvider }) {
         name: formData.name,
         specialization: formData.specialization.split(',').map(s => s.trim()).filter(Boolean),
         type: formData.type,
-        max_load: formData.max_load ? parseInt(formData.max_load, 10) : null
+        max_load: formData.max_load ? parseInt(formData.max_load, 10) : null,
+        assigned_subjects: formData.assigned_subjects.split(',').map(s => s.trim()).filter(Boolean)
       }, { params: { pool: facultyView } })
       setShowAddModal(false)
       setFormData(emptyFacultyForm)
@@ -94,7 +105,8 @@ export default function FacultyTab({ dept, isGEProvider }) {
       name: f.name,
       specialization: (f.specialization || []).join(', '),
       type: f.type || 'fulltime',
-      max_load: f.max_load ?? ''
+      max_load: f.max_load ?? '',
+      assigned_subjects: (f.assigned_subjects || []).join(', ')
     })
     setShowEditModal(true)
   }
@@ -105,7 +117,8 @@ export default function FacultyTab({ dept, isGEProvider }) {
       await API.put(`/dept/${dept}/faculty/${editingFaculty.faculty_code}`, {
         specialization: editFormData.specialization.split(',').map(s => s.trim()).filter(Boolean),
         type: editFormData.type,
-        max_load: editFormData.max_load ? parseInt(editFormData.max_load, 10) : null
+        max_load: editFormData.max_load ? parseInt(editFormData.max_load, 10) : null,
+        assigned_subjects: editFormData.assigned_subjects.split(',').map(s => s.trim()).filter(Boolean)
       }, { params: { pool: facultyView } })
       setShowEditModal(false)
       setEditingFaculty(null)
@@ -339,6 +352,12 @@ export default function FacultyTab({ dept, isGEProvider }) {
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Specialization</label>
                 <input type="text" value={formData.specialization} onChange={e => setFormData({ ...formData, specialization: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. python, programming" />
               </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Assigned Subjects <span className="text-gray-400 font-normal">— must teach (priority, not exclusive)</span>
+                </label>
+                <input type="text" list="faculty-subject-codes" value={formData.assigned_subjects} onChange={e => setFormData({ ...formData, assigned_subjects: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. CP101" />
+              </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Type</label>
@@ -377,6 +396,12 @@ export default function FacultyTab({ dept, isGEProvider }) {
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Specialization</label>
                 <input type="text" value={editFormData.specialization} onChange={e => setEditFormData({ ...editFormData, specialization: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. python, programming" />
               </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Assigned Subjects <span className="text-gray-400 font-normal">— must teach (priority, not exclusive)</span>
+                </label>
+                <input type="text" list="faculty-subject-codes" value={editFormData.assigned_subjects} onChange={e => setEditFormData({ ...editFormData, assigned_subjects: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. CP101" />
+              </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Type</label>
@@ -399,6 +424,10 @@ export default function FacultyTab({ dept, isGEProvider }) {
           </div>
         </div>
       )}
+
+      <datalist id="faculty-subject-codes">
+        {subjectCodes.map(code => <option key={code} value={code} />)}
+      </datalist>
     </div>
   )
 }

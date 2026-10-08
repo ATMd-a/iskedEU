@@ -25,18 +25,29 @@ def bid(faculty, subject):
     """
     SYSTEM_METRICS["bids"] += 1
 
+    is_assigned = subject.code in (faculty.assigned_subjects or [])
+
     faculty_set = set(x.strip().lower() for x in faculty.specialization)
     subject_set = set(x.strip().lower() for x in subject.specializations)
-
-    if not faculty_set or not subject_set:
-        return None
-
     overlap = faculty_set & subject_set
-    if not overlap:
-        return None  # hard eligibility gate
+
+    if not is_assigned:
+        if not faculty_set or not subject_set:
+            return None
+        if not overlap:
+            return None  # hard eligibility gate
 
     utility = _deterministic_utility(faculty_set, subject_set, faculty)
     rationale = f"{len(overlap)} matching specialization(s), load {faculty.current_load}/{faculty.max_load}"
+
+    if is_assigned:
+        # Secretary explicitly assigned this faculty to this subject --
+        # outrank every other bidder (normal utility stays well under 100)
+        # while leaving the actual hard constraints (availability,
+        # double-booking, max_load -- enforced separately in core/csp.py)
+        # to decide whether they can actually take it.
+        utility += 10000
+        rationale = f"secretary-assigned to {subject.code}; " + rationale
 
     return {
         "faculty": faculty,

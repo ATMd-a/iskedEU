@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { X, ChevronDown } from 'lucide-react'
+import API from '../../api'
 
 const TYPE_OPTIONS = ['Full-time', 'Part-time', 'Contractual']
 const FIXED_LOAD = { 'Full-time': 24, 'Part-time': 14 }
@@ -11,14 +12,28 @@ const DAYS = [
   { code: 'F', label: 'Friday' },
 ]
 
-export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edit' }) {
+export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edit', dept }) {
   const isCreate = mode === 'create'
+
+  // Real subject codes from this department's own uploaded curriculum, so
+  // typing into Assigned Subjects can suggest a real code instead of the
+  // secretary having to remember or re-type one exactly.
+  const [subjectCodes, setSubjectCodes] = useState([])
+  useEffect(() => {
+    if (!dept) return
+    API.get(`/dept/${dept}/subjects`)
+      .then(res => setSubjectCodes([...new Set((res.data || []).map(s => s.code))].sort()))
+      .catch(() => {})
+  }, [dept])
   const initialType = TYPE_OPTIONS.includes(faculty.type) ? faculty.type : 'Full-time'
 
   const [facultyCode, setFacultyCode] = useState(faculty.faculty_code || '')
   const [name, setName] = useState(faculty.name || '')
   const [specialization, setSpecialization] = useState(
     (faculty.specialization || faculty.specializations || []).join(', ')
+  )
+  const [assignedSubjects, setAssignedSubjects] = useState(
+    (faculty.assigned_subjects || []).join(', ')
   )
   const [type, setType] = useState(initialType)
   const [maxLoad, setMaxLoad] = useState(faculty.max_load ?? (FIXED_LOAD[initialType] || ''))
@@ -60,6 +75,28 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
     ))
   }
 
+  const handleAddAssignedSubject = (code) => {
+    const current = assignedSubjects ? assignedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
+    if (code && !current.includes(code)) {
+      setAssignedSubjects([...current, code].join(', '))
+    }
+  }
+
+  const handleRemoveAssignedSubject = (code) => {
+    const current = assignedSubjects ? assignedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
+    setAssignedSubjects(current.filter(c => c !== code).join(', '))
+  }
+
+  const renderAssignedSubjectTags = () => {
+    const current = assignedSubjects ? assignedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
+    return current.map(code => (
+      <span key={code} className="inline-flex items-center gap-1 bg-green-700 text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
+        {code}
+        <button type="button" onClick={() => handleRemoveAssignedSubject(code)}><X className="w-3 h-3" /></button>
+      </span>
+    ))
+  }
+
   const handleDayTimeChange = (dayCode, field, value) => {
     setAvailByDay(prev => ({
       ...prev,
@@ -77,7 +114,8 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
         .map(d => ({ day: d.code, ...(availByDay[d.code] || {}) }))
         .filter(a => a.start && a.end)
     }
-    const payload = { specialization: specList, type, max_load: loadToSend, availability }
+    const assignedList = assignedSubjects ? assignedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
+    const payload = { specialization: specList, type, max_load: loadToSend, availability, assigned_subjects: assignedList }
     if (isCreate) {
       payload.faculty_code = facultyCode.trim()
       payload.name = name.trim()
@@ -151,6 +189,33 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
                 }}
               />
             </div>
+          </div>
+
+          {/* Assigned Subjects — priority override: this faculty gets first
+              pick at these exact subject codes, even without a matching
+              specialization, as long as they're actually free to teach it. */}
+          <div className="relative">
+            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">
+              Assigned Subjects <span className="text-gray-400 font-normal">— must teach (priority, not exclusive)</span>
+            </label>
+            <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
+              {renderAssignedSubjectTags()}
+              <input
+                type="text"
+                list="edit-faculty-subject-codes"
+                placeholder="Subject code, e.g. CP101"
+                className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') { e.preventDefault(); handleAddAssignedSubject(e.target.value.trim()); e.target.value = '' }
+                }}
+              />
+              <datalist id="edit-faculty-subject-codes">
+                {subjectCodes.map(code => <option key={code} value={code} />)}
+              </datalist>
+            </div>
+            <p className="text-xs text-gray-400 mt-1">
+              This professor will be prioritized to teach these subjects. It doesn't block other faculty if they're unavailable.
+            </p>
           </div>
 
           {/* Type & Load */}

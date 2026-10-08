@@ -1,0 +1,1959 @@
+
+=== CAFA / BFA-VC ===
+AH1|fine_arts,art_history|Art History I
+MAT1|fine_arts|Materials I
+TECH1|fine_arts|Techniques I
+VP1|fine_arts|Visual Perception 1
+AH2|fine_arts,art_history|Art History II
+MAT2|fine_arts|Material II
+TECH2|fine_arts|Techniques II
+VP2|fine_arts|Visual Perception 2
+DGD1|fine_arts|Digital Design I
+FIGD1|fine_arts|Figure Drawing I
+IT100|fine_arts,information_systems|Living in the IT Era
+VCD1|fine_arts,drafting_design|Visual Comm Design I
+PHOTO1|fine_arts|Photography 1
+PRODT1|fine_arts|Production Technique I
+DGD2|fine_arts|Digital Design II
+FIGD2|fine_arts|Figure Drawing II
+PHOTO2|fine_arts|Photography II
+PRODT2|fine_arts|Production Technique II
+VCD2|fine_arts,drafting_design|Visual Comm Design II
+DGD3|fine_arts|Digital Design III
+DT|fine_arts|Design Theory
+VCD3|fine_arts,drafting_design|Visual Comm Design III
+VCE1|fine_arts,drafting_design|Visual Comm Elective 1
+VVC|fine_arts|Visual Verbal Comm III
+PHILART|fine_arts|Philippine Art
+PVC|fine_arts|Prob in Vis Comm
+VCD4|fine_arts,drafting_design|Visual Comm Design IV
+DRES|fine_arts|Directed Research
+FA100|fine_arts|Practicum (200 hrs)
+FAELEC1|fine_arts|FA Elective 1 (Advertising Design)
+PORT|fine_arts|Portfolio
+FA200|fine_arts|Thesis
+FAELEC2|fine_arts,marketing_management|FA Elective II (Digital Media and Marketing)
+SCM|fine_arts|Seminar in Creative Management
+VCE2|fine_arts|Vis Comm Elective II
+
+=== CAFA / BSARCH ===
+ADES101|architecture|Arch Design 1-Intro to Design
+AGP101|architecture,drafting_design|Architectural Visual Comm 1-Graphics 1
+AVT101|architecture,drafting_design|Architectural Visual Comm 2-Visual Tech 1
+HOA101|architecture,art_history|History of Architecture 1
+MA1103B|architecture,mathematics|Solid Mensuration
+TOA101|architecture|Theory of Architecture 1
+ADES102|architecture|Archl Design 2-Creative Design and Fundamentals
+AGP102|architecture,drafting_design|Architectural Visual Comm 3 - Graphics 2
+AI100|architecture|Architectural Interiors
+AVT102|architecture,drafting_design|Architectural Visual Comm 4 - Visual Tech
+BT111|architecture,building_technology|Building Techonology 1 - Building Materials
+MA1104|architecture,mathematics|Diff'l. Calculus & Integral Calculus
+TOA102|architecture|Theory of Architecure 2
+ADES103|architecture|Arch Design 3-Creative Design in Architectural Interiors
+AVT103|architecture,drafting_design|Architectural Visual Communications 5-Visual Techniques 3
+BU101|architecture,building_technology|Building Utilities 1-Plumbing and Sanitary Systems
+HOA102|architecture,art_history|History of Architecture 2
+TD100|architecture|Tropical Design
+ADES104|architecture,urban_planning|Arch Design 4-Space Planning 1
+BT112|architecture,structural_engineering,building_technology|Building Technology 2-Cons Drawing in Wood, Steel and Concrete ( 1 storey)
+ES101|architecture,structural_engineering|Statics of Rigid Bodies
+HOA103|architecture,art_history|History of Architecture 3
+IT100|architecture,information_systems|Living in the IT Era
+SVG101|architecture,surveying|Surveying
+CDT|architecture,drafting_design|Certificate in Drafting Techonology - Granted upon completion of 2 yr Program
+ADES105|architecture,urban_planning|Arch Design 5-Space Planning
+BT113|architecture,structural_engineering,building_technology|Building Technology 3-Construction Drawings in Wood, Steel and Concrete (2 Storey Res. Structure)
+BU102|architecture,building_technology|Building Utilities 2 (BU2)-Electrical, Electronics and Mechanical Systems
+CADD101|architecture,drafting_design|Computer-aided Design & Drafting for Architerure 1
+ES102A|architecture,structural_engineering|Strength of Materials
+HOA104|architecture,art_history|History of Architecture 4
+ADES106|architecture,urban_planning|Arch Design 6-Site Dev Planning & Landscaping
+AS101|architecture,structural_engineering|Theory of Structures
+BT114|architecture,building_technology,surveying|Building Technology 4-Specification Writing and Quantity Surveying
+BU103|architecture,building_technology|Building Utilities 3 (BU3)-Acoustics and Lighting Systems3
+CADD102|architecture,drafting_design|Comp Aided Design & Drafting of Arch 2/BIM
+PLN101|architecture,urban_planning|Planning 1-Site Planning & Landscape Architecture
+PP111|architecture,professional_practice|Prof Prac 1 (Laws Affecting the Practice of Architecture)
+CADD|architecture,drafting_design|Certificate in CADD - Granted upon completion of 3 yr Program
+ADES107|architecture,urban_planning|Arch Design 7-Comm Arch and Urban Design
+AS102A|architecture,structural_engineering|Steel & Timber Design
+BT115|architecture,building_technology|Building Technology 5-Alternative Building Construction Systems
+PLN102|architecture,urban_planning|Planning 2-Fundamentals of Urban Design & Community Architecture
+PP112|architecture,professional_practice|Professional Practice 2 (Administering the Regular Services of the Architect)
+RMA100|architecture,research_methods|Research Methods for Architecture
+ADES108|architecture,structural_engineering|Arch Design 8-Design of Complex Structure
+PLN103|architecture,urban_planning|Planning 3-Introducation t o Urban & Regional Planning
+PP113|architecture,professional_practice|Professional Practice 3 (Global Practice in the 21st Century)
+SP111|architecture,urban_planning|Specialization 1-Comm Planning Dev
+CBTU|architecture,building_technology|Certificate in Building Technology and Utilities - Granted upon completion of 4 yr Program
+ADES109|architecture|Arch Design 9-Theses Research Writing
+AS104|architecture,structural_engineering|Architectural Structures
+BMA101|architecture|Bus Mngt & Application for Arch 1
+HSNG100|architecture,urban_planning|Housing
+SP112|architecture,urban_planning,fine_arts|Specialization 2-Urban Design Studio
+ADES110|architecture|Arch Design 10-Thesis Research Application
+BMA102|architecture|Bus Mngt & Application for Arch 2
+SP113|architecture|Specialization 3-Construction Management
+
+=== CAS / ABCOM ===
+COM101|communication|Introduction to Comm Media
+COM102|communication|Communication, Culture & Society
+COM103|communication|Communication Theory
+COM104|communication|Risk, Disaster & Humanitarian Comm
+COM105|communication|Broadcasting Principles and Practices
+POL101|communication,political_science|Fundamentals of Political Science
+COM106|communication|Development Communication
+COM107|communication|Advertising Principles & Practices
+COM108|communication|Science & Health Communication
+COM109|communication|Organizational Culture & Communication
+PSY101|communication,psychology|Introduction to Psychology
+COM110|communication|Public Relations Principles & Practices
+COM111|communication|Creative Cultural Content Dev't
+COM112|communication,research_methods| Communication Research
+ECOS101|communication|Introductory Economics
+SCY101|communication|General Sociology
+COM113|communication|Internship
+COM114|communication|Cross-cultural Communication
+COM115|communication|Communication Planning
+COMRES1|communication,research_methods|Thesis/Special Project 1
+PSY112|communication,psychology|Culture and Psychology/Fil Psych
+COM116|communication,law_and_policy|Communication Media Law and Ethics
+COM117|communication|Communication Management
+COM118|communication|Knowledge Management
+COMRES2|communication,research_methods|Thesis/Special Project 2
+
+=== CAS / ABEN ===
+ENLA101|english_language,language_studies|Intro to the English Language System
+ENLA102|english_language,language_studies|History of the English Language
+ENLA103|english_language,language_studies|Theories of Language & Lang Acquisition
+ENLA104|english_language| ELT  Approaches and Methods
+ENLA105|english_language,language_studies|English Phonology & Morphology
+ENLA106|english_language,language_studies|English Syntax
+ENLA107|english_language,language_studies|Language Policies and Programs
+ENLA108|english_language|Multilingualism & Multiculturalism
+POL101|political_science|Fundamentals of Political Science
+ENLA109|english_language,language_studies|Semantics of English
+ENLA110|english_language,language_studies|Intro to Language, Society & Culture
+ENLA111|english_language,language_studies,literature|Language of Literary Texts
+ENLA112|english_language|English Discourse
+ENLA113|english_language,language_studies|English Language Testing & Assessment
+ENLA114|english_language,language_studies|Stylistics
+ENLA115|english_language,language_studies,literature|Language of Non-Literary Texts
+ENLA116|english_language,communication|Computer-mediated Communication
+ENLA117|english_language,teaching_methods|Instructional Materials Devt & Evaluation
+FLR102|english_language,language_studies|Foreign Language 2
+ELRES1|english_language,language_studies,research_methods|Language Research 1: Methodology
+ENLA118|english_language,communication|Organizational Communication
+ENLA119|english_language,language_studies|Translation Studies
+ENLA120|english_language,language_studies|Pragmatics
+ELRES2|english_language,language_studies,research_methods|Language Research 2: Thesis
+ENLA121|english_language|Issues & Perspectives in English across the Professions
+ENLA122|english_language,language_studies|Language and Media
+FLR103|foreign_language,language_studies|Foreign Language 3
+FLR104|foreign_language,language_studies|Foreign Language 4
+
+=== CAS / ABPL ===
+POL101|political_science|Fundamentals of Political Science
+POL102|political_science|Intro to Philippine Politics and Governance
+POL103|political_science,research_methods|Intro to Political Analysis and Research
+POL104|political_science|Introduction to Political Theory 1
+POL105|political_science|Quali & Quanti Analysis of Data
+POL106|political_science|Intro to Comparative Politics
+POL107|political_science,public_administration|Philippine Public Administration
+POL108|political_science,law_and_policy|Political Law/Constitutional Law
+POL109|political_science|Introduction to Political Theory 2
+SCY101|political_science|General Sociology
+POL110|political_science|Intro to International Relations
+POL111|political_science|Politics & Governance in Southeast Asia
+POL112|political_science|Political Economy
+POL113|political_science|Practicum in Political Science
+POL114|political_science,public_administration,law_and_policy|Law and Public Policy
+POLRES1|political_science,research_methods|Research in Political Science 1
+PSY112|political_science,psychology|Culture and Psychology/Fil Psych
+AC1A1|political_science,business_management|Accounting for Non-Accountants
+POL115|political_science|Special Topics in Political Science
+POLRES2|political_science,research_methods|Research in Political Science 2
+
+=== CAS / BSBIO ===
+BT101|biology|General Botany
+BIOS101|biology,chemistry|Chem Biology 1 (Organic Molecules) lec
+BIOS101L|biology,chemistry|Chem Biology 1 (Organic Molecules) lab
+ZO101|biology|General Zoology
+BIOS102|biology|Chemical Biology 2 (Analytical Methods) lec
+BIOS102L|biology|Chemical Biology 2 (Analytical Methods) lab
+BIOS103|biology|Systematics
+BIOS104|biology,mathematics|Statistical Biology (lec)
+BIOS104L|biology,mathematics|Statistical Biology (lab)
+BIOS105|biology|Chemical Biology 3 (Biomolecules) lec
+BIOS105L|biology|Chemical Biology 3 (Biomolecules) lab
+BIOS106|biology|Biophysics (lec)
+BIOS106L|biology|Biophysics (lab)
+BIOS107|biology|General Ecology
+BIOS108|biology|Microbiology
+BIOS109|biology|Developmental Biology
+BIOS110|biology,anatomy_physiology|General Physiology
+BIOS111|biology|Genetics
+BIOS112|biology|Cell and Molecular Biology (lec)
+BIOS112L|biology|Cell and Molecular Biology (lab)
+BIOS113|biology|Evolutionary Biology
+BIOS114|biology,anatomy_physiology|Human Anatomy
+BIOS115|biology|Virology
+BIOS116|biology|Practicum
+BIORES1|biology,research_methods|Thesis 1
+BIOS117|biology|Marine Biology
+BIOS118|biology|Parasitology
+BIOS119|biology,anatomy_physiology|Comparative Anatomy
+BIORES2|biology,research_methods|Thesis 2
+BIOS120|biology,community_health|Epidemiology
+BIOS121|biology,anatomy_physiology|Histology
+BIOS122|biology|Bioentrepreneurship
+
+=== CAS / BSEC ===
+ECOS101|economics|Introductory Economics
+ECOS102|economics,mathematics|Introduction to Mathematical Stat
+ECOS103|economics|Macroeconomics
+MECO101|economics,mathematics|Algebra and Trigonometry
+AC1A1|economics,business_management|Accounting for Non-Accountants
+ECOS104|economics|Microeconomics
+ECOS105|economics|Econometrics (Lecture)
+ECOS105L|economics|Econometrics (Laboratory)
+ECOS106|economics|Economic Development
+ECOS107|economics,mathematics|Mathematical Economics
+ECOS108|economics|Agricultural Economics
+MECO102|economics,mathematics|Calculus 1
+ECOS109|economics|International Economics
+ECOS110|economics|Labor Economics/HR Economics
+ECOS111|economics|Project Evaluation
+MECO103|economics,mathematics|Calculus 2
+ECOS112|economics|Economic Practicum 3
+ECORES1|economics,research_methods|Economics Research 1
+ECOS113|economics|Public Economics
+ECOS114|economics|History of Economic Thought
+ECOS115|economics|International Trade
+ECORES2|economics,research_methods|Economics Research 2
+ECOS116|economics|Resource Economics/Environmental Comparative Economics System
+ENG100|english|English Enhancement Course
+EU111|institutional_education|The University and I
+MAMW100|math,mathematics|Mathematics in the Modern World
+NROTC1|military_science|Naval Res Officer Trng Course 1
+NSTP1|nstp|National Service Training Program 1
+PE01|physical_education|Physical Activities Toward Health and Fitness 1- Movement Competency Training
+SOC100|social_sciences|Understanding the Self
+SOC101|history|Readings in Philippine History
+COM100|communication|Purposive Communication
+EU112|social_sciences|The Family
+FILI101|filipino|Panitikang Filipino
+HUM100|humanities|Art Appreciation
+HUM102|philosophy|Ethics
+NROTC2|military_science|Naval Res Officer Trng Course 2
+NSTP2|nstp|National Service Training Program 2
+PE02|physical_education|Physical Activities Toward Health and Fitness 2 Exercise-based Fitness Activities
+FILI102|filipino|Retorika
+LIT100|literature|Great Books
+PE03|physical_education|Physical Activities Toward Health and Fitness 3 (Basic Swimming)
+SOC102|social_sciences|The Contemporary World
+FILI108|filipino|Kulturang Popular
+PE04A|physical_education|Physical Activities Toward Health and Fitness 4 (Menu of Sports)
+RZ101|history|Rizal's Life, Works and Writings
+FLR101|foreign_language,language_studies|Foreign Language
+AW100|writing|Academic Writing
+LIT200|literature|Asian Literature
+EOP101|english|English for Occupational Purposes
+
+=== CAS / BSES ===
+CHEM101|environmental_science,chemistry|General Chemistry (lec)
+CHEM101L|environmental_science,chemistry|General Chemistry (lab)
+CHEM102|environmental_science,chemistry|Organic Chemistry (lec)
+CHEM102L|environmental_science,chemistry|Organic Chemistry (lab)
+MECO101|environmental_science,mathematics|Algebra and Trigonometry
+CHEM103|environmental_science,chemistry|Analytical Chemistry (lec)
+CHEM103L|environmental_science,chemistry|Analytical Chemistry (lab)
+ENV101|environmental_science|Intro to Environmental Science
+MECO102|environmental_science,mathematics|Calculus 1
+ENV102|environmental_science,biology|Cell and Molecular Biology (lec)
+ENV102L|environmental_science,biology|Cell and Molecular Biology (lab)
+ENV103|environmental_science|Earth Science (lec)
+ENV103L|environmental_science|Earth Science (lab)
+MECO103|environmental_science,mathematics|Calculus 2
+ENV104|environmental_science|Developmental Biology
+ENV105|environmental_science|Systematics and Biodiversity
+ENV106|environmental_science,mathematics|Environmental Statistics
+PHY101|environmental_science,physics|Mechanics and Thermodynamics (lec)
+PHY101L|environmental_science,physics|Mechanics and Thermodynamics (lab)
+ENV107|environmental_science,biology|Ecology (lec)
+ENV107L|environmental_science,biology|Ecology (lab)
+ENV108|environmental_science|Computer Modeling & Simulation w/ GIS
+ENV109|environmental_science|Intro to Envl Health & Toxicology
+ENV110|environmental_science|Environmental Economics
+ENV111|environmental_science|Environmental Monitoring & Evaluation
+ENV112|environmental_science|Practicum
+ENV113|environmental_science|Population and Demography
+ENV114|environmental_science|Environmental Impact Assessment
+ENV115|environmental_science|Environmental Pollution
+ENV116|environmental_science|Geology
+ESRES1|environmental_science,research_methods|Thesis/Special Project 1
+ENV117|environmental_science|Environmental Sociology
+ENV118|environmental_science,law_and_policy|Environmental Ethics, Policies & Laws
+ENV119|environmental_science|Special Topics in Envi Science
+ESRES2|environmental_science,research_methods|Thesis/Special Project 2
+
+=== CAS / BSPA ===
+PUB101|public_admistrastion,public_administration|Intro to Public Administration
+PUB102|public_admistrastion|Phil. Admin. Thought & Institutions
+PUB103A|public_admistrastion,business_management|Organization and Management
+ST11A1|public_admistrastion,mathematics,database|Statistics with Data Analysis
+PSY101|public_admistrastion,psychology|Introduction to Psychology
+PUB104|public_admistrastion|Office and Systems Management
+PUB105|public_admistrastion,public_administration|Public Fiscal Administration
+PUB106|public_admistrastion,public_administration|Public Policy and Program Administration
+PUB107|public_admistrastion,public_administration|Public Personnel Administration
+PUB108A|public_admistrastion|Policy Analysis
+PUB109|public_admistrastion,business_management,public_administration|Public Accounting & Budgeting
+PUB110|public_admistrastion,law_and_policy|Administrative Law
+PUB111A|public_admistrastion,political_science|Governance and Development
+PUB112A|public_admistrastion|Project Development & Management
+PUB113|public_admistrastion,political_science|Politics and Adminstration
+PUB114A|public_admistrastion|Resource Management
+PUB120|public_admistrastion|Knowledge Mgnt & ICT for Public Adm
+PUB121|public_admistrastion|Leadership and Decision Making
+PUB115A|public_admistrastion|Internship in Government Ad.
+PARES1|public_admistrastion,public_administration,research_methods|Research in Public Administration 1
+PUB116A|public_admistrastion,political_science|Local and Regional Governance
+PUB117A|public_admistrastion,psychology|Human Behavior in Organization
+PUB122|public_admistrastion,political_science|Good Governance & Social Resp
+PUB123|public_admistrastion|Voluntary Sector Management
+AC1A1|public_admistrastion,business_management|Accounting for Non-Accountants
+PAREs2|public_admistrastion,public_administration,research_methods|Research in Public Administration 2
+PUB118|public_admistrastion|Ethics & Accountability in the Public Service
+PUB119|public_admistrastion|Special Topics in Public Adm
+
+=== CAS / BSPSY ===
+PSY101|psychology|Introduction to Psychology
+PSY102|psychology,mathematics|Psychological Statistics
+PSY103|psychology|Physiological/Biological Psychology
+PSY104|psychology|Developmental Psychology
+PSY105|psychology|Theories of Personality
+PSY106|psychology|Cognitive Psychology
+PSY107|psychology|Experimental Psychology
+PSY108|psychology|Field Methods of Psychology
+PSY109|psychology|Abnormal Psychology
+PSY110|psychology|Social Psychology
+ZO101|psychology,biology|General Zoology
+BIOS109|psychology|Developmental Biology
+PSY111|psychology|Psychological Assessment
+PSY112|psychology|Culture and Psychology/Fil Psych
+PSY113|psychology|Industrial/Organizational Psychology
+PSY114|psychology|Practicum in Psychology
+BIOS111|psychology,biology|Genetics
+PEC101|psychology|Professional Enrichment Course 1
+PSY115|psychology|Educational Psychology
+PSYRES1|psychology,research_methods|Research in Psychology 1
+BIOS113|psychology,biology|Evolutionary Biology
+PEC102|psychology|Profession Enrichment Course 2
+PSY116|psychology|Ethics in Psychology
+PSYRES2|psychology,research_methods|Research in Psychology 2
+
+=== CBA / BSA ===
+AE101|accountancy,economics|Managerial Economics
+BAB101B|accountancy|Fundamentals of Accounting (Non-ABM)
+AE103|accountancy,management_accounting|Cost Accounting and Control
+AE104|accountancy|Law on Obligatons and Contracts
+AE102|accountancy|Financial Accounting and Reporting
+AE105|accountancy|Conceptual Framework and Accounting Standards
+BAB102|accountancy,mathematics|Mathematics of Investment (Non-ABM)
+AE103B|accountancy,management_accounting|Cost Accounting and Control 2
+AE106|accountancy|Management Science
+AE107|accountancy,business_law|Business Laws and Regulations
+AE108|accountancy,economics|Economic Development
+AE109|accountancy|Intermediate Accounting I
+CBMC101|accountancy,operations_management|Operations Management (TQM)
+IT100|accountancy,information_systems|Living in the IT Era
+AE110|accountancy,business_law|Regulatory Framework and Legal Issues in Business
+AE111|accountancy,statistics|Statistical Analysis w/ Software Application
+AE112|accountancy|Intermediate Accounting 2
+AE113|accountancy,financial_management|Financial Management
+AE115|accountancy|Strategic Cost Management
+AE116|accountancy,taxation|Income Taxation
+GEL101|accountancy|Business Logic
+CBMC102|accountancy,business_management|Strategic Management
+OAP103|accountancy,office_administration|Administrative Office Procedures and Management
+AE110B|accountancy,business_law|Regulatory Framework and Legal Issues in Business 
+AE114|accountancy,information_systems|IT Application as Tools in Business
+AE119|accountancy,business_management|Governance, Business Ethics, Risk Management and Internal Control
+AE120|accountancy|Intermediate Accounting 3
+AE121|accountancy,financial_management|Financial Markets
+AE122|accountancy,business_management|Strategic Business Analysis
+AE123|accountancy,taxation,business_law|Business Tax
+ACP101|accountancy,auditing|Auditing and Assurance: Principles
+ACP102|accountancy,auditing|Auditing and Assurance: Concepts and Application
+ACP103|accountancy|Accounting for Special Transactions
+AE117|accountancy,information_systems|Accounting Information System
+AE118|accountancy,research_methods|Accounting Research Methods
+BAC107|accountancy|International Business and Trade
+IAP106|accountancy,auditing|Operations Auditing
+ACCE102A|accountancy|Accounting Review 1
+AE124|accountancy|Accounting Internship
+AE125|accountancy|Accountancy Research
+ACCE101|accountancy|Principles and Methods of Teaching Accounting
+ACCE102B|accountancy|Accounting Review 2
+ACP104|accountancy|Accounting for Business Combinations
+ACP105|accountancy,auditing|Auditing and Assurance: Concepts and Applications 2
+ACP106|accountancy,auditing|Auditing and Assurance: Specialized Industries
+ACP107|accountancy,auditing|Auditing in a CIS Environment
+ACP108|accountancy|Accounting for Government and Non-Profit Organizations
+HBN101|accountancy,human_resource_management|Human Behaviour in Organization
+MAP105|accountancy|Valuation Concepts and Methods
+
+=== CBA / BSBA-HRM ===
+BAB101B|human_resource_management,accountancy|Fundamentals of Accounting (Non-ABM)
+BAC101|human_resource_management,economics|Basic Economics
+BAE101|human_resource_management|Management Principles
+BAE102|human_resource_management,management_accounting,accountancy|Managerial Accounting
+OAP102|human_resource_management|Keyboarding and Documents Processing
+AE102|human_resource_management,accountancy|Financial Accounting and Reporting
+BAB102|human_resource_management,mathematics|Mathematics of Investment (Non-ABM)
+BAC102|human_resource_management,taxation|Taxation
+BAC103|human_resource_management,business_management|Good Governance and Social Responsibility
+BAC104|human_resource_management,entrepreneurship|Entrepreneurial Management
+BAC105|human_resource_management,statistics|Business Statistics
+CBMC101|human_resource_management,operations_management|Operations Management (TQM)
+OAP103|human_resource_management,office_administration|Administrative Office Procedures and Management
+AE104|human_resource_management|Law on Obligatons and Contracts
+AE106|human_resource_management|Management Science
+AE114|human_resource_management,information_systems|IT Application as Tools in Business
+BAC104|human_resource_management|Human Resource Management
+BAE103|human_resource_management,financial_management|Personal Finance
+CBMC102|human_resource_management,business_management|Strategic Management
+OAP102|human_resource_management|Keyboarding and Documents Processing
+PS1101|human_resource_management|General Psychology w/ Alcohol & Drug Prevention
+AE117|human_resource_management,accountancy,information_systems|Accounting Information System
+FME104|human_resource_management|Risk Management
+HRE101|human_resource_management|Applied Psychology in Organization
+HRP101|human_resource_management|Administrative and Office Management
+MAP104|human_resource_management|Project Management
+BAC105|human_resource_management|Business Research
+HRE102|human_resource_management|Performance Management System
+HRE103|human_resource_management|Conflict Management
+HRP102|human_resource_management|Labor Law and Legislation
+HRP103|human_resource_management|Recruitment and Selection
+HRP104|human_resource_management|Training and Development
+BAC106|human_resource_management|Thesis/Feasibility Study
+BAC107|human_resource_management|International Business and Trade
+HRP105|human_resource_management|Labor Relations and Negotiations
+HRP106|human_resource_management|Compensation Administration
+HRP107|human_resource_management|Organizational Development
+HRP108|human_resource_management|Special Topics in Human Resource Management
+BAC108|human_resource_management|Practicum/Work Integrated Learning
+
+=== CBA / BSBA-MM (1) ===
+AE102|marketing_management,accountancy|Financial Accounting and Reporting
+BAC101|marketing_management,economics|Basic Economics
+BAE101|marketing_management|Management Principles
+BAE102|marketing_management,management_accounting,accountancy|Managerial Accounting
+OAP102|marketing_management|Keyboarding and Documents Processing
+BAC102|marketing_management,taxation|Taxation
+BAC103|marketing_management,business_management|Good Governance and Social Responsibility
+BAE104|marketing_management,entrepreneurship|Entrepreneurial Management
+BAE105|marketing_management,statistics|Business Statistics
+CBMC101|marketing_management,operations_management|Operations Management (TQM)
+OAP103|marketing_management,office_administration|Administrative Office Procedures and Management
+AE104|marketing_management|Law on Obligatons and Contracts
+AE106|marketing_management|Management Science
+AE114|marketing_management,information_systems|IT Application as Tools in Business
+BAC104|marketing_management,human_resource_management|Human Resource Management
+BAE103|marketing_management,financial_management|Personal Finance
+CBMC102|marketing_management,business_management|Strategic Management
+MKE101|marketing_management|Consumer Behaviour
+MKP101|marketing_management|Marketing Management
+AE117|marketing_management,accountancy,information_systems|Accounting Information System
+FMP103|marketing_management,financial_management|Financial Management
+MKP102|marketing_management|Professional Salesmanship
+MKP103|marketing_management|Distribution Management
+MKP104|marketing_management|Advertising
+BAC105|marketing_management|Business Research
+MKE102|marketing_management|Cooperative Marketing
+MKE103|marketing_management|Brand Management
+MKP105|marketing_management|Product Management
+MKP106|marketing_management|Pricing Strategy
+MKP107|marketing_management|Marketing Research
+BAC106|marketing_management|Thesis/Feasibility Study
+BAC107|marketing_management|International Business and Trade
+FME104|marketing_management|Risk Management
+MKE104|marketing_management|E-Commerce and Internet Marketing
+MKP108|marketing_management|Retail Management
+MKP109|marketing_management|Special Topics in Mktg Mngt
+BAC108|marketing_management|Practicum/Work Integrated Learning
+
+=== CBA / BSBA-OM ===
+BAB101B|operations_management,accountancy|Fundamentals of Accounting (Non-ABM)
+BAE101|operations_management|Management Principles
+AE102|operations_management,accountancy|Financial Accounting and Reporting
+BAC101|operations_management,economics|Basic Economics
+BAE107|operations_management,financial_management|Intro to Finance
+AE114|operations_management,information_systems|IT Application as Tools in Business
+BAE105|operations_management,statistics|Business Statistics
+OAP103|operations_management,office_administration|Administrative Office Procedures and Management
+AE104|operations_management|Law on Obligatons and Contracts
+AE106|operations_management|Management Science
+AE117|operations_management,accountancy,information_systems|Accounting Information System
+BAE108|operations_management,mathematics|Mathematics of Investment
+CBMC101|operations_management|Operations Management (TQM)
+MKP101|operations_management,marketing_management|Marketing Management
+OME103|operations_management|Production and Operations Management
+OMP101|operations_management|Logistics Management
+BAC102|operations_management,taxation|Taxation
+BAC104|operations_management,human_resource_management|Human Resource Management
+BAC105|operations_management|Business Research
+BAFDESC|operations_management|Fundamentals of Descriptive Analytics
+CBMC102|operations_management,business_management|Strategic Management
+MKP103|operations_management|Distribution Management
+OME101|operations_management|Operations Research
+OME102|operations_management,urban_planning|Enterprise Resource Planning
+BAC103|operations_management,business_management|Good Governance and Social Responsibility
+BAC106|operations_management|Thesis/Feasibility Study
+BAE104|operations_management,entrepreneurship|Entrepreneurial Management
+BAFPRED|operations_management|Fundamentals of Predictive Analytics
+MAP104|operations_management|Project Management
+OMP102|operations_management|Facilities Management
+OMP103|operations_management|Costing and Pricing
+OMP106|operations_management|Environmental Management System
+BAC107|operations_management|International Business and Trade
+BAC109|operations_management|Software Development in Business
+FME104|operations_management|Risk Management
+OME105|operations_management|E-logistics and Digital Supply Networks
+OMP104|operations_management|Inventory Management and Control
+OMP105|operations_management|Productivity and Quality Tools
+OMP107|operations_management|Special Topics in Operations Management
+bac108|operations_management|Practicum/Work Integrated Learning
+
+=== CBA / BSMA ===
+AE101|management_accounting,economics|Managerial Economics
+BAB101B|management_accounting,accountancy|Fundamentals of Accounting (Non-ABM)
+AE103|management_accounting,accountancy|Cost Accounting and Control
+AE104|management_accounting|Law on Obligatons and Contracts
+AE102|management_accounting,accountancy|Financial Accounting and Reporting
+AE105|management_accounting,accountancy|Conceptual Framework and Accounting Standards
+BAB102|management_accounting,mathematics|Mathematics of Investment (Non-ABM)
+AE103B|management_accounting,accountancy|Cost Accounting and Control 2
+AE106|management_accounting|Management Science
+AE107|management_accounting,business_law|Business Laws and Regulations
+AE108|management_accounting,economics|Economic Development
+AE109|management_accounting,accountancy|Intermediate Accounting I
+CBMC101|management_accounting,operations_management|Operations Management (TQM)
+IT100|management_accounting,information_systems|Living in the IT Era
+AE110|management_accounting,business_law|Regulatory Framework and Legal Issues in Business
+AE111|management_accounting,statistics|Statistical Analysis w/ Software Application
+AE112|management_accounting,accountancy|Intermediate Accounting 2
+AE113|management_accounting,financial_management|Financial Management
+AE115|management_accounting|Strategic Cost Management
+AE116|management_accounting,taxation|Income Taxation
+GEL101|management_accounting|Business Logic
+CBMC102|management_accounting,business_management|Strategic Management
+OAP103|management_accounting,office_administration|Administrative Office Procedures and Management
+AE110B|management_accounting,business_law|Regulatory Framework and Legal Issues in Business 
+AE114|management_accounting,information_systems|IT Application as Tools in Business
+AE119|management_accounting,business_management|Governance, Business Ethics, Risk Management and Internal Control
+AE120|management_accounting,accountancy|Intermediate Accounting 3
+AE121|management_accounting,financial_management|Financial Markets
+AE122|management_accounting,business_management|Strategic Business Analysis
+AE123|management_accounting,taxation,business_law|Business Tax
+HBN101|management_accounting,human_resource_management|Human Behaviour in Organization
+AE117|management_accounting,accountancy,information_systems|Accounting Information System
+AE118|management_accounting,accountancy,research_methods|Accounting Research Methods
+BAC107|management_accounting|International Business and Trade
+MAE101|management_accounting|Management Reporting
+MAP101|management_accounting,taxation|Strategic Tax Management
+MAP102|management_accounting|Performance Management Systems
+MAP103|management_accounting,accountancy|Accounting for Business Combinations
+AE126|management_accounting|Management
+AE127|management_accounting,accountancy|Management Accounting Research
+MAE103A|management_accounting,accountancy|Management Accounting Review 1
+ACP107|management_accounting,auditing|Auditing in a CIS Environment
+ACP108|management_accounting,accountancy|Accounting for Government and Non-Profit Organizations3.00
+IAP107|management_accounting,auditing|Sustainability and Strategic Audit
+MAE102|management_accounting,accountancy|Updates in Managerial Accounting
+MAE103B|management_accounting,accountancy|Management Accounting Review 2
+MAP104|management_accounting|Project Management
+MAP105|management_accounting|Valuation Concepts and Methods
+
+=== CBA / BSOA ===
+BAB101B|office_administration,accountancy|Fundamentals of Accounting (Non-ABM)
+OAP101|office_administration|Foundation of Shorthand
+OAP103|office_administration|Administrative Office Procedures and Management
+BAE101|office_administration|Management Principles
+OAP102|office_administration|Keyboarding and Documents Processing
+OAP104|office_administration|Advanced Shorthand
+AE102|office_administration,accountancy|Financial Accounting and Reporting
+BAB102|office_administration,mathematics|Mathematics of Investment (Non-ABM)
+BAC102|office_administration,taxation|Taxation
+BAC103|office_administration,business_management|Good Governance and Social Responsibility
+BAE104|office_administration,entrepreneurship|Entrepreneurial Management
+BAE105|office_administration,statistics|Business Statistics
+CBMC101|office_administration,operations_management|Operations Management (TQM)
+OAP105|office_administration|Personal and Professional Development
+AE104|office_administration,business_law|Law on Obligations and Contracts
+AE114|office_administration,information_systems|IT Application as Tools in Business
+BAC104|office_administration,human_resource_management|Human Resource Management
+CBMC102|office_administration,business_management|Strategic Management
+OAP106|office_administration|Office Administration Internship
+OAP107|office_administration|Business Report Writing
+OAP108|office_administration|Customer Relations
+AE117|office_administration,accountancy,information_systems|Accounting Information System
+MAP104|office_administration|Project Management
+OAE101|office_administration|Legal and Medical Office Procedures
+OAP109|office_administration|Machine Shorthand
+BAC105|office_administration|Business Research
+HRE103|office_administration|Conflict Management
+ITWM101|office_administration|Web Development
+OAP110|office_administration|Integrated Software Applications
+OAP111|office_administration|Events Management
+BAC107|office_administration|International Business and Trade
+HS1101A|office_administration|Human Anatomy and Physiology
+OAE102|office_administration|Customer Analytics
+OAP112|office_administration|Internship in Legal and Medical Offices
+
+=== CCJC / BSCRIM ===
+CDI1|criminology|Vice and Drugs Education and Control
+CLJ1|criminology|Intro to Philippine Criminal Justice System
+CRIM1|criminology,law_enforcement|Introduction to Criminology
+DT111|criminology|Fundamentals of Martial Arts
+LEA1|criminology,law_and_policy|Law Enforcement Org and Admin (Inter-Agency Approach)
+CA1|criminology,law_enforcement|Institutional Corrections
+CDI2|criminology,law_enforcement|Fundamentals of Criminal Investigation and Intelligence
+CLJ2|criminology,law_and_policy,law_enforcement|Criminal Law Book One
+CRIM2|criminology,law_enforcement|Theories of Crime Causation
+DT112|criminology|Disarming Techniques
+LEA2|criminology|Intro to Industrial Security Concept
+CDI3|criminology,law_and_policy,law_enforcement|Specialized Crime Investigation 1 with Legal Medicine
+CDI4|criminology|Traffic Mngt and Accident Investigation with Driving
+CLJ3|criminology,law_and_policy,law_enforcement|Criminal Law Book Two
+CRIM3|criminology|Juvenile Deliquency and Juvenile Justice System
+DT113|criminology|Marksmanship & Combat Shooting
+FSC1|criminology,forensic_science|Forensic Photography
+FSC2|criminology|Personal Identification Techniques
+LEA3|criminology,law_and_policy,law_enforcement|Law Enforcement Operations and Planning with Crime Mapping
+CA2|criminology,law_enforcement|Non-Institutional Corrections
+CDI5|criminology|Fire Protection and Arson Investigation
+CDI6|criminology,law_enforcement|Specialized Crime Investigation 2 with Simulation on Interrogation and Interview
+CLJ4|criminology,law_enforcement|Criminal Evidence
+CRIM4|criminology,psychology|Human Behavior and Victimology
+DT114|criminology|First Aid and Water Survival
+FSC3|criminology,forensic_science|Forensic Ballistics
+FSC4|criminology|Questioned Document Examination
+CA3|criminology|Therapeutic Modalities
+CLJ5|criminology|Human Rights Education
+CRIM5|criminology|Professional Conduct and Ethical Standards
+LEA4|criminology|Comparative Models in Policing
+CDI7|criminology,law_and_policy|Intro to Environmental Laws, Protection and Investigation
+CDI8|criminology,forensic_science|Introduction to Cybercrime Investigation & Digital Forensics
+CFLM1|criminology|Character Formation 1-Nationalism & Patriotism
+CHM151A|criminology,chemistry|General Chemistry (Organic)
+CLJ6|criminology|Criminal Procedures and Court Testimony
+CDI10|criminology,law_and_policy|Technical English 2 (Legal Forms)
+CFLM2|criminology|Character Formation 2-Leadership, Decision Making, Management & Administration
+CRIM6|criminology|Dispute Resolution and Crisis/Incident Management
+CRIM7|criminology,mathematics,research_methods|Criminological Research 1 (Research Methods w/ Applied Statistics)
+FSC5|criminology|Lie Detection Techniques
+FSC6|criminology,chemistry,forensic_science|Forensic Chemistry and Toxicology (lec)
+FSC6A|criminology,chemistry,forensic_science|Forensic Chemistry and Toxicology (lab)
+OJT1|criminology|Internship 1
+CRIM8|criminology,research_methods|Criminological Research 2 (Thesis Writing and Presentation)
+CEC1|criminology,law_enforcement|Criminology Enhancement Course
+OJT2|criminology|Internship 2
+
+=== CCMS / BSCS-DS ===
+CP100|data_science,programming|Introduction to Computing
+CP101|data_science,programming|Computer Programming 1
+CSMAT100|data_science,mathematics|Pre-Calculus for Non STEM
+CSPY100|data_science,physics|General Physics for Non Stem & Non Gas
+CP102|data_science,programming|Computer Programming 2
+CSDS101|data_science,mathematics|Discrete Structures 1
+CSMAT101|data_science,mathematics|College Algebra
+CP103|data_science,programming|Data Structures and Algorithms
+CSDS102|data_science,mathematics|Discrete Structures 2
+CSMAT102|data_science,mathematics|Calculus
+CSNC101|data_science,networking,communication|Networks and Communication
+CSOP01|data_science,programming|Object-oriented Programming
+CP104|data_science,database|Information Management
+CP105|data_science,programming|Application Development & Emerging Technologies
+CSAL101|data_science,programming|Algorithms and Complexity
+CSAR101|data_science,programming|Architecture and Organization
+CSAL102|data_science,programming|Automata Theory and Formal Languages
+CSDATA01|data_science,database|Data Scince Fundamentals
+CSELE103|data_science,artificial_intelligence|Intelligent Systems
+CSOS101|data_science,networking|Operating System
+CSSE101|data_science,programming|Software Engineering 1
+CSSP101|data_science|Social Issues and Professional Practice 1
+CSDATA02|data_science,database|Data Warehousing for Bus Intelligence
+CSELE102|data_science,programming|Parallel and Distributed Computing
+CSIAS01|data_science,networking|Information Assurance and Security
+CSPL101|data_science,programming|Programming Languages
+CSSE102|data_science,programming|Software Engineering 2
+CSTECHNO|data_science,business_management|Technopreneurship
+CSTHS01|data_science,research_methods|CS Thesis 1
+CSDATA05|data_science,database|Applied Data Science with Python
+CSDATA06|data_science,database|Applied Data Science with R
+CSDATA03|data_science,mathematics,database|Data Analysis Using Statistical Software
+CSDATA04|data_science,database|Data Visualization with Storytelling
+CSELE104|data_science|Systems Fundamentals
+CSHCI101|data_science,human_computer_interaction|Human Computer Interaction
+CSTHS02|data_science,research_methods|CS Thesis 2
+CSPRAC1|data_science|Practicum
+
+=== CCMS / BSCS-SE (1) ===
+CP100|software_engineering,programming|Introduction to Computing
+CP101|software_engineering,programming|Computer Programming 1
+CSMAT100|software_engineering,mathematics|Pre-Calculus for Non STEM
+CSPY100|software_engineering,physics|General Physics for Non Stem & Non Gas
+CP102|software_engineering,programming|Computer Programming 2
+CSDS101|software_engineering,mathematics|Discrete Structures 1
+CSMAT101|software_engineering,mathematics|College Algebra
+CP103|software_engineering,programming|Data Structures and Algorithms
+CSDS102|software_engineering,mathematics|Discrete Structures 2
+CSMAT102|software_engineering,mathematics|Calculus
+CSNC101|software_engineering,networking,communication|Networks and Communication
+CSOP01|software_engineering,programming|Object-oriented Programming
+CP104|software_engineering,database|Information Management
+CP105|software_engineering,programming|Application Development & Emerging Technologies
+CSAL101|software_engineering,programming|Algorithms and Complexity
+CSAR101|software_engineering,programming|Architecture and Organization
+CSAL102|software_engineering,programming|Automata Theory and Formal Languages
+CSELE103|software_engineering,artificial_intelligence|Intelligent Systems
+CSOS101|software_engineering,networking|Operating System
+CSSE101|software_engineering,programming|Software Engineering 1
+CSSE103|software_engineering,programming|Software Quality Assurance
+CSSP101|software_engineering|Social Issues and Professional Practice 1
+CSELE102|software_engineering,programming|Parallel and Distributed Computing
+CSIAS01|software_engineering,networking|Information Assurance and Security
+CSPL101|software_engineering,programming|Programming Languages
+CSSE102|software_engineering,programming|Software Engineering 2
+CSSE104|software_engineering,programming|Software Testing
+CSTECHNO|software_engineering,business_management|Technopreneurship
+CSTHS01|software_engineering,research_methods|CS Thesis 1
+CSSE105|software_engineering,programming,web_and_mobile|Mobile Application Development
+CSSE106|software_engineering,electronics|Embedded Computer Systems
+CSELE104|software_engineering|Systems Fundamentals
+CSHCI101|software_engineering,human_computer_interaction|Human Computer Interaction
+CSSE107|software_engineering,artificial_intelligence|Machine Learning & Data Mining Fundamentals
+CSSE108|software_engineering,networking|Cloud Computing and Virtualization
+CSTHS02|software_engineering,research_methods|CS Thesis 2
+
+=== CCMS / BSEMC-DA ===
+CP100|digital_animation,programming|Introduction to Computing
+CP101|digital_animation,programming|Computer Programming 1
+CSPY100|digital_animation,physics|General Physics for Non Stem & Non Gas
+CP102|digital_animation,programming|Computer Programming 2
+EMC01|digital_animation|Freehand and Digital Drawing
+CP103|digital_animation,programming|Data Structures and Algorithms
+CP104|digital_animation,database|Information Management
+EMC02|digital_animation|Introduction to Game Design and Development
+EMC03|digital_animation,programming|Computer Graphics Programming
+EMC04|digital_animation,human_computer_interaction|Usability, HCI and User Interaction
+EMC05|digital_animation|Principles of 2D Animation
+EMC06|digital_animation|Audio Design and Sound Engineering
+EMC07|digital_animation|Script Writing and Storyboard Design
+EMC08|digital_animation|Principles of 3D Animation
+CP105|digital_animation,programming|Application Development & Emerging Technologies
+EMC09|digital_animation|Design and Production Process
+EMCDA01|digital_animation|Image and Video Processing
+EMCDA02|digital_animation|Modelling and Rigging
+EMCDA03|digital_animation|Lighting and Effects
+EMCCP01|digital_animation|EMC Capstone Project 1
+EMCDA04|digital_animation|Advanced Sound Production
+EMCDA05|digital_animation|Advanced 2D Animation
+EMCDA06|digital_animation|Advanced 3D Animation and Scripting
+EMCDA07|digital_animation|Texture and Mapping
+EMCDA08|digital_animation|EMCDA08
+CSTECHNO|digital_animation,business_management|Technopreneurship
+EMCCP02|digital_animation|EMC Capstone Project 2
+EMCDA09|digital_animation|Animation Design and Production
+EMCFE02|digital_animation|Augmented Reality
+EMCFE03|digital_animation|Digital Photography and Post Processing
+EMCFE06|digital_animation,web_and_mobile|Web Design and Development
+EMCOJT|digital_animation|EMC Internship
+
+=== CCMS / BSEMC-GD (1) ===
+CP100|game_development,programming|Introduction to Computing
+CP101|game_development,programming|Computer Programming 1
+CSPY100|game_development,physics|General Physics for Non Stem & Non Gas
+CP102|game_development,programming|Computer Programming 2
+EMC01|game_development|Freehand and Digital Drawing
+CP103|game_development,programming|Data Structures and Algorithms
+CP104|game_development,database|Information Management
+EMC02|game_development|Introduction to Game Design and Development
+EMC03|game_development,programming|Computer Graphics Programming
+EMC04|game_development,human_computer_interaction|Usability, HCI and User Interaction
+EMC05|game_development|Principles of 2D Animation
+EMC06|game_development|Audio Design and Sound Engineering
+EMC07|game_development|Script Writing and Storyboard Design
+EMC08|game_development|Principles of 3D Animation
+CP105|game_development,programming|Application Development & Emerging Technologies
+EMC09|game_development|Design and Production Process
+EMCGD01|game_development,programming|Game Programming 1
+EMCGD02|game_development,programming|Game Programming 2
+EMCGD03|game_development,mathematics|Applied Mathematics for Games
+EMCCP01|game_development|EMC Capstone Project 1
+EMCGD04|game_development,physics|Applied Game Physics
+EMCGD05|game_development,programming|Game Programming 3
+EMCGD06|game_development,artificial_intelligence|Artificial Intelligence (AI) in Games
+EMCGD07|game_development|Advanced Game Design
+EMCGD08|game_development,networking|Game Networking
+CSTECHNO|game_development,business_management|Technopreneurship
+EMCCP02|game_development|EMC Capstone Project 2
+EMCFE01|game_development|Virtuality Reality
+EMCFE02|game_development|Augmented Reality
+EMCFE03|game_development|Digital Photography and Post Processing
+EMCGD09|game_development|Game Production
+EMCOJT|game_development|EMC Internship
+
+=== CCMS / BSIT-CN ===
+CP100|cisco_networking,programming|Introduction to Computing
+CP101|cisco_networking,programming|Computer Programming 1
+CSPY100|cisco_networking,physics|General Physics for Non Stem & Non Gas
+CP102|cisco_networking,programming|Computer Programming 2
+CSDM100|cisco_networking,mathematics|Discrete Mathematics
+CSHCI100|cisco_networking|Intro to Human Computer Interactio
+CP103|cisco_networking,programming|Data Structures and Algorithms
+CSMS102|cisco_networking|Quantitative Methods (Incl. Modelling Simulation)
+CSNET101|cisco_networking,networking|Networking 1 (Introduction to Networks)
+CSPI101|cisco_networking,networking|System Integration and Architecture 1
+CP104|cisco_networking,database|Information Management
+CP105|cisco_networking,programming|Application Development & Emerging Technologies
+CSNET102|cisco_networking,networking|Networking 2 (Routing and Switching Essentials)
+CSSP101|cisco_networking|Social Issues and Professional Practice 1
+CSDB101|cisco_networking,database|Fundamentals of Database System
+CSIAS101|cisco_networking,networking|Information Assurance and Security 1
+ITELE101|cisco_networking,programming,web_and_mobile|Integrative Programming Technologies 2
+ITELE102|cisco_networking,web_and_mobile|Platform Technologies
+ITELE104|cisco_networking,programming|Object-Oriented Programming
+ITNET103|cisco_networking,networking|Networking 3 (Scaling Networks)
+CSCAP101|cisco_networking,research_methods|Capstone Project and Research 1
+CSIAS102|cisco_networking,networking|Information Assurance and Security 2
+CSIPT01|cisco_networking,programming,web_and_mobile|Integrative Programming and Technologies 1
+CSTECHNO|cisco_networking,business_management|Technopreneurship
+ITELE105|cisco_networking,networking|System Integration and Architecture 2
+ITNET104|cisco_networking,networking|Networking 4 (Connecting Networks)
+ITELE106|cisco_networking,human_computer_interaction|Human Computer Interaction 2
+ITNET105|cisco_networking|CCNA Security
+CSCAP102|cisco_networking,research_methods|Capstone Project and Research 2
+CSSA101|cisco_networking,networking|System Administration and Maintanance
+ITNET106 I|cisco_networking,networking|Implementing CISCO IP Routing
+ITNET107|cisco_networking,networking|Implementing CISCO IP Switched Networks
+ITNET108|cisco_networking,networking|Troubleshooting and Maintaining CISCO IP Networks
+CSPRAC1|cisco_networking|Practicum
+
+=== CCMS / BSIT-WMA (1) ===
+CP100|web_and_mobile,programming|Introduction to Computing
+CP101|web_and_mobile,programming|Computer Programming 1
+CSPY100|web_and_mobile,physics|General Physics for Non Stem & Non Gas
+CP102|web_and_mobile,programming|Computer Programming 2
+CSDM100|web_and_mobile,mathematics|Discrete Mathematics
+CSHCI100|web_and_mobile|Intro to Human Computer Interactio
+CP103|web_and_mobile,programming|Data Structures and Algorithms
+CSMS102|web_and_mobile|Quantitative Methods (Incl. Modelling Simulation)
+CSNET101|web_and_mobile,networking|Networking 1 (Introduction to Networks)
+CSPI101|web_and_mobile,networking|System Integration and Architecture 1
+CP104|web_and_mobile,database|Information Management
+CP105|web_and_mobile,programming|Application Development & Emerging Technologies
+CSNET102|web_and_mobile,networking|Networking 2 (Routing and Switching Essentials)
+CSSP101|web_and_mobile|Social Issues and Professional Practice 1
+CSDB101|web_and_mobile,database|Fundamentals of Database System
+CSIAS101|web_and_mobile,networking|Information Assurance and Security 1
+ITELE101|web_and_mobile,programming|Integrative Programming Technologies 2
+ITELE102|web_and_mobile|Platform Technologies
+ITELE104|web_and_mobile,programming|Object-Oriented Programming
+ITWM101|web_and_mobile|Web Development 1 (Front-end)
+CSCAP101|web_and_mobile,research_methods|Capstone Project and Research 1
+CSIAS102|web_and_mobile,networking|Information Assurance and Security 2
+CSIPT01|web_and_mobile,programming|Integrative Programming and Technologies 1
+CSTECHNO|web_and_mobile,business_management|Technopreneurship
+ITELE105|web_and_mobile,networking|System Integration and Architecture 2
+ITWM102|web_and_mobile|Web Development 2 (Back-end)
+ITELE106|web_and_mobile,human_computer_interaction|Human Computer Interaction 2
+ITWM104|web_and_mobile,programming|Mobile Application Development 1 (Android)
+CSCAP102|web_and_mobile,research_methods|Capstone Project and Research 2
+CSSA101|web_and_mobile,networking|System Administration and Maintanance
+ITWM103|web_and_mobile|Web Application Framework Development
+ITWM104|web_and_mobile,programming|Mobile Application Development 1 (Android)
+ITWM105|web_and_mobile,programming|Mobile Application Development 2 (iOS)
+ITWM106|web_and_mobile,programming|Mobile Application Development 3 (cross-platform)
+CSPRAC1|web_and_mobile|Practicum
+
+=== CED / BCAED ===
+ACEd100|culture_arts_education|Foundation of Culture and Arts Education
+ACEd104|culture_arts_education|Foundation of Dance
+TCC103|culture_arts_education,teaching_methods|The Teaching Profession
+ACEd101|culture_arts_education|Perspective in Philippine Cultural Heritage
+ACEd109|culture_arts_education|Culture and Arts Education in Plural Societies
+PCK102|culture_arts_education,teaching_methods|Technology for Teaching and Learning 1
+TCC101A|culture_arts_education|The Child and Adolescent Learners and Learning Principles
+AACE1A1|culture_arts_education|Art Apprenticeship 1
+ACEd102|culture_arts_education|Prin and Prac (Music Overview 1) Philo and Hist Found
+ACEd103|culture_arts_education|Prin and Prac: The Philosophical & Educ Found of Creative
+ACEd108|culture_arts_education|Philippine Traditional Dance
+ACEd201|culture_arts_education,teaching_methods|Technology for Teaching and Learning Culture and Arts
+TCC104A|culture_arts_education|The Teacher and the Community, School Culture and Org
+ACEd105|culture_arts_education|Visual Arts and Traditional Societies
+ACEd106|culture_arts_education|Prin and Prac (Music Overview 1) Philol & Histo Found
+ACEd107|culture_arts_education|Intro to the Basic Elements of Drama and Theater Production
+ACEd115|culture_arts_education|International Dance and Other Dance Forms
+TCC105|culture_arts_education|Foundation of Special and Inclusive Education
+AACE1B1|culture_arts_education|Art Apprenticeship 2
+ACEd110|culture_arts_education,teaching_methods|Prin and Prac of - Music Pedagogy (Teaching Methods in Music)
+ACEd111|culture_arts_education|Contemporary Art in Various Contexts: Design and Method
+ACEd113|culture_arts_education|Analysis and Critical Understanding of the Visual Arts
+ACEd114|culture_arts_education|Prin and Prac: Dramaturgy and Aesthetics in Phil and Non-Phil
+ACEdR101|culture_arts_education,research_methods|Research 1 - Methods in Arts and Culture Research
+AIL1|culture_arts_education,teaching_methods|Assessment in Learning 1
+ACEd112|culture_arts_education,teaching_methods|Prin and Prac-Teaching Methods in Music for Junior & Senior
+ACEd116|culture_arts_education,teaching_methods|Teaching the Visual Arts
+ACEd118|culture_arts_education,teaching_methods|Teaching Dance
+ACEd119|culture_arts_education|Creative Industries as Culture and Arts Practice (Elective)
+ACEdR102|culture_arts_education,research_methods|Research 2 - Culminating Project
+AIL2|culture_arts_education,teaching_methods|Assessment in Learning 2
+ACEd117|culture_arts_education,teaching_methods|Principles and Practice of Teaching Drama
+FSC101A|culture_arts_education|Field Study 1
+FSC102A|culture_arts_education|Field Study 2
+CC100|culture_arts_education|Competency Check
+FSC105A|culture_arts_education,teaching_methods|Teaching Internship
+
+=== CED / BEED ===
+MSC101|elementary,teaching_methods|Teaching Music in the Elementary Grades
+TCC103|elementary,teaching_methods|The Teaching Profession
+MSC102|elementary,teaching_methods|Teaching Arts in the Elementary Grades
+MSC104|elementary|Good Manners and Right Conduct
+PCK102|elementary,teaching_methods|Technology for Teaching and Learning 1
+TCC101A|elementary|The Child and Adolescent Learners and Learning Principles
+ENLT1|elementary,teaching_methods|Technology for Teaching and Learning 2 ( Tech in Lang Edu)
+MSC105|elementary,chemistry,teaching_methods|Teaching Science in the Elem Grades (Biology and Chemistry)
+MSC106|elementary,physics,teaching_methods|Teaching Science in the Elem Grades (Physics, Earth and Space Science)
+MSC108|elementary|Pagtuturo ng Filipino sa Elementarya (I)-Estruktura at Gamit ng Wikang Filipino
+PCK101|elementary,teaching_methods|Facilitating Learner-Centered Teaching
+TCC104A|elementary|The Teacher and the Community, School Culture and Org Leadership
+MSC109|elementary|Pagtuturo ng Filipino sa Elementarya (II)-Panitikan ng Pilipinas
+MSC110|elementary,teaching_methods|Teaching Math in the Primary Grades
+MSC111|elementary,teaching_methods|Teaching Math in the Intermediate Grades
+PCK104|elementary,teaching_methods|The Teacher and the School Curriculum
+PCK105|elementary,teaching_methods|Building and Enhancing New Literacies Across the Curriculum
+TCC105|elementary|Foundation of Special and Inclusive Education
+AIL1|elementary,teaching_methods|Assessment in Learning 1
+MSC103A|elementary,teaching_methods|Teaching Social Studies in the Elem Grades (Phil. Hist and Gov't)
+MSC107|elementary,teaching_methods|Teaching Social Studies in the Elem Grades (Culture and Geography) 
+MSC114|elementary,teaching_methods|Teaching PE and Health in the Elementary Grades
+MSC115|elementary,teaching_methods|Content and Pedagogy for the Mother Tongue
+MSC116|elementary,language_studies,teaching_methods|Teaching English in the Elementary Grades (Language Arts) 
+RES01A|elementary,research_methods|Research in Elementary Education 1
+AIL2|elementary,teaching_methods|Assessment in Learning 2
+MSC112|elementary|Edukasyong Pantahanan at Pangkabuhayan
+MSC113|elementary,business_management|Edukasyong Pantahanan at Pangkabuhayan with Entrepreneurship
+MSC117|elementary,literature,teaching_methods|Teaching English in the Elementary Grades Through Literature
+MSCE1|elementary,teaching_methods|Teaching Multi-Grade Classes
+RES02|elementary,research_methods|Research 2
+FSC101A|elementary|Field Study 1
+FSC102A|elementary|Field Study 2
+CC100|elementary|Competency Check
+FSC105A|elementary,teaching_methods|Teaching Internship
+
+=== CED / BLIS ===
+BLIS101|library_information_science|Introduction to Library and Infomation Science
+SPT101|library_information_science|School/Academic Libraries
+BLIS102|library_information_science|Collection Management of Information Resources
+SPT102|library_information_science|Special/Public Libranrianship
+TECH101|library_information_science|Info Processing and Handling in Libraries and Info Centers
+BLIS103|library_information_science|Information Resources and Services I
+BLIS104|library_information_science|Organization of Information Resources I
+SPT103|library_information_science|Preservation of Information Resources
+TECH102|library_information_science,web_and_mobile|Web Tech in Libraries and Info Centers
+BLIS105|library_information_science|Information Resources and Services II
+BLIS106|library_information_science|Organization of Information Resources II
+BLIS107|library_information_science|Library Materials for Children and Young Adults
+SPT104|library_information_science,teaching_methods|Philosophies and Principles of Teaching
+TECH103|library_information_science|Digital Libraries and Resources
+BLIS108|library_information_science|Indexing and Abstracting
+BLIS109|library_information_science|Intro to Records Management and Archives
+SPT105|library_information_science|Educational Technology
+TECH104|library_information_science,programming|Programming Fundamentals
+TECH105|library_information_science|System Analysis and Design Libraries and Info Center
+BLIS110|library_information_science|Management of Libraries and Info Centers
+BLIS111|library_information_science|Information Literacy
+BLIS112|library_information_science,research_methods|Research Methods in Lib and Info Science
+BLIS113|library_information_science|Integration Course
+LPR101|library_information_science|Library Practice I
+SPT106|library_information_science|Indigenous Knowledge and Multiculturalism
+TECH106|library_information_science,database|Database Design for Libraries
+BLIS114|library_information_science,research_methods|Thesis/Research Writing
+LPR02|library_information_science|Library Practice II
+
+=== CED / BSED-EN ===
+TCC103|english,teaching_methods|The Teaching Profession
+EN01|english,language_studies|Language, Culture, and Society
+EN02|english|Structure of English
+PCK102|english,teaching_methods|Technology for Teaching and Learning 1
+TCC101A|english|The Child and Adolescent Learners and Learning Principles
+EN03|english,language_studies|Principles and Theories of Language Acquisition and Learning
+EN04|english,language_studies|Language Programs and Policies in Multilingual Societies
+EN05|english,language_studies|Language Learning Material Development
+ENLT1|english,teaching_methods|Technology for Teaching and Learning 2 ( Tech in Lang Edu)
+PCK101|english,teaching_methods|Facilitating Learner-Centered Teaching
+TCC104A|english|The Teacher and the Community, School Culture and Org Leadership
+EN06|english,literature,teaching_methods|Teaching and Assessment of Literature Studies
+EN07|english,teaching_methods|Teaching and Assessment of the Macro Skills
+EN08|english,teaching_methods|Teaching and Assessment of Grammar
+PCK104|english,teaching_methods|The Teacher and the School Curriculum
+PCK105|english,teaching_methods|Building and Enhancing New Literacies Across the Curriculum
+TCC105|english|Foundation of Special and Inclusive Education
+AIL1|english,teaching_methods|Assessment in Learning 1
+EN09|english|Speech and Theater Arts
+EN10|english,literature|Children and Adolescent Literature
+EN11|english|Mythology and Folklore
+EN12|english,surveying,literature|Survey of Philippine Literature in English
+EN13|english,surveying,literature|Survey of Afro-Asian Literature
+EN14|english,language_studies,research_methods|Research in Education (Language Education Research)
+AIL2|english,teaching_methods|Assessment in Learning 2
+EN15|english,surveying,literature|Survey of English and American Literature
+EN16|english,literature|Contemporary, Popular and Emergent Literature
+EN17|english,literature|Literary Criticism
+EN18|english|Technical Writing
+EN19|english,communication|Campus Journalism
+RES02|english,research_methods|Research 2
+ENLE1|english,language_studies|Translation
+ENLE2|english,language_studies|Stylistics and Discourse Analysis
+FSC101A|english|Field Study 1
+FSC102A|english|Field Study 2
+CC100|english|Competency Check
+FSC105A|english,teaching_methods|Teaching Internship
+
+=== CED / BSED-MA ===
+TCC103|filipino,teaching_methods|The Teaching Profession
+MATS102|mathematics|Logic and Set Theory
+MATS103|mathematics|College and Advanced Algebra
+PCK102|mathematics,teaching_methods|Technology for Teaching and Learning 1
+TCC101A|mathematics|The Child and Adolescent Learners and Learning Principles
+MATS104|mathematics|Elementary Statistics and Probability
+MATS105|mathematics|Number Theory
+MATS109|mathematics|Trigonometry
+MATS110|mathematics|Mathematics of Investment
+PCK101|mathematics,teaching_methods|Facilitating Learner-Centered Teaching
+PCK103|mathematics,teaching_methods|Technology for Teaching and Learning 2
+TCC104A|mathematics|The Teacher and the Community, School Culture and Org Leadership
+MATS106|mathematics|Calculus 1 with Analytic Geometry
+MATS107|mathematics|Plane and Solid Geometry
+MATS112|mathematics|Linear Algebra
+PCK104|mathematics,teaching_methods|The Teacher and the School Curriculum
+PCK105|mathematics,teaching_methods|Building and Enhancing New Literacies Across the Curriculum
+TCC105|mathematics|Foundation of Special and Inclusive Education
+AIL1|mathematics,teaching_methods|Assessment in Learning 1
+MATS111|mathematics|Calculus 2
+MATS113|mathematics|Advanced Statistics
+MATS116|mathematics|Modern Geometry
+MATS117|mathematics,research_methods|Research in Mathematics
+AIL2|mathematics,teaching_methods|Assessment in Learning 2
+MATS108|mathematics|Abstract Algebra
+MATS114|mathematics|Calculus 3
+MATS118|mathematics|Problem Solving, Mathematical Investigation and Modeling
+MATS119|mathematics|Assessment and Evaluation in Mathematics
+RES02|mathematics,research_methods|Research 2
+FSC101A|mathematics|Field Study 1
+FSC102A|mathematics|Field Study 2
+MATS115|mathematics,teaching_methods|Principles and Strategies in Teaching Mathematics
+MATS120|mathematics,teaching_methods|Techonology for Teaching and Learning 2 (Inst. and Tech in Math)
+CC100|mathematics|Competency Check
+FSC105A|mathematics,teaching_methods|Teaching Internship
+
+=== CED / BSED-SCI ===
+SCIED101|science,chemistry|Inorganic Chemistry
+TCC103|science,teaching_methods|The Teaching Profession
+PCK102|science,teaching_methods|Technology for Teaching and Learning 1
+SCIED102|science,anatomy_physiology|Anatomy and Physiology
+SCIED103|science|Earth Science
+TCC101A|science|The Child and Adolescent Learners and Learning Principles
+PCK101|science,teaching_methods|Facilitating Learner-Centered Teaching
+SCIED204|science,physics|Thermodynamics
+SCIED205|science,chemistry|Organic Chemistry
+SCIED206|science,teaching_methods|Techonology for Teaching and Learning 2 (Tech and Science Ed)
+SCIED207|science,chemistry|Analytical Chemistry
+TCC104A|science|The Teacher and the Community, School Culture and Org Leadership
+PCK104|science,teaching_methods|The Teacher and the School Curriculum
+PCK105|science,teaching_methods|Building and Enhancing New Literacies Across the Curriculum
+SCIED208|science,physics|Fluid Mechanics
+SCIED209|science,physics|Modern Physics
+SCIED210|science,physics|Electricity and Magnetism
+SCIED211|science,biology|Cell and Molecular Biology
+TCC105|science|Foundation of Special and Inclusive Education
+AIL1|science,teaching_methods|Assessment in Learning 1
+SCIED312|science|Astronomy
+SCIED313|science|Meteorology
+SCIED314|science,chemistry|Biochemistry
+SCIED315|science,biology|Genetics (lec/lab)
+SCIED316|science,teaching_methods,research_methods|Research 1 (Teaching Science)
+SCIED317|science,teaching_methods|The Teaching Science/Teaching Specialized Field
+AIL2|science,teaching_methods|Assessment in Learning 2
+RES02|science,research_methods|Research 2
+SCIED318|science,physics|Waves and Optics (lec/lab)
+SCIED319|science,biology|Microbiology and Parasitology
+SCIED320|science|Environmental Science
+FSC101A|science|Field Study 1
+FSC102A|science|Field Study 2
+CC100|science|Competency Check
+FSC105A|science,teaching_methods|Teaching Internship
+
+=== CED / BSED-SS ===
+SST101A|social_studies|Foundation of Social Studies
+SST102A|social_studies|Trends and Issues in Social Studies
+TCC103|social_studies,teaching_methods|The Teaching Profession
+PCK102|social_studies,teaching_methods|Technology for Teaching and Learning 1
+SST103|social_studies|Places and Landscape in a Changing World
+SST104|social_studies|Geography 1
+TCC101A|social_studies|The Child and Adolescent Learners and Learning Principles
+PCK101|social_studies,teaching_methods|Facilitating Learner-Centered Teaching
+PCK103|social_studies,teaching_methods|Technology for Teaching and Learning 2
+SST105|social_studies|Asian Studies
+SST107|social_studies|Microeconomics
+SST108|social_studies|Geography 2
+TCC104A|social_studies|The Teacher and the Community, School Culture and Org Leadership
+PCK104|social_studies,teaching_methods|The Teacher and the School Curriculum
+PCK105|social_studies,teaching_methods|Building and Enhancing New Literacies Across the Curriculum
+SST106|social_studies|World History 1
+SST110|social_studies|Macroeconomics
+SST111|social_studies|Geography 3
+TCC105|social_studies|Foundation of Special and Inclusive Education
+AIL1|social_studies,teaching_methods|Assessment in Learning 1
+SSCE101|social_studies,business_management|Human Resource Management
+SSPI101|social_studies|Production of Social Studies Institutional Materials
+SSPI102|social_studies,teaching_methods|Teaching Approaches in Secondary Social Studies
+SSPI107|social_studies,research_methods|Research in Social Studies
+SST109|social_studies|World History 2
+SST112|social_studies|Socio-Cultural Anthropology
+AIL2|social_studies,teaching_methods|Assessment in Learning 2
+RES02|social_studies,research_methods|Research 2
+SSCE102|social_studies|Basic of Education Management and Administration
+SSPI104|social_studies|Assessment and Evaluation in the Social Sciences
+SSPI106|social_studies,law_and_policy|Law Related Studies
+SST113|social_studies|Comparative Economics Planning
+SST114|social_studies,political_science|Comparative Politics and Government
+FSC101A|social_studies|Field Study 1
+FSC102A|social_studies|Field Study 2
+SSPI105|social_studies,teaching_methods|Integrative Methods in Teaching Social Science Discipline
+CC100|social_studies|Competency Check
+FSC105A|social_studies,teaching_methods|Teaching Internship
+
+=== CED / BSED ===
+PEF101 |physical_ed|Philo & Socio-Anthro., Found of PE & Sports
+TCC103|physical_ed,teaching_methods|The Teaching Profession
+PCK102|physical_ed,teaching_methods|Technology for Teaching and Learning 1
+PEF102|physical_ed,anatomy_physiology|Anatomy & Physiology of Human Movements
+PEH101|physical_ed|Movement Education
+TCC101A|physical_ed|The Child and Adolescent Learners and Learning Principles
+PCK101|physical_ed,teaching_methods|Facilitating Learner-Centered Teaching
+PEC102A|physical_ed,teaching_methods|Technology for Teaching and Learning 2 (Tech Application in Teaching PE and Health Educ including Instructional Materials Development)
+PEF103|physical_ed,anatomy_physiology|Physiology of Exercise & Physical Activity
+PEH102|physical_ed|Philippines Traditional Dances
+PEH103|physical_ed|Philippines Traditional Games and Sports
+PEH104|physical_ed|Emergency Preparedness & Safety Mngt
+TCC104A|physical_ed|The Teacher and the Community, School Culture and Org Leadership
+PCK104|physical_ed,teaching_methods|The Teacher and the School Curriculum
+PCK105|physical_ed,teaching_methods|Building and Enhancing New Literacies Across the Curriculum
+PEC101A|physical_ed,teaching_methods|Process of Teaching PE and Health Education
+PEF104|physical_ed|Prin Motor Control & Learning of Exer Sports and Dance
+PEF105|physical_ed,psychology|Sports and Exercise Psychology
+PEH105|physical_ed|International Dance & Other Forms
+TCC105|physical_ed|Foundation of Special and Inclusive Education
+PEH107|physical_ed|Swimming and Aquatics
+PEH108|physical_ed|Individual and Dual Sports
+AIL1|physical_ed,teaching_methods|Assessment in Learning 1
+PEC103|physical_ed,teaching_methods|Curriculum & Assessment for P.E. & Health Education
+PEC104|physical_ed|Applied Motor Control & Learning of Exercise, Sports
+PEF106|physical_ed,research_methods|Research 1
+PEH106|physical_ed|Personal, Comm. & Environmental Health
+PEH109|physical_ed|Team Sports
+AIL2|physical_ed,teaching_methods|Assessment in Learning 2
+PEH110|physical_ed|Coordinated School Health Program
+PEH111|physical_ed|Drug Educ. Consumer Health Educ. & Healthy Eating
+PEH1A1|physical_ed|Prevention & Mngt. of Exer & Sports Related Injuries
+RES02|physical_ed,research_methods|Research 2
+FSC101A|physical_ed|Field Study 1
+FSC102A|physical_ed|Field Study 2
+PEH1A2|physical_ed|Administration & Management of PE & Health Education Program
+CC100|physical_ed|Competency Check
+FSC105A|physical_ed,teaching_methods|Teaching Internship
+
+=== CENG / BSCE (1) ===
+CHEM113|civil_engineering,chemistry|Chemistry for Engineers (lec)
+COMP111L|civil_engineering,programming|Computer Fundamentals and Prog 1
+DRAW111D|civil_engineering|Engineering Drawing and Plans
+EPBC100|civil_engineering,mathematics|Pre and Basic Calculus ( Non STEM)
+MATH113A|civil_engineering,mathematics|Calculus 1 (Differential Calculus)
+PHYS101A|civil_engineering,physics|Physics 1 & 2 (lec/lab) - Non Stem
+COMP121L|civil_engineering,programming|Computer Fundamentals and Prog 2
+ECON123|civil_engineering,economics|Engineering Economy
+MATH123|civil_engineering,mathematics|Calculus 2 (Integral Calculus)
+MATH123A|civil_engineering,database|Engineering Data Analysis
+PHYS101A|civil_engineering,physics|Physics 1 & 2 (lec/lab) - Non Stem
+PHYS123|civil_engineering,mathematics,physics|Physics for Engineers (Calculus-Based)
+CHEM111L|civil_engineering,chemistry|Chemistry for Engineers (lab)
+PHYS121L|civil_engineering,physics|Physics for Engineers (lab)
+CAD211L|civil_engineering|Computer Aided Drafting
+CEOB212|civil_engineering|Civil Engineering Orientation
+GLAN212|civil_engineering|Geology for Civil Engineers
+MATH213A|civil_engineering,mathematics|Differential Equation
+MKAB213|civil_engineering,physics|Statics of Rigid Bodies
+SVAP213|civil_engineering,surveying|Fundamentals of Surveying (lec)
+MATH221L|civil_engineering,mathematics|Numerical Solutions to CE Prob (lab)
+MATH222|civil_engineering,mathematics|Numerical Solutions to CE Prob (lec)
+MKAB222|civil_engineering,physics|Dynamics of Rigid Bodies
+MKBB224|civil_engineering,physics|Mechanics of Deformable Bodies
+SVAP211F|civil_engineering,surveying|Fundamentals of Surveying (lab)
+SVBP223|civil_engineering|Highway and Railroad Engineering
+MKBP221L|civil_engineering,structural_engineering|Construction Materials &Testing (lab)
+MKBP222|civil_engineering,structural_engineering|Construction Materials & Testing (lec)
+BDAP311L|civil_engineering,structural_engineering|Building Design (lab)
+BDAP312|civil_engineering,structural_engineering|Building Design (lec)
+ENAC313|civil_engineering|Engineering Utilities 1
+HYAP322|civil_engineering,structural_engineering|Hydrology
+MKCP313|civil_engineering,structural_engineering|Geotechnical Engg 1 - Soil Mech (lec)
+MNAB312|civil_engineering,business_management|Engineering Management
+SRAP311L|civil_engineering,structural_engineering|Structural Theory (lab)
+SRAP313|civil_engineering,structural_engineering|Structural Theory (lec)
+SVCP313|civil_engineering|Principles of Transportation Engineering
+ENBC323|civil_engineering|Engineering Utilities 2
+HYBP321L|civil_engineering,structural_engineering|Hydraulics (lab)
+HYBP324|civil_engineering,structural_engineering|Hydraulics (lec)
+MKCP311L|civil_engineering,structural_engineering|Geotechnical Engg 1 - Soil Mech (lab)
+SRBP321L|civil_engineering,structural_engineering|Principles of Steel Design (lab)
+SRBP322|civil_engineering,structural_engineering|Principles of Steel Design (lec)
+SRCP321L|civil_engineering,structural_engineering|Prin. of Reinforced/Prestressed Concrete (lab)
+SRCP323|civil_engineering,structural_engineering|Prin. of Reinforced/Prestressed Concrete (lec)
+TECH323|civil_engineering,business_management|Technopreneurship
+CEOJT331P|civil_engineering|OJT (On-Job-Training Practicum)
+CEOJT332|civil_engineering|OJT (On-Job-Training lec)
+CEAQ411|civil_engineering|CE Project 1 (lec)
+CEAQ411L|civil_engineering|CE Project 1 (lab)
+HYAP402|civil_engineering,structural_engineering|Review Hydraulics & Geotechnical Eng
+MATH402|civil_engineering,mathematics|Review Mathematics
+MKAB401|civil_engineering,physics|Review Mechanics
+SRAP402|civil_engineering|Review Design & Construction
+SRDQ413|civil_engineering|Earthquake Engineering
+SVAP402|civil_engineering,surveying|Review Surveying &Transport Engg
+SVDP411|civil_engineering,surveying|Quantity Surveying (lec)
+SVDP411L|civil_engineering,surveying|Quantity Surveying (lab)
+CE403|civil_engineering|Correlation Course
+CEAP422|civil_engineering,law_and_policy|CE Laws, Ethics and Contracts
+CEAQ421|civil_engineering|CE Project 2 (lec)
+CEAQ421L|civil_engineering|CE Project 2 (lab)
+CMPM423|civil_engineering,structural_engineering|Construction Methods & Project Mngt.
+SREQ423|civil_engineering|Design of Steel Structures
+SRFQ423|civil_engineering,structural_engineering|Reinforced Concrete Design
+SRGQ423|civil_engineering,structural_engineering|Prestressed Concrete Design
+SRHQ423|civil_engineering,structural_engineering,navigation|Bridge Engineering
+
+=== CENG / BSCPE ===
+CHEM111L|computer_engineering,chemistry|Chemistry for Engineers (lab)
+CHEM113|computer_engineering,chemistry|Chemistry for Engineers (lec)
+COMP111L|computer_engineering,programming|Computer Fundamentals and Prog 1
+DRAW111D|computer_engineering|Engineering Drawing and Plans
+MATH100|computer_engineering,mathematics|Algebra and Trigonometry
+MATH101E|computer_engineering,mathematics|Analytic Geometry w/ Solid Mensuration
+COMP121L|computer_engineering,programming|Computer Fundamentals and Prog 2
+ECON123|computer_engineering,economics|Engineering Economy
+MATH113A|computer_engineering,mathematics|Calculus 1 (Differential Calculus)
+MATH123A|computer_engineering,database|Engineering Data Analysis
+PHYS121L|computer_engineering,physics|Physics for Engineers (lab)
+PHYS123|computer_engineering,mathematics,physics|Physics for Engineers (Calculus-Based)
+CPAC311L|computer_engineering,electronics|Logic Circuits and Design (lab)
+CPAC313|computer_engineering,electronics|Logic Circuits and Design (lec)
+CPAD311L|computer_engineering|Computer Engg Drafting & Design
+CPAS221L|computer_engineering,programming|Object Oriented Programming 2
+EEDF223|computer_engineering|Feedback and Control Systems
+ELFC221L|computer_engineering,electronics|Fundamentals of Electronic Circuits (lab)
+ELFC223|computer_engineering,electronics|Fundamentals of Electronic Circuits (lec)
+MATH213A|computer_engineering,mathematics|Differential Equation
+CPAS312L|computer_engineering,programming|Data Structures and Algorithm
+CPDC313|computer_engineering|Data and Digital Communications
+ELFS313|computer_engineering|Fundamentals of Mixed Signals & Sensors
+ELHC221L|computer_engineering|Introduction to HDL
+MATH223A|computer_engineering,mathematics|Numerical Methods
+MNAB312|computer_engineering,business_management|Engineering Management
+CPBC321L|computer_engineering,electronics|Microprocessors (lab)
+CPBC323|computer_engineering,electronics|Microprocessors (lec)
+CPDS323|computer_engineering,networking|System & Network Administration 1
+CPEN321L|computer_engineering,networking|Computer Networks & Security (lab)
+CPEN323|computer_engineering,networking|Computer Networks & Security (lec)
+CPES321L|computer_engineering,electronics|Digital Signal Processing (lab)
+CPES323|computer_engineering,electronics|Digital Signal Processing (lec)
+TECH323|computer_engineering,business_management|Technopreneurship
+CPEOJT331P|computer_engineering|OJT (On-Job-Training) Practicum
+CPOJT332|computer_engineering|OJT (On-Job-Training) lec
+CPSC421L|computer_engineering|Seminar & Field Trips
+CPCS413|computer_engineering,networking|Operating Systems
+CPDP411L|computer_engineering|CpE Practice and Design (lab)
+CPDP412|computer_engineering,research_methods|Methods of Research
+CPDS413|computer_engineering,networking|System & Network Administration 2
+CPES411L|computer_engineering,electronics|Embedded System (lab)
+CPES413|computer_engineering,electronics|Embedded System (lec)
+CPSE411L|computer_engineering,programming|Software Design (lab)
+CPSE413|computer_engineering,programming|Software Design (lec)
+CPAP422|computer_engineering,law_and_policy|CpE Laws and Professional Practice
+CPBO421L|computer_engineering,programming|Computer Architecture & Org. (lab)
+CPBO423|computer_engineering,programming|Computer Architecture & Org. (lec)
+CPDP422L|computer_engineering|CpE Practice and Design 2
+CPDS423|computer_engineering,networking|System & Network Administration 3
+CPE403|computer_engineering|Correlation Course
+SFAB423|computer_engineering|Basic Occupational Health & Safety
+
+=== CENG / BSECENG ===
+CHEM111L|electronics_engineering,chemistry|Chemistry for Engineers (lab)
+CHEM113|electronics_engineering,chemistry|Chemistry for Engineers (lec)
+COMP111L|electronics_engineering,programming|Computer Fundamentals and Prog 1
+DRAW111D|electronics_engineering|Engineering Drawing and Plans
+MATH100|electronics_engineering,mathematics|Algebra and Trigonometry
+MATH101E|electronics_engineering,mathematics|Analytic Geometry w/ Solid Mensuration
+COMP121L|electronics_engineering,programming|Computer Fundamentals and Prog 2
+ECON123|electronics_engineering,economics|Engineering Economy
+MATH113A|electronics_engineering,mathematics|Calculus 1 (Differential Calculus)
+MATH123A|electronics_engineering,database|Engineering Data Analysis
+PHYS121L|electronics_engineering,physics|Physics for Engineers (lab)
+PHYS123|electronics_engineering,mathematics,physics|Physics for Engineers (Calculus-Based)
+CAD211L|electronics_engineering|Computer Aided Drafting
+EEAC211L|electronics_engineering,electronics,electrical_systems|Electrical Circuits 1 (lab)
+EEAC213|electronics_engineering,electronics,electrical_systems|Electrical Circuits 1 (lec)
+ELAC211L|electronics_engineering,electronics|Electronics 1 Electronics Devices & Circuits 1 (lab)
+ELAC213|electronics_engineering,electronics|Electronics 1 Electronics Devices & Circuits 1 (lec)
+MATH123|electronics_engineering,mathematics|Calculus 2 (Integral Calculus)
+PHYS211L|electronics_engineering,physics|Physics 2 (lab)
+PHYS213|electronics_engineering,physics|Physics 2 (lec)
+ECEB221L|electronics_engineering,electronics|Communications 1:Principles of Comm Sys (lab)
+ECEB223|electronics_engineering,electronics|Communications 1:Principles of Comm Sys (lec)
+EEBC221L|electronics_engineering,electronics,electrical_systems|Electrical Circuits 2 (lab)
+EEBC223|electronics_engineering,electronics,electrical_systems|Electrical Circuits 2 (lec)
+ELBC221L|electronics_engineering,electronics|Electronics 2:Electronic Circuit Anal & Design (lab)
+ELBC223|electronics_engineering,electronics|Electronics 2:Electronic Circuit Anal & Design (lec)
+MATH213A|electronics_engineering,mathematics|Differential Equation
+ECEC311L|electronics_engineering,electronics|Communications 2:Modulation & Coding Techniques
+ECEC313|electronics_engineering,electronics|Communications 2: Modulation & Coding Techniques
+ECES311L|electronics_engineering,electronics|Signal Spectra, Signal Processing (lab)
+ECES313|electronics_engineering,electronics|Signal Spectra, Signal Processing (lec)
+ELCC311L|electronics_engineering,electronics|Electronics 3 Electronic Sys & Des (lab)
+ELCC313|electronics_engineering,electronics|Electronics 3 Electronic Sys & Des (lec)
+MATH221A|electronics_engineering,mathematics|Advanced Engineering Mathematics (lab)
+MATH223|electronics_engineering,mathematics|Advanced Engineering Mathematics (lec)
+MNAB312|electronics_engineering,business_management|Engineering Management
+CPCC311L|electronics_engineering,networking,electronics|Digital Electronics 1- Logic Circuits & Switching Theory (lab)
+CPCC313|electronics_engineering,networking,electronics|Digital Electronics 1- Logic Circuits & Switching Theory (lec)
+ECED321L|electronics_engineering,electronics|Communications 3:Transmission Media & Antenna Sys (lab)
+ECED323|electronics_engineering,electronics|Communications 3:Transmission Media & Antenna Sys (lec)
+ECEE321L|electronics_engineering,electronics|Communications 4:Data Comm.(lab)
+ECEE323|electronics_engineering,electronics|Communications 4:Data Comm.(lec)
+EEDF321L|electronics_engineering|Feedback & Control System (lab)
+EEDF323|electronics_engineering|Feedback & Control System (lec)
+TECH323|electronics_engineering,business_management|Technopreneurship
+ECEOJT331P|electronics_engineering|OJT (On-Job-Training) Practicum
+ECEOJT332|electronics_engineering|OJT (On-Job-Training) Lec
+ECES421A|electronics_engineering|Seminars/Colloquium
+CPBO411L|electronics_engineering,programming|Computer Systems Architecture (lab)
+CPBO413|electronics_engineering,programming|Computer Systems Architecture (lec)
+ECEC402|electronics_engineering|Review Communications Engineering
+ECEP411L|electronics_engineering|ECE Design Project 1 (lab)
+ECEP413|electronics_engineering,research_methods|Methods of Research
+EEAD414|electronics_engineering,physics|Electromagnetics
+ELAC402|electronics_engineering,electronics|Review Electronics Engineering
+MATH402|electronics_engineering,mathematics|Review Mathematics
+CPCO321L|electronics_engineering,electronics|Digital Electronics 2:Microprocessor-Microcontroller Sys & Des (lab)
+CPCO323|electronics_engineering,electronics|Digital Electronics 2:Microprocessor-Microcontroller Sys & Des (lec)
+CPCS423A|electronics_engineering,networking|Operating Systems & Advanced Prog. Languages (lec)
+CPCS423B|electronics_engineering,networking|Operating Systems & Advanced Prog. Languages (lab)
+ECE403|electronics_engineering|Correlation Course
+ECEP421L|electronics_engineering|ECE Design Project 2 (lab)
+ECEP423A|electronics_engineering,law_and_policy|ECE Laws, Contracts, Ethics, Standards & Safety
+MKCB423|electronics_engineering,mechanical_systems|Materials Science & Engg
+
+=== CENG / BSEE ===
+CHEM111L|electrical_engineering,chemistry|Chemistry for Engineers (lab)
+CHEM113|electrical_engineering,chemistry|Chemistry for Engineers (lec)
+COMP111L|electrical_engineering,programming|Computer Fundamentals and Prog 1
+DRAW111D|electrical_engineering|Engineering Drawing and Plans
+MATH100|electrical_engineering,mathematics|Algebra and Trigonometry
+MATH101E|electrical_engineering,mathematics|Analytic Geometry w/ Solid Mensuration
+COMP121L|electrical_engineering,programming|Computer Fundamentals and Prog 2
+ECON123|electrical_engineering,economics|Engineering Economy
+MATH113A|electrical_engineering,mathematics|Calculus 1 (Differential Calculus)
+MATH123A|electrical_engineering,database|Engineering Data Analysis
+PHYS121L|electrical_engineering,physics|Physics for Engineers (lab)
+PHYS123|electrical_engineering,mathematics,physics|Physics for Engineers (Calculus-Based)
+CAD211L|electrical_engineering|Computer Aided Drafting
+EEAC211L|electrical_engineering,electronics,electrical_systems|Electrical Circuits 1 (lab)
+EEAC213|electrical_engineering,electronics,electrical_systems|Electrical Circuits 1 (lec)
+EEAD212|electrical_engineering,physics|Electromagnetics
+HYAP312|electrical_engineering,physics|Fluid Mechanics
+MATH123|electrical_engineering,mathematics|Calculus 2 (Integral Calculus)
+MKAB213A|electrical_engineering,physics|Engineering Mechanics
+PHBB212|electrical_engineering,physics|Basic Thermodynamics
+EEAC222|electrical_engineering,electrical_systems|Electrical Machines 1
+EEBC221L|electrical_engineering,electronics,electrical_systems|Electrical Circuits 2 (lab)
+EEBC223|electrical_engineering,electronics,electrical_systems|Electrical Circuits 2 (lec)
+ELAC221A|electrical_engineering,electronics|Electronics Circuits: Devices & Anal. (lab)
+ELAC223|electrical_engineering,electronics|Electronics Cicuits: Devices & Anal. (lec)
+MATH213A|electrical_engineering,mathematics|Differential Equation
+MKBB223A|electrical_engineering|Fundamentals of Deformable Bodies
+CPAC312|electrical_engineering,networking,electronics|Logic Circuits & Switching Theory
+EEDF312|electrical_engineering|Feedback Control Systems
+EEMD311L|electrical_engineering,electrical_systems|Electrical Machines 2 (lab)
+EEMD313|electrical_engineering,electrical_systems|Electrical Machines 2 (lec)
+EESF321L|electrical_engineering,electrical_systems|Electrical Standards & Practices
+ELFC313|electrical_engineering,electronics|Fundamentals of Electronic Comm
+ELIE311L|electrical_engineering,electronics|Industrial Electronics (lab)
+ELIE313|electrical_engineering,electronics|Industrial Electronics (lec)
+MATH223|electrical_engineering,mathematics|Advanced Engineering Mathematics (lec)
+CPCO322|electrical_engineering,electronics|Microprocessors System
+EEME321L|electrical_engineering,electrical_systems|Electrical Apparatus & Devices (lab)
+EEME322|electrical_engineering,electrical_systems|Electrical Apparatus & Devices (lec)
+EESD322L|electrical_engineering,electrical_systems|Electrical Systems & Illum Engg Des (lab)
+EESD323|electrical_engineering,electrical_systems|Electrical Systems & Illum Engg Des (lec)
+MATH311L|electrical_engineering,mathematics|Numerical Methods & Analysis (lab)
+MATH312|electrical_engineering,mathematics|Numerical Methods & Analysis (lec)
+TECH323|electrical_engineering,business_management|Technopreneurship
+EEOJT331|electrical_engineering|OJT (On-Job-Training) lec
+EEOJT331P|electrical_engineering|OJT (On-Job-Training) Practicum
+EESC421L|electrical_engineering|Seminars/Colloquia
+EAPS411L|electrical_engineering,electrical_systems|Power Systems Analysis (lab)
+EAPS413|electrical_engineering,electrical_systems|Power Systems Analysis (lec)
+EEAB402|electrical_engineering|Review Engg Science & Allied Subjects
+EEAC402|electrical_engineering|Review Professional Electrical Engg
+EEIM321L|electrical_engineering,electrical_systems|Instrumentation & Control (lab)
+EEIM322|electrical_engineering,electrical_systems|Instrumentation & Control (lec)
+EEPD411L|electrical_engineering,research_methods|EE Project/Methods of Research
+EETD411L|electrical_engineering,electrical_systems|Distribution System & Substation Des (lab)
+EETD412|electrical_engineering,electrical_systems|Distribution System & Substation Des (lec)
+MATH402|electrical_engineering,mathematics|Review Mathematics
+EAPD411L|electrical_engineering,electrical_systems|Fundamentals of Powerplant Engg-Des
+EE403|electrical_engineering|Correlation Course
+EEAP422|electrical_engineering,law_and_policy|EE Laws, Codes and Professional Ethics
+EEPD421L|electrical_engineering,research_methods|EE Design Project/Research Project
+ELAP423|electrical_engineering,structural_engineering|High Rise Building Design
+ELBP423|electrical_engineering,electrical_systems|Substation Design
+MKCB422|electrical_engineering,mechanical_systems|Materials Science & Engg (lec)
+MNAB422|electrical_engineering,business_management|Management of Engineering Projects
+SFAB423|electrical_engineering|Basic Occupational Health & Safety
+
+=== CENG / BSGE ===
+CHEM111L|geodetic_engineering,chemistry|Chemistry for Engineers (lab)
+CHEM113|geodetic_engineering,chemistry|Chemistry for Engineers (lec)
+COMP111L|geodetic_engineering,programming|Computer Fundamentals and Prog 1
+DRAW111D|geodetic_engineering|Engineering Drawing and Plans
+MATH100|geodetic_engineering,mathematics|Algebra and Trigonometry
+MATH101E|geodetic_engineering,mathematics|Analytic Geometry w/ Solid Mensuration
+COMP121L|geodetic_engineering,programming|Computer Fundamentals and Prog 2
+ECON123|geodetic_engineering,economics|Engineering Economy
+MATH113A|geodetic_engineering,mathematics|Calculus 1 (Differential Calculus)
+MATH123A|geodetic_engineering,database|Engineering Data Analysis
+PHYS121L|geodetic_engineering,physics|Physics for Engineers (lab)
+PHYS123|geodetic_engineering,mathematics,physics|Physics for Engineers (Calculus-Based)
+CAD211L|geodetic_engineering|Computer Aided Drafting
+CRAG211|geodetic_engineering,surveying|Cartography (lec)
+CRAG212L|geodetic_engineering,surveying|Cartography (lab)
+LWAG212|geodetic_engineering,law_and_policy|Introduction to the Laws on Private & Public Lands
+MATH123|geodetic_engineering,mathematics|Calculus 2 (Integral Calculus)
+MKAB213A|geodetic_engineering,physics|Engineering Mechanics
+SVAG211L|geodetic_engineering,surveying|General Surveying 1 (lab)
+SVAG212|geodetic_engineering,surveying|General Surveying 1 (lec)
+LWBG223|geodetic_engineering,law_and_policy|Land Registration Laws
+MATH213A|geodetic_engineering,mathematics|Differential Equation
+PHAG222|geodetic_engineering,surveying|Remote Sensing (lec)
+PHAG222L|geodetic_engineering,surveying|Remote Sensing (lab)
+SFAB221|geodetic_engineering|Safety Management
+SVBG222A|geodetic_engineering,surveying|General Surveying 2 (lec)
+SVBG222L|geodetic_engineering,surveying|General Surveying 2 (lab)
+GLAN313A|geodetic_engineering|Principles of Geology
+GYAG313|geodetic_engineering,surveying|Geometric Geodesy
+MATH223B|geodetic_engineering|Theory of Errors and Adjustments
+MNAB312|geodetic_engineering,business_management|Engineering Management
+SVCG312|geodetic_engineering,surveying|Engineering Surveys (lec)
+SVCG312L|geodetic_engineering,surveying|Engineering Surveys (lab)
+SVEG312|geodetic_engineering,surveying|Geodetic Computation & Adjustment (lec)
+SVEG312L|geodetic_engineering,surveying|Geodetic Computation & Adjustment (lab)
+GYBG323|geodetic_engineering,surveying|Physical Geodesy
+LWCG313|geodetic_engineering,law_and_policy|Public Land Laws & Laws on Nat. Resources
+PHBG322|geodetic_engineering,surveying|Photogrammetry (lec)
+PHBG322L|geodetic_engineering,surveying|Photogrammetry (lab)
+SVDG311L|geodetic_engineering,surveying|Hydrographic Surveying (lab)
+SVDG312|geodetic_engineering,surveying|Hydrographic Surveying (lec)
+SVFG322|geodetic_engineering,surveying|Geodetic Surveying (lec)
+SVFG322L|geodetic_engineering,surveying|Geodetic Surveying (lab)
+TECH323|geodetic_engineering,business_management|Technopreneurship
+GEOJT331|geodetic_engineering|GE Immersion/OJT(On-Job-Trng.)lec
+GEOJT331P|geodetic_engineering|GE Immersion/OJT(On-Job-Trng)Practicum
+SVHG421F|geodetic_engineering,surveying|Survey Camp
+GYCG413|geodetic_engineering,surveying|Satellite Geodesy
+LWCG402|geodetic_engineering,surveying,law_and_policy|Review GE Laws, Cartography
+MATH402|geodetic_engineering,mathematics|Review Mathematics
+MRAG411|geodetic_engineering,research_methods|Methods of Research
+PHCG411|geodetic_engineering|GE Project / Special Studies 1 (lec)
+PHCG411L|geodetic_engineering|GE Project / Special Studies 1 (lab)
+SVGG322L|geodetic_engineering,surveying|Property Surveys (lab)
+SVGG323|geodetic_engineering,surveying|Property Surveys (lec)
+SVGY402|geodetic_engineering,surveying|Review Geodesy, Theory & Practice
+SVIS411|geodetic_engineering,surveying|Geographic Information System (lec)
+SVIS412L|geodetic_engineering,surveying|Geographic Information System (lab)
+EELG413|geodetic_engineering,electronics|Electrical and Electronics Engg for GE
+EHAG422|geodetic_engineering,law_and_policy|GE Laws, Ethics, Obligations & Contracts
+GE403|geodetic_engineering|Correlation Course
+LMAG423|geodetic_engineering|Land Administration Management
+LPDG421L|geodetic_engineering|Land Use Planning & Development (lab)
+LPDG422|geodetic_engineering|Land Use Planning & Development (lec)
+PHCG421L|geodetic_engineering|GE Project / Special Studies 2 (lab)
+PHDG423|geodetic_engineering|Unmanned Aerial Systems
+SVIT423|geodetic_engineering|Advanced Information & Comm Tech
+
+=== CENG / BSIE ===
+CHEM111L|industrial_engineering,chemistry|Chemistry for Engineers (lab)
+CHEM113|industrial_engineering,chemistry|Chemistry for Engineers (lec)
+COMP111L|industrial_engineering,programming|Computer Fundamentals and Prog 1
+DRAW111D|industrial_engineering|Engineering Drawing and Plans
+MATH100|industrial_engineering,mathematics|Algebra and Trigonometry
+MATH101E|industrial_engineering,mathematics|Analytic Geometry w/ Solid Mensuration
+COMP121L|industrial_engineering,programming|Computer Fundamentals and Prog 2
+ECON123|industrial_engineering,economics|Engineering Economy
+MATH113A|industrial_engineering,mathematics|Calculus 1 (Differential Calculus)
+MATH123A|industrial_engineering,database|Engineering Data Analysis
+PHYS121L|industrial_engineering,physics|Physics for Engineers (lab)
+PHYS123|industrial_engineering,mathematics,physics|Physics for Engineers (Calculus-Based)
+CAD211L|industrial_engineering|Computer Aided Drafting
+EEAB323|industrial_engineering|Elementary of Electrical Engineering
+MATH123|industrial_engineering,mathematics|Calculus 2 (Integral Calculus)
+MKAB213A|industrial_engineering,physics|Engineering Mechanics
+MKCI211L|industrial_engineering,mechanical_systems|Industrial Materials & Processes (lab)
+MKCI212|industrial_engineering,mechanical_systems|Industrial Materials & Processes (lec)
+STAT213|industrial_engineering,mathematics|Statistical Analysis for IE 2
+ACAI223|industrial_engineering,business_management|Financial Accounting
+MATH213A|industrial_engineering,mathematics|Differential Equation
+MNAI223|industrial_engineering,business_management|Industrial Organization & Management
+MTAI221L|industrial_engineering,industrial_systems|Work Study & Measurement (lab)
+MTAI223|industrial_engineering,industrial_systems|Work Study & Measurement (lec)
+PHCB313|industrial_engineering,physics|Thermodynamics
+ACBI313|industrial_engineering,business_management|Managerial Accounting
+ERAI311L|industrial_engineering,industrial_systems|Ergonomics 1 (lab)
+ERAI312|industrial_engineering,industrial_systems|Ergonomics 1 (lec)
+MATH223|industrial_engineering,mathematics|Advanced Engineering Mathematics (lec)
+ORAI313|industrial_engineering,industrial_systems,research_methods|Operations Research 1
+PEAI313|industrial_engineering|Principles of Economics
+QMSI313|industrial_engineering,industrial_systems|Quality Management Systems
+ERBI321L|industrial_engineering,industrial_systems|Ergonomics 2 (lab)
+ERBI322|industrial_engineering,industrial_systems|Ergonomics 2 (lec)
+OMAI321L|industrial_engineering,industrial_systems|Operations Management (lab)
+OMAI323|industrial_engineering,industrial_systems|Operations Management (lec)
+ORBI323|industrial_engineering,industrial_systems,research_methods|Operations Research 2
+PFAI412|industrial_engineering,business_management|Project Feasibility (lec)
+TECH323|industrial_engineering,business_management|Technopreneurship
+IEOJT331|industrial_engineering|Industry Immersion/OJT (lec)
+IEOJT331P|industrial_engineering|Industry Immersion/OJT (lab)
+ISAI413|industrial_engineering,database|Information Systems
+LSAI413|industrial_engineering,industrial_systems|Elective 1: Lean Six Sigma
+PFAI411L|industrial_engineering,business_management|Project Feasibility (lab)
+PMAI413|industrial_engineering,business_management|Elective 2: Project Management
+SCMI413|industrial_engineering,industrial_systems|Supply Chain Management
+SMAI411|industrial_engineering,research_methods|IE Project Study/Methods of Research
+SMAI411L|industrial_engineering|IE Capstone Project (lab)
+IE403|industrial_engineering|Correlation Course
+SEAI413|industrial_engineering|Systems Engineering
+SFAB423|industrial_engineering|Basic Occupational Health & Safety
+SMAI421L|industrial_engineering|IE Capstone Project (lab)
+STIE423|industrial_engineering|Elective 3: Special Topics in IE
+VFAI422|industrial_engineering,law_and_policy|IE Laws, Ethics, Obligations & Contracts
+
+=== CENG / BSME ===
+CHEM111L|mechanical_engineering,chemistry|Chemistry for Engineers (lab)
+CHEM113|mechanical_engineering,chemistry|Chemistry for Engineers (lec)
+COMP111L|mechanical_engineering,programming|Computer Fundamentals and Prog 1
+DRAW111D|mechanical_engineering|Engineering Drawing and Plans
+MATH100|mechanical_engineering,mathematics|Algebra and Trigonometry
+MATH101E|mechanical_engineering,mathematics|Analytic Geometry w/ Solid Mensuration
+COMP121L|mechanical_engineering,programming|Computer Fundamentals and Prog 2
+ECON123|mechanical_engineering,economics|Engineering Economy
+MATH113A|mechanical_engineering,mathematics|Calculus 1 (Differential Calculus)
+MATH123A|mechanical_engineering,database|Engineering Data Analysis
+PHYS121L|mechanical_engineering,physics|Physics for Engineers (lab)
+PHYS123|mechanical_engineering,mathematics,physics|Physics for Engineers (Calculus-Based)
+CAD211L|mechanical_engineering|Computer Aided Drafting
+EEAB211L|mechanical_engineering|Basic Electrical Engineering (lab)
+EEAB212|mechanical_engineering|Basic Electrical Engineering (lec)
+MATH123|mechanical_engineering,mathematics|Calculus 2 (Integral Calculus)
+MEAS211L|mechanical_engineering|Workshop Theory & Practice (lab)
+MEOB211|mechanical_engineering,mechanical_systems|Mechanical Engineering Orientation
+MKAB213|mechanical_engineering,physics|Statics of Rigid Bodies
+MKAB222|mechanical_engineering,physics|Dynamics of Rigid Bodies
+PHCB213|mechanical_engineering,physics|Thermodynamics 1
+ELAC221L|mechanical_engineering,electronics|Basic Electronics (lab)
+ELAC222|mechanical_engineering,electronics|Basic Electronics (lec)
+HYAP313|mechanical_engineering,physics|Fluid Mechanics
+MATH213A|mechanical_engineering,mathematics|Differential Equation
+MEBS222L|mechanical_engineering,mechanical_systems|Machine Shop Theory (lab)
+MKBB223|mechanical_engineering,physics|Mechanics of Deformable Bodies
+PHDB223|mechanical_engineering,physics|Thermodynamics 2
+EEAC311|mechanical_engineering|DC and AC Machinery (lab)
+EEAC312|mechanical_engineering|DC and AC Machinery (lec)
+MATH223|mechanical_engineering,mathematics|Advanced Engineering Mathematics (lec)
+MEAB311L|mechanical_engineering,mechanical_systems|Machine Elements 1 (lab)
+MEAB312A|mechanical_engineering,mechanical_systems|Machine Elements 1 (lec)
+MECB312|mechanical_engineering,mechanical_systems|Combustion Engineering
+MECS311L|mechanical_engineering,mechanical_systems|Mechanical Engineering 1 (lab)
+MEVB312|mechanical_engineering,physics|Vibration Engineering
+MNAB312|mechanical_engineering,business_management|Engineering Management
+PHEB312|mechanical_engineering,physics|Heat Transfer
+MEDB321L|mechanical_engineering|Control Engineering (lab)
+MEDB322|mechanical_engineering|Control Engineering (lec)
+MEDP323|mechanical_engineering,mechanical_systems|Machine Design 1
+MEDS322L|mechanical_engineering,mechanical_systems|Mechanical Engineering 2 (lab)
+MEFM323|mechanical_engineering,mechanical_systems|Fluid Machinery
+MEPP321L|mechanical_engineering,electrical_systems|Powerplant Design & Renew. Energy (lab)
+MEPP323|mechanical_engineering,electrical_systems|Powerplant Design & Renew. Energy (lec)
+TECH323|mechanical_engineering,business_management|Technopreneurship
+MEOJT331|mechanical_engineering|Manufacturing & Industrial Processes w/ Plant Visits(lec)
+MEOJT331P|mechanical_engineering|Manufacturing & Industrial Processes w/ OJT (Practicum)
+MATH402|mechanical_engineering,mathematics|Review Mathematics
+MEAB402|mechanical_engineering,mechanical_systems|Review Machine Design & Shop Practice
+MEAC402|mechanical_engineering|Review Power & Industrial Plant Engg
+MEEP411L|mechanical_engineering,mechanical_systems|Machine Design 2 (lab)
+MEEP412|mechanical_engineering,mechanical_systems|Machine Design 2 (lec)
+MEIP411L|mechanical_engineering|Industrial Plant Engineering (lab)
+MEIP413|mechanical_engineering|Industrial Plant Engineering (lec)
+MEPR411|mechanical_engineering,research_methods|ME Project Study/Methods of Research
+MEPR411L|mechanical_engineering|ME Project Study 1 (lab)
+MERB323|mechanical_engineering,mechanical_systems|Refrigeration Systems
+ME403|mechanical_engineering|Correlation Course
+MEAP422|mechanical_engineering,law_and_policy|ME Laws, Ethics, Contracts, Code & Std
+MEES422L|mechanical_engineering,mechanical_systems|Mechanical Engineering 3 (lab)
+MEFP422|mechanical_engineering|Automotive Control
+MEFR422|mechanical_engineering|Engine Emission and Control
+MEPR421L|mechanical_engineering|ME Project Study (lab)
+MERB413|mechanical_engineering,mechanical_systems|Airconditioning &Ventilation System
+MKCB421L|mechanical_engineering,mechanical_systems|Materials Science & Engg (lab)
+MKCB422|mechanical_engineering,mechanical_systems|Materials Science & Engg (lec)
+SFAB423|mechanical_engineering|Basic Occupational Health & Safety
+
+=== CIHTM / BSHM-CA ===
+HTM101A|culinary_arts,tourism|Macro Perspective to Tourism and Hospitality
+HTM102|culinary_arts|Risk Management as Applied to Safety Security and Sanitation
+HTM103|culinary_arts,tourism|Operation Management in Tourism and Hospitality
+HTM101|culinary_arts,tourism|Micro Perspective of Tourism and Hospitality
+HTM104|culinary_arts,food_service|Kitchen Essential and Basic Food Preparation
+HTM110|culinary_arts,business_management,tourism|Tourism and Hospitality Marketing
+HCA101|culinary_arts|Culinary Fundamentals
+HCA102|culinary_arts,mathematics|Culinary Mathematics
+HCA104|culinary_arts|Bread and Pastry
+HTM106|culinary_arts,business_management,tourism|Entrepreneurship in Tourism and Hospitality
+HTM111|culinary_arts|Phil. Culture and Toursim Geography
+HTM122|culinary_arts|Applied Business Tools and Techonology
+HCA103|culinary_arts|Culinary Nutrition
+HCA105|culinary_arts|Butchery, Fish Mongerie
+HTM108|culinary_arts,food_service|Fundamentals in Food Service Operation
+HTM113|culinary_arts,tourism|Multicultural Diversity in Workplace for the Tourism Prof
+HTM114|culinary_arts|Fundamentals in Lodging Operation
+HTM115|culinary_arts,industrial_systems|Supply Chain Management in Hospitality Industry
+PRH101|culinary_arts|Practicum 1
+HCA106|culinary_arts|Garde Manger
+HCA107|culinary_arts|Specialty Cuisine
+HTM116|culinary_arts,language_studies|Foreign Language 1
+HTM118|culinary_arts,research_methods|Research in Hospitality 1
+HTM119|culinary_arts|Gastronomy (Food and Culture)
+HTM120|culinary_arts,industrial_systems|Ergonomics and Facilities Planning for the Hospitality
+HTM112|culinary_arts,food_service|Catering Management
+HTM116A|culinary_arts,language_studies|Foreign Language 2
+HTM118A|culinary_arts,research_methods|Research in Hospitality 2
+HTM121|culinary_arts,law_and_policy,tourism|Legal Aspects in Tourism and Hospitality
+HTM123|culinary_arts,tourism|Quality Service Management in Tourism and Hospitality
+HTM125|culinary_arts|Professional Development and Apllied Ethics
+HCA108|culinary_arts,food_service|Food Styling and Design
+HTM105|culinary_arts,business_management|Strategic Management and TQM
+HTM124|culinary_arts|Introduction to MICE
+PRH102|culinary_arts|Practicum 2
+
+=== CIHTM / BSHM-CM ===
+HTM101A|cruise_management,tourism|Macro Perspective to Tourism and Hospitality
+HTM102|cruise_management|Risk Management as Applied to Safety Security and Sanitation
+HTM103|cruise_management,tourism|Operation Management in Tourism and Hospitality
+HTM101|cruise_management,tourism|Micro Perspective of Tourism and Hospitality
+HTM104|cruise_management,culinary_arts,food_service|Kitchen Essential and Basic Food Preparation
+HTM110|cruise_management,business_management,tourism|Tourism and Hospitality Marketing
+HCA104|cruise_management,culinary_arts|Bread and Pastry
+HCM101|cruise_management|Introduction to Transport Services
+HTM106|cruise_management,business_management,tourism|Entrepreneurship in Tourism and Hospitality
+HTM109|cruise_management,food_service|Bar & Beverage Management
+HTM111|cruise_management|Phil. Culture and Toursim Geography
+HTM122|cruise_management|Applied Business Tools and Techonology
+HCM102|cruise_management,tourism| World Geography and Destinations
+HCM103|cruise_management|Crowd and Crisis Management
+HTM108|cruise_management,food_service|Fundamentals in Food Service Operation
+HTM113|cruise_management,tourism|Multicultural Diversity in Workplace for the Tourism Prof
+HTM114|cruise_management| Fundamentals in Lodging Operation 
+HTM115|cruise_management,industrial_systems|Supply Chain Management in Hospitality Industry
+PRH101|cruise_management|Practicum 1
+HCM105|cruise_management|Recreation and Leisure Management
+HTM116|cruise_management,language_studies|Foreign Language 1
+HTM117|cruise_management|Rooms Division
+HTM118|cruise_management,research_methods|Research in Hospitality 1
+HTM119|cruise_management,culinary_arts|Gastronomy (Food and Culture)
+HTM120|cruise_management,industrial_systems|Ergonomics and Facilities Planning for the Hospitality
+HCM104|cruise_management|Food and Beverage Cost Control
+HTM116A|cruise_management,language_studies|Foreign Language 2
+HTM118A|cruise_management,research_methods|Research in Hospitality 2
+HTM121|cruise_management,law_and_policy,tourism|Legal Aspects in Tourism and Hospitality
+HTM123|cruise_management,tourism|Quality Service Management in Tourism and Hospitality
+HTM125|cruise_management|Professional Development and Apllied Ethics
+HCM106|cruise_management|Trends and Issues in the Hospitality
+HTM105|cruise_management,business_management|Strategic Management and TQM
+HTM124|cruise_management|Introduction to MICE
+PRH102|cruise_management|Practicum 2
+
+=== CIHTM / BSHM ===
+HTM101A|hospitality_management,tourism|Macro Perspective to Tourism and Hospitality
+HTM102|hospitality_management|Risk Management as Applied to Safety Security and Sanitation
+HTM103|hospitality_management,tourism|Operation Management in Tourism and Hospitality
+HTM101|hospitality_management,tourism|Micro Perspective of Tourism and Hospitality
+HTM104|hospitality_management,culinary_arts,food_service|Kitchen Essential and Basic Food Preparation
+HTM110|hospitality_management,business_management,tourism|Tourism and Hospitality Marketing
+HTM106|hospitality_management,business_management,tourism|Entrepreneurship in Tourism and Hospitality
+HTM107|hospitality_management|Philippine Regional Cuisine
+HTM109|hospitality_management,food_service|Bar & Beverage Management
+HTM111|hospitality_management|Phil. Culture and Toursim Geography
+HTM112|hospitality_management|Applied Business Tools and Techonology
+HTM108|hospitality_management,food_service|Fundamentals in Food Service Operation
+HTM113|hospitality_management,tourism|Multicultural Diversity in Workplace for the Tourism Prof 
+HTM114|hospitality_management|Fundamentals in Lodging Operation
+HTM115|hospitality_management,industrial_systems|Supply Chain Management in Hospitality Industry
+PRH101|hospitality_management|Practicum 1
+HTM116|hospitality_management,language_studies|Foreign Language 1
+HTM117|hospitality_management|Rooms Division
+HTM118|hospitality_management,research_methods|Research in Hospitality 1
+HTM119|hospitality_management,culinary_arts|Gastronomy (Food and Culture)
+HTM120|hospitality_management,industrial_systems|Ergonomics and Facilities Planning for the Hospitality
+HTM112|hospitality_management,food_service|Catering Management
+HTM116A|hospitality_management,language_studies|Foreign Language 2
+HTM118A|hospitality_management,research_methods|Research in Hospitality 2
+HTM121|hospitality_management,law_and_policy,tourism|Legal Aspects in Tourism and Hospitality
+HTM123|hospitality_management,tourism|Quality Service Management in Tourism and Hospitality
+HTM125|hospitality_management|Professional Development and Apllied Ethics
+HTM105|hospitality_management,business_management|Strategic Management and TQM
+HTM124|hospitality_management|Introduction to MICE
+HTM126|hospitality_management|Recreation and Leisure Management
+PRH102|hospitality_management|Practicum 2
+
+=== CIHTM / BSTM ===
+HTM101A|tourism|Macro Perspective to Tourism and Hospitality
+HTM102|tourism|Risk Management as Applied to Safety Security and Sanitation
+HTM103|tourism|Operation Management in Tourism and Hospitality
+HTM101|tourism|Micro Perspective of Tourism and Hospitality
+HTM110|tourism,business_management|Tourism and Hospitality Marketing
+ITM101|tourism|Sustainable Tourism
+HTM106|tourism,business_management|Entrepreneurship in Tourism and Hospitality
+HTM111|tourism|Phil. Culture and Toursim Geography
+ITM103|tourism|Transportation Management
+ITM109|tourism|Heritage Tourism
+ITM111|tourism|Tour Guiding
+HTM113|tourism|Multicultural Diversity in Workplace for the Tourism Prof
+ITM102|tourism|Tour and Travel Management
+ITM110|tourism|Cruise Tourism
+ITM112|tourism|Applied Business Tools and Technologies in Tourism
+PRT101|tourism|Practicum 1
+HTM116|tourism,language_studies|Foreign Language 1
+ITM104|tourism|Tourism Policy Planning and Development
+ITM105|tourism,research_methods|Research in Tourism 1
+ITM106|tourism|Global Culture and Tourism Geography
+ITM108|tourism|Specialized Food and Beverage Service Operations
+HTM116A|tourism,language_studies|Foreign Language 2
+HTM121|tourism,law_and_policy|Legal Aspects in Tourism and Hospitality
+HTM123|tourism|Quality Service Management in Tourism and Hospitality
+HTM125|tourism|Professional Development and Apllied Ethics
+ITM105A|tourism,research_methods|Research in Tourism 2
+ITM107|tourism|Accommodation Operation and Management
+HTM105|tourism,business_management|Strategic Management and TQM
+HTM124|tourism|Introduction to MICE
+ITM113|tourism|Ecotourism Management
+PRT102|tourism|Practicum 2
+
+=== CME / BSMARE ===
+APTD101|marine_engineering|Maritime Discipline & Values Education 1
+CMEICT1|marine_engineering,networking|Software Application and Network System used in Seagoing Ships
+CMESCIE|marine_engineering|Math, Science and Techonology
+MAREELEC1|marine_engineering|Basic Electricity (lec/lab)
+MAREEMAT1|marine_engineering|Engineering Materials
+MAREMACH1|marine_engineering,mechanical_systems|Machine Shop 1 (Hand and Measuring Tools lec/lab)
+APTD102|marine_engineering|Maritime Discipline & Values Education 2
+MAREDRAW1|marine_engineering|Maritime Drawing and Diagrams (lab)
+MAREELEC2|marine_engineering,electronics|Basic Electronics (lec/lab)
+MAREICHEM1|marine_engineering,chemistry|Industrial Chemistry and Tribology
+MAREMACH2|marine_engineering,mechanical_systems|Machine Shop 2 (Machining Tools) (lec/alb)
+MARTHERMO|marine_engineering,physics|Thermodynamics
+MKHY323|marine_engineering,physics|Mechanics & Hydromechanics
+APTD103|marine_engineering|Maritime Discipline and Values Education 3
+MAREAUTO1|marine_engineering|Basic Control Engineering (lec/lab)
+MAREAUX1|marine_engineering,marine_mechanics|Auxilliary Machinery 1 (lec/lab)
+MAREELEC3|marine_engineering,marine_mechanics|Marine Electricity and Electrical Maintenance (lec/lab)
+MAREMACH3|marine_engineering,mechanical_systems|Machine Shop 3 (Gas & Electric Welding lec/lab)
+SAFETY1|marine_engineering|Basic Training
+SDSD|marine_engineering|Ship Security Awareness Training and Seafarerers with Designated Duties
+APTD104|marine_engineering|Maritime Discipline and Values Education 4
+CMEMARENV|marine_engineering|Protection of the Marine Environment
+CMEMARLAW|marine_engineering,law_and_policy|Maritime Law
+MAREARCH|marine_engineering|Naval Architecture for Marine Engineering
+MAREAUTO2|marine_engineering|Maritime Automation (lec/lab)
+MAREAUX2|marine_engineering,marine_mechanics|Auxilliary Machinery 2 (lec/lab)
+AB102|marine_engineering,research_methods|Techniques of Research
+APTD105|marine_engineering|Maritime Discipline and Values Education 5
+CMELEC1|marine_engineering|Trends, Issues and Breakthrough in the Maritime Industry
+CMEMGMT1|marine_engineering|Leadership and Teamwork
+MARELEC2|marine_engineering,navigation|Bridge Navigational Equipment for Maritime Engineers
+MAREPASGT1|marine_engineering|Propulsion Ancillary System and Gas Turbine (lec/lab)
+MAREPPD1|marine_engineering,marine_mechanics|Marine Power Plant (Diesel) lec/lab
+MAREPPS1|marine_engineering,marine_mechanics|Marine Power Plant (Steam) lec/lab
+AB103|marine_engineering,research_methods|Research Seminar
+APTD106|marine_engineering|Maritime Discipline and Values Education 6
+MAREMAINT1|marine_engineering|Maintenance and Repair (lec/lab)
+MAREWATCH|marine_engineering,marine_mechanics|Engine Watchkeeping
+SBT412|marine_engineering|1 yr. Apprenticeship/Shipboard Training
+
+=== CME / BSMT ===
+APTD101|marine_technology|Maritime Discipline & Values Education 1
+CMEICT1|marine_technology,networking|Software Application and Network System used in Seagoing Ships
+CMESCIE|marine_technology|Math, Science and Techonology
+NAV01|marine_technology,navigation|Navigational Instruments with Compasses (lec/lab)
+SEAM01|marine_technology|Ship, Ship Routines, and Ship Construction
+APTD102|marine_technology|Maritime Discipline & Values Education 2
+COLREGS|marine_technology|Collision Regulations
+METO|marine_technology|Meteorology & Oceanography
+NAV2|marine_technology,navigation|Terrestrial and Coastal Navigation 1
+SEAM02|marine_technology|Trim, Stability, and Stress
+APTD103|marine_technology|Maritime Discipline and Values Education 3
+CMEMARENV|marine_technology|Protection of the Marine Environment
+MARE100|marine_technology|Basic Marine Engineering
+MTNAV3|marine_technology,navigation|Terrestrial and Coastal Navigation 2 (lec/lab)
+SAFETY1|marine_technology|Basic Training
+SDSD|marine_technology|Ship Security Awareness Training and Seafarerers with Designated Duties
+SEAM03|marine_technology,navigation|Cargo Handling & Stowage (Non-Dangerous Goods)
+APTD104|marine_technology|Maritime Discipline and Values Education 4
+CMEMGMT1|marine_technology|Leadership and Teamwork
+MARCOM|marine_technology|Maritime Communications
+MTNAV4|marine_technology,navigation|Celestial Navigation (lec/lab)
+MTNAV5|marine_technology,navigation|Operational Use of RADAR/ARPA (lec/lab)
+SEAM04|marine_technology,navigation|Cargo Handling & Stowage (Dangerous Goods and Inspection)
+AB102|marine_technology,research_methods|Techniques of Research
+APTD105|marine_technology|Maritime Discipline and Values Education 5
+CMELEC1|marine_technology|Trends, Issues and Breakthrough in the Maritime Industry
+CMELEC3|marine_technology|Planned Maintenance System
+CMEMARLAW|marine_technology,law_and_policy|Maritime Law
+MTSEAM5|marine_technology,navigation|Ship Handling & Manuevering (lec/lab)
+NAV6|marine_technology,navigation|Operational Use of ECDIS (lec/lab)
+AB103|marine_technology,research_methods|Research Seminar
+APTD106|marine_technology|Maritime Discipline and Values Education 6
+DWATCH|marine_technology,navigation|Deck Watchkeeping with Bridge Resource Management
+MTNAV7|marine_technology|Voyage Planning (lec/lab)
+SEAM06|marine_technology|Advanced Trim, Stability, and Stress
+SBT412|marine_technology|1 yr. Apprenticeship/Shipboard Training
+
+=== CNAHS / BSMET ===
+CHM153|medical_technology,chemistry|Inorganic & Organic Chemistry (lec)
+CHM153L|medical_technology,chemistry|Inorganic & Organic Chemistry (lab=108hrs)
+HS1102A|medical_technology,anatomy_physiology|Anatomy & Physiology with Pathophysiology (lec)
+HS1102L|medical_technology,anatomy_physiology|Anatomy & Physiology Pathophysiology (lab-108hrs)
+MLSP101|medical_technology|Principles of Med Lab Science Prac 1 (Intro to Med Lab Sci, Lab Safety and Waste Mgnt lec
+ACHM1101|medical_technology,chemistry|Analytical Chem (Qualitative & Quantitative Chem (lec)
+ACHM1101L|medical_technology,chemistry|Analytical Chem (Qualitative & Quantitative Chem (lab=108hrs)
+HIS101|medical_technology|Health Information System for Med Lab Scie (lec)
+HIS101L|medical_technology|Health Information System for Med Lab Scie (lab=54hrs)
+MLSP102|medical_technology|Prin of Med Lab Science 2 (lec)
+MLSP102L|medical_technology|Prin of Med Lab Science 2 (lab=54hrs)
+BIOE101|medical_technology|Biostatistics & Epidemology (lec)
+BIOE101L|medical_technology|Biostatistics & Epidemology (lab=54hrs)
+CPH101|medical_technology,community_health|Community & Public Health for Med Lab Science (lec)
+CPH101L|medical_technology,community_health|Community & Public Health for Med Lab Science (lab=108hrs)
+PSTMS101|medical_technology,teaching_methods|Principles & Strategies of Teaching Med Lab Science
+BIOMLS101|medical_technology,chemistry|Biochemisty for Med Lab Sci (lec)
+BIOMLS101L|medical_technology,chemistry|Biochemisty for Med Lab Sci (lab=108hrs)
+CYTO101|medical_technology,clinical_laboratory|Cytogenetics
+HM101A|medical_technology|Logic w/ Critical Thinking
+LAM101|medical_technology|Laboratory Management
+MTLBE|medical_technology,law_and_policy|Med Tech Laws and Bioethics
+HISTO1101|medical_technology,anatomy_physiology|Human Histology (lec)
+HISTO1101L|medical_technology,anatomy_physiology|Human Histology (lab=54hrs)
+MCRO101|medical_technology,clinical_laboratory|Clinical Bacteriology (lec)
+MCRO101L|medical_technology,clinical_laboratory|Clinical Bacteriology (lab=108hrs)
+PARA101|medical_technology,biology,clinical_laboratory|Clinical Parasitology (lec)
+PARA101L|medical_technology,biology,clinical_laboratory|Clinical Parasitology (lab=54hrs)
+AUBF101|medical_technology,clinical_laboratory|Analysis of Urine & Other Body Fluids (lec)
+AUBF101L|medical_technology,clinical_laboratory|Analysis of Urine & Other Body Fluids (lab=54hrs))
+CCH101|medical_technology,chemistry,clinical_laboratory|Clinical Chemistry 1 (lec)
+CCH1101L|medical_technology,chemistry,clinical_laboratory|Clinical Chemistry 1 (lab=108hrs)
+HCT101|medical_technology|Histopathologic & Cytologic Techniques (lec)
+HCT101L|medical_technology|Histopathologic & Cytologic Techniques (lab=54hrs)
+HEMA1101|medical_technology,clinical_laboratory|Hematology 1 (lec)
+HEMA1101L|medical_technology,clinical_laboratory|Hematology 1 (lab=54hrs)
+MCRO102|medical_technology|Mycology & Virology
+MLSR101|medical_technology,research_methods|Intro to Med Lab Sci Research (lec)
+MLSR101L|medical_technology,research_methods|Intro to Med Lab Sci Research (lab=54hrs)
+CCH1102|medical_technology,chemistry,clinical_laboratory|Clinical Chemistry 2 (lec)
+CCH1102L|medical_technology,chemistry,clinical_laboratory|Clinical Chemistry 2 (lab=108hrs)
+HEMA102|medical_technology,clinical_laboratory|Hematology 2 (lec)
+HEMA102L|medical_technology,clinical_laboratory|Hematology 2 (lab=54hrs)
+IMS101|medical_technology,clinical_laboratory|Immunology & Serology (lec)
+IMS101L|medical_technology,clinical_laboratory|Immunology & Serology (lab=54hrs)
+IMS1102|medical_technology,clinical_laboratory|Immunohematology (lec)
+IMS1102L|medical_technology,clinical_laboratory|Immunohematology (lab=54hrs)
+MBD101|medical_technology,biology,clinical_laboratory|Molecular Biology and Diagnostics (lec)
+MBD101L|medical_technology,biology,clinical_laboratory|Molecular Biology and Diagnostics (lab=108hrs)
+MLSR102|medical_technology,research_methods|Med Lab Science Research Paper (lec)
+MLSR102L|medical_technology,research_methods|Med Lab Science Research Paper (lab=108hrs)
+INTSP1|medical_technology|Clinical Internship 1
+MTAP1|medical_technology|Medical Technology Assessment Prog 1
+SST1|medical_technology|Seminar 1
+INTSP2|medical_technology|Clinical Internship 2
+MTAP2|medical_technology|Medical Technology Assessment Prog 2
+SST2|medical_technology|Seminar 2
+
+=== CNAHS / BSN ===
+HS101A|nursing,anatomy_physiology|Anatomy and Physiology (lec)
+HS101L|nursing,anatomy_physiology|Anatomy and Physiology (lab)
+TFN101|nursing|Theoretical Foundation of Nursing
+CHM152|nursing,chemistry|Biochemistry (lec)
+CHM152L|nursing,chemistry|Biochemistry (lab - 108 hrs )
+FNP101|nursing|Fundamentals of Nursing Practice (lec)
+FNP101A|nursing|Fundamentals of Nursing Practice (RLE=102 hrs)
+HED101|nursing|Health Education
+HA1101|nursing,clinical_practice|Health Assessment (lec)
+HA1101A|nursing,clinical_practice|Health Assessment (RLE=102 hrs)
+NG1103|nursing,biology|Microbiology & Parasitology (lec)
+NG1103L|nursing,biology|Microbiology & Parasitology (lab)
+BIO1101|nursing|Bioethics
+CHN1101|nursing,community_health|Community Health Nursing (lec)
+CHN1101A|nursing,community_health|Community Health Nursing (RLE=102hrs)
+HM101A|nursing|Logic w/ Critical Thinking
+NUR101|nursing,clinical_practice|Care of Mother, Child, Adolescent (Well Clients) lec
+NUR101A|nursing,clinical_practice|Care of Mother, Child, Adolescent (Well Clients) RLE-255hrs
+PHAM101|nursing,community_health|Pharmacology
+NUR102|nursing,clinical_practice|Care of Mother, Child at Risk or with Problems Acute and Chronic (lec)
+NUR102A|nursing,clinical_practice|Care of Mother, Child at Risk or with Problems Acute and Chronic (RLE=306hrs)
+NUTRI101|nursing,community_health|Nutrition and Diet Theraphy (lec)
+NUTRI101L|nursing,community_health|Nutrition and Diet Theraphy (lab = 54hrs)
+NF1101|nursing,clinical_practice|Nursing Informatics lec
+NF1101L|nursing,clinical_practice|Nursing Informatics lab=54hrs
+CHN1102|nursing,community_health|Community Health Nursing 2 (lec) Pop Grp & Community as Clients
+CHN1102A|nursing,community_health|Community Health Nursing 2 Pop Grp & Community as Clients (RLE=51hrs)
+COA1|nursing,clinical_practice|Care of the Older Adult (lec)
+COA1A|nursing,clinical_practice|Care of the Older Adult (RLE=51hrs)
+NR101|nursing,research_methods|Nursing Research 1 (lec)
+NR101A|nursing,research_methods|Nursing Research 1 (RLE=51hrs))
+NUR103|nursing,clinical_practice|Care of Clients w Prob in Oxygenation, Fluid, Electrolytes,Infectious, Inflammatory and Immunologic Response, Cellular Aberrations, Acute and Chronic (lec)
+NUR103A|nursing,clinical_practice|Care of Clients w Prob in Oxygenation, Fluid, Electrolytes,Infectious, Inflammatory and Immunologic Response, Cellular Aberrations, Acute and Chronic (RLE=306hrs)
+NR102|nursing,research_methods|Nursing Research 2 (RLE=102hrs)
+NUR104|nursing,clinical_practice|Care of Clients w Prob in Nutrition and Gastro Intestinal Metabolism and Endocrine, Perception and Coordination (Acute and Chronic) lec
+NUR104A|nursing,clinical_practice|Care of Clients w Prob in Nutrition and Gastro Intestinal Metabolism and Endocrine, Perception and Coordination (Acute and Chronic) RLE
+NUR105|nursing,psychology|Care of Maladaptive Patterns of Behavior, Acute and Chronic (lec)
+NUR105A|nursing,psychology|Care of Maladaptive Patterns of Behavior, Acute and Chronic (RLE=204hrs)
+NUR106|nursing,clinical_practice|Nursing Care of Clients with Life Threatening Conditions, Acutely III/Multi-organ Problems, High Acuity and Emergency Situation, Acute and Chronic lec
+NUR106A|nursing,clinical_practice|Nursing Care of Clients with Life Threatening Conditions, Acutely III/Multi-organ Problems, High Acuity and Emergency Situation, Acute and Chronic (RLE=255hrs)
+NUR107|nursing,clinical_practice|Nursing Leadership and Management
+NUR107A|nursing,clinical_practice|Nursing Leadership and Management (RLE=153hrs)
+NEP|nursing|Nursing Enhancement Program
+NUR108|nursing,clinical_practice|Disaster Nursing lec
+NUR108A|nursing,clinical_practice|Disaster Nursing (RLE=51hrs)
+NUR109|nursing|Intensive Nursing Practicum (RLE=408hrs)
+NUR110|nursing|Decent Work Employment and Transcultural Nursing
+FLR101|foreign_language,language_studies|Foreign Language
