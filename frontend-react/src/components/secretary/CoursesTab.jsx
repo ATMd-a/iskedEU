@@ -1,10 +1,18 @@
 import { useState, useEffect, useRef } from "react";
 import API from "../../api";
 import { Download, Pencil, Trash2, ChevronDown, Search, X, Upload, Plus } from "lucide-react";
+import { exportToCsv } from "../../utils/exportCsv";
 
 export default function CoursesTab({ dept }) {
   const [courses, setCourses] = useState([])
   const [loading, setLoading] = useState(true)
+
+  // Real specialization/room tag values already used across this
+  // department's own curriculum, so the Add/Edit forms can suggest a real,
+  // consistent value instead of the secretary having to remember or
+  // re-type one exactly.
+  const specSuggestions = [...new Set(courses.flatMap(c => c.spec || []))].sort()
+  const roomTagSuggestions = [...new Set(courses.flatMap(c => c.tags || []))].sort()
 
   // specializations/room_tags come back as an array from Excel-uploaded
   // subjects, but as a plain comma-separated string from manually-added
@@ -16,6 +24,27 @@ export default function CoursesTab({ dept }) {
     if (Array.isArray(val)) return val.length ? val.join(', ') : '—'
     if (typeof val === 'string') return val.trim() ? val : '—'
     return '—'
+  }
+
+  // Shared chip-tag helpers for the Specialization/Room Tags fields in both
+  // the Add and Edit forms below — each stores its value as a comma-joined
+  // string, rendered as removable chips, same pattern as EditCourseModal.
+  const addTag = (value, setValue, field, tag) => {
+    const current = value[field] ? value[field].split(',').map(s => s.trim()) : []
+    if (tag && !current.includes(tag)) setValue({ ...value, [field]: [...current, tag].join(', ') })
+  }
+  const removeTag = (value, setValue, field, tag) => {
+    const current = value[field] ? value[field].split(',').map(s => s.trim()) : []
+    setValue({ ...value, [field]: current.filter(t => t !== tag).join(', ') })
+  }
+  const renderTagChips = (value, setValue, field) => {
+    const current = value[field] ? value[field].split(',').map(s => s.trim()).filter(Boolean) : []
+    return current.map(tag => (
+      <span key={tag} className="inline-flex items-center gap-1 bg-maroon-800 text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
+        {tag}
+        <button type="button" onClick={() => removeTag(value, setValue, field, tag)}><X className="w-3 h-3" /></button>
+      </span>
+    ))
   }
 
   // Filters
@@ -204,6 +233,23 @@ export default function CoursesTab({ dept }) {
     setCurrentPage(1)
   }, [searchQuery, selectedProgram, selectedYear, selectedSemester])
 
+  const handleExport = () => {
+    exportToCsv(`${dept}_courses.csv`, [
+      { key: 'program', label: 'Program' },
+      { key: 'code', label: 'Code' },
+      { key: 'name', label: 'Name' },
+      { key: 'units', label: 'Units' },
+      { key: 'additional_units', label: "ADD'L" },
+      { key: 'lab', label: 'Lab Hours' },
+      { key: 'lec', label: 'Lec Hours' },
+      { key: 'year', label: 'Year' },
+      { key: 'sem', label: 'Semester' },
+      { key: 'spec', label: 'Specialization' },
+      { key: 'tags', label: 'Room Tags' },
+      { key: 'cat', label: 'Category' },
+    ], filteredCourses)
+  }
+
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
       {/* Header */}
@@ -213,7 +259,7 @@ export default function CoursesTab({ dept }) {
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your courses here.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
-          <button className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
+          <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
             <Download className="w-4 h-4" />
             Export
           </button>
@@ -445,11 +491,27 @@ export default function CoursesTab({ dept }) {
                 </div>
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Specialization</label>
-                  <input type="text" value={formData.specializations} onChange={e => setFormData({...formData, specializations: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. python, programming" />
+                  <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
+                    {renderTagChips(formData, setFormData, 'specializations')}
+                    <input type="text" list="add-subject-spec-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onKeyDown={e => {
+                      if (e.key === 'Enter') { e.preventDefault(); addTag(formData, setFormData, 'specializations', e.target.value.trim()); e.target.value = '' }
+                    }} />
+                    <datalist id="add-subject-spec-suggestions">
+                      {specSuggestions.map(s => <option key={s} value={s} />)}
+                    </datalist>
+                  </div>
                 </div>
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room Tags</label>
-                  <input type="text" value={formData.room_tags} onChange={e => setFormData({...formData, room_tags: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. comp_lab" />
+                  <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
+                    {renderTagChips(formData, setFormData, 'room_tags')}
+                    <input type="text" list="add-subject-roomtag-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onKeyDown={e => {
+                      if (e.key === 'Enter') { e.preventDefault(); addTag(formData, setFormData, 'room_tags', e.target.value.trim()); e.target.value = '' }
+                    }} />
+                    <datalist id="add-subject-roomtag-suggestions">
+                      {roomTagSuggestions.map(t => <option key={t} value={t} />)}
+                    </datalist>
+                  </div>
                 </div>
                 <div className="col-span-2 flex items-start gap-2 pt-2">
                   <input
@@ -520,11 +582,27 @@ export default function CoursesTab({ dept }) {
                 </div>
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Specialization</label>
-                  <input type="text" value={editFormData.specializations} onChange={e => setEditFormData({...editFormData, specializations: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. python, programming" />
+                  <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
+                    {renderTagChips(editFormData, setEditFormData, 'specializations')}
+                    <input type="text" list="edit-subject-spec-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onKeyDown={e => {
+                      if (e.key === 'Enter') { e.preventDefault(); addTag(editFormData, setEditFormData, 'specializations', e.target.value.trim()); e.target.value = '' }
+                    }} />
+                    <datalist id="edit-subject-spec-suggestions">
+                      {specSuggestions.map(s => <option key={s} value={s} />)}
+                    </datalist>
+                  </div>
                 </div>
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room Tags</label>
-                  <input type="text" value={editFormData.room_tags} onChange={e => setEditFormData({...editFormData, room_tags: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. comp_lab" />
+                  <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
+                    {renderTagChips(editFormData, setEditFormData, 'room_tags')}
+                    <input type="text" list="edit-subject-roomtag-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onKeyDown={e => {
+                      if (e.key === 'Enter') { e.preventDefault(); addTag(editFormData, setEditFormData, 'room_tags', e.target.value.trim()); e.target.value = '' }
+                    }} />
+                    <datalist id="edit-subject-roomtag-suggestions">
+                      {roomTagSuggestions.map(t => <option key={t} value={t} />)}
+                    </datalist>
+                  </div>
                 </div>
                 <div className="col-span-2 flex items-start gap-2 pt-2">
                   <input

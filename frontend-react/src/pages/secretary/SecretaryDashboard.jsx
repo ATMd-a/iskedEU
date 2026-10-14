@@ -4,7 +4,7 @@ import API from '../../api'
 import {
   Home, Play, BookOpen, Layers, Users, Building,
   Calendar, AlertTriangle, Clock, Moon, Sun, LogOut, Menu,
-  Plus, ChevronRight, MessageSquare, Download, Pencil, Trash2, ChevronDown, Search, X, Upload,
+  Plus, ChevronRight, Download, Pencil, Trash2, ChevronDown, Search, X, Upload,
   CheckCircle2, XCircle
 } from 'lucide-react'
 import FacultyTab from '../../components/secretary/FacultyTab'
@@ -170,10 +170,10 @@ export default function SecretaryDashboard() {
           <main className="flex-1 overflow-y-auto p-6 md:p-8">
             
             {tab === 'Home' && (
-              <div className="max-w-7xl mx-auto flex flex-col xl:flex-row gap-6">
+              <div className="max-w-7xl mx-auto">
 
-                {/* Left Main Area (approx 3/4 width) */}
-                <div className="flex-1 space-y-6">
+                {/* Main Area */}
+                <div className="space-y-6">
 
                   {/* Welcome & Action Cards */}
                   <div>
@@ -275,32 +275,6 @@ export default function SecretaryDashboard() {
 
                 </div>
 
-                {/* Right Sidebar (approx 1/4 width) */}
-                <div className="w-full xl:w-[320px] flex flex-col gap-6 shrink-0 mt-6 xl:mt-0 pt-2">
-
-                  {/* Set up Shortcuts */}
-                  <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] shadow-sm p-5 transition-colors duration-300">
-                    <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Set up Shortcuts</h3>
-                    <div className="space-y-3">
-                      <ShortcutLink title="Curriculum" subtitle="Manage courses" icon={<BookOpen className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Courses')} />
-                      <ShortcutLink title="Faculty" subtitle="Manage faculties" icon={<Users className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Faculty')} />
-                      <ShortcutLink title="Blocks" subtitle="Manage blocks" icon={<Layers className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Blocks')} />
-                      <ShortcutLink title="Rooms" subtitle="Manage room" icon={<Building className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Room')} />
-                    </div>
-                  </div>
-
-                  {/* Quick Links */}
-                  <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] shadow-sm p-5 transition-colors duration-300">
-                    <h3 className="font-bold text-gray-800 dark:text-white mb-4 text-sm">Reports</h3>
-                    <div className="space-y-3">
-                      <ShortcutLink title="Schedule" subtitle="View generated schedule" icon={<Calendar className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Schedule')} />
-                      <ShortcutLink title="Conflicts" subtitle="Resolve scheduling issues" icon={<AlertTriangle className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Conflicts')} />
-                      <ShortcutLink title="Audit Trail" subtitle="See all activity" icon={<Clock className="w-5 h-5 text-red-700 dark:text-red-400" strokeWidth={1.5} />} onClick={() => setTab('Audit Trail')} />
-                    </div>
-                  </div>
-
-                </div>
-
               </div>
             )}
 
@@ -324,16 +298,6 @@ export default function SecretaryDashboard() {
             )}
           </main>
         </div>
-
-        {/* Floating Chat Button Placeholder */}
-        <button 
-          type="button" 
-          className="fixed bottom-8 right-8 bg-yellow-400 hover:bg-yellow-500 text-maroon-900 w-14 h-14 rounded-2xl shadow-lg flex items-center justify-center transition-transform hover:scale-105 z-50 cursor-pointer"
-          aria-label="Chat placeholder"
-        >
-          <MessageSquare className="w-6 h-6" />
-        </button>
-
       </div>
     </div>
   )
@@ -378,23 +342,6 @@ function StatCard({ value, label, onClick }) {
       <div className="text-3xl font-bold text-gray-900 dark:text-white">{value}</div>
       <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">{label}</div>
     </Tag>
-  )
-}
-
-function ShortcutLink({ title, subtitle, icon, onClick }) {
-  return (
-    <button onClick={onClick} className="w-full flex items-center justify-between p-3 border border-gray-200 dark:border-[#333] rounded-lg hover:border-maroon-400 dark:hover:border-gray-500 hover:bg-maroon-50 dark:hover:bg-[#222] transition text-left group">
-      <div className="flex items-center gap-4">
-        <div className="text-red-800 bg-red-50 dark:bg-red-900/30 p-1.5 rounded-lg group-hover:bg-red-100 dark:group-hover:bg-red-900/50 transition">
-          {icon}
-        </div>
-        <div>
-          <div className="text-sm font-bold text-gray-800 dark:text-white group-hover:text-maroon-700 dark:group-hover:text-white transition">{title}</div>
-          <div className="text-[11px] text-gray-500 dark:text-gray-400">{subtitle}</div>
-        </div>
-      </div>
-      <ChevronRight className="w-4 h-4 text-gray-400 dark:text-gray-500 group-hover:text-maroon-500 dark:group-hover:text-white transition" />
-    </button>
   )
 }
 

@@ -227,6 +227,14 @@ export default function AdminDashboard() {
     try {
       const res = await API.get('/admin/schedule/runs')
       setRuns(res.data)
+      // Keep the Home dashboard's assignment/conflict counts in sync with
+      // whatever run is actually newest. loadRuns() runs independently of
+      // scheduleData (e.g. every time Audit Trail is opened) — without
+      // this, the Home card could show a new run's label/date while still
+      // displaying an older run's counts.
+      if (res.data.length > 0 && res.data[0].run_id !== scheduleData?.run_id) {
+        refreshRunDetail(res.data[0].run_id)
+      }
     } catch { setMsg('Failed to load runs') }
   }
 

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import API from '../../api'
 import { Plus, Download, Trash2, Search, X, Pencil } from 'lucide-react'
+import { exportToCsv } from '../../utils/exportCsv'
 
 export default function BlocksTab({ dept }) {
   const [blocks, setBlocks] = useState([])
@@ -129,6 +130,18 @@ export default function BlocksTab({ dept }) {
     setCurrentPage(1)
   }, [searchQuery, semesterFilter])
 
+  const handleExport = () => {
+    exportToCsv(`${dept}_blocks.csv`, [
+      { key: 'block_code', label: 'Code' },
+      { key: 'program', label: 'Program' },
+      { key: 'track', label: 'Track' },
+      { key: 'year_level', label: 'Year' },
+      { key: 'semester', label: 'Semester' },
+      { key: 'students', label: 'Students' },
+      { key: 'parent_block', label: 'Parent Block' },
+    ], filteredBlocks)
+  }
+
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
       {/* Header */}
@@ -138,7 +151,7 @@ export default function BlocksTab({ dept }) {
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your blocks here.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
-          <button className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
+          <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
             <Download className="w-4 h-4" />
             Export
           </button>

@@ -1,7 +1,35 @@
 import React, { useState, useEffect } from 'react'
 import { X, ChevronDown } from 'lucide-react'
+import API from '../../api'
 
-export default function EditCourseModal({ course, onClose, onSave, allPrograms }) {
+export default function EditCourseModal({ course, onClose, onSave, dept }) {
+  // Collapsed by default -- Prerequisites and Move-this-course are rarely
+  // needed, so they're tucked behind this toggle instead of always taking
+  // up space.
+  const [showAdvance, setShowAdvance] = useState(false)
+
+  // Real specialization/room tag values already used across this
+  // department's own uploaded curriculum, so typing here can suggest a
+  // real, consistent value instead of the secretary having to remember or
+  // re-type one exactly.
+  const [specSuggestions, setSpecSuggestions] = useState([])
+  const [roomTagSuggestions, setRoomTagSuggestions] = useState([])
+  useEffect(() => {
+    if (!dept) return
+    API.get(`/dept/${dept}/subjects`)
+      .then(res => {
+        const specs = new Set()
+        const tags = new Set()
+        for (const s of (res.data || [])) {
+          for (const v of (s.spec || [])) specs.add(v)
+          for (const v of (s.tags || [])) tags.add(v)
+        }
+        setSpecSuggestions([...specs].sort())
+        setRoomTagSuggestions([...tags].sort())
+      })
+      .catch(() => {})
+  }, [dept])
+
   const [formData, setFormData] = useState({
     category: course.category || '',
     code: course.code || '',
@@ -20,10 +48,6 @@ export default function EditCourseModal({ course, onClose, onSave, allPrograms }
     prerequisites: course.prerequisites || ''
   })
 
-  // Dummy AI suggestions
-  const specializationSuggestions = ['programming', 'cisco', 'ethics n IT', 'database', 'comscie', 'IT', 'animation']
-  const roomTagSuggestions = ['comp_lab', 'classroom', 'science_lab', 'swimming_pool', 'pe_equipment']
-
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value })
   }
@@ -32,20 +56,14 @@ export default function EditCourseModal({ course, onClose, onSave, allPrograms }
     onSave(formData)
   }
 
-  // Multi-select stub logic for specialization and room tag (user showed tags with X)
-  // For simplicity right now we'll just join them as comma separated strings in local state
-  const [showSpecDropdown, setShowSpecDropdown] = useState(false)
-  const [showRoomDropdown, setShowRoomDropdown] = useState(false)
-
+  // Tags (specialization, room tag, prerequisites) are all stored as a
+  // comma-joined string in local state, rendered as removable chips.
   const handleAddTag = (field, tag) => {
     const current = formData[field] ? formData[field].split(',').map(s => s.trim()) : []
-    if (!current.includes(tag)) {
+    if (tag && !current.includes(tag)) {
       current.push(tag)
       setFormData({ ...formData, [field]: current.join(', ') })
     }
-    // Close dropdowns after selection
-    if (field === 'specialization') setShowSpecDropdown(false)
-    if (field === 'room_tag') setShowRoomDropdown(false)
   }
 
   const handleRemoveTag = (field, tag) => {
@@ -129,147 +147,73 @@ export default function EditCourseModal({ course, onClose, onSave, allPrograms }
             </div>
           </div>
 
-          {/* AI Suggestions section */}
+          {/* Specialization & Room Tag */}
           <div className="grid grid-cols-2 gap-6">
-            <div className="relative">
-              <div className="flex justify-between items-end mb-1">
-                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400">Specialization</label>
-                <span className="text-xs text-yellow-500 font-semibold flex items-center gap-1"><span className="text-sm">✨</span> AI Suggestion</span>
-              </div>
-              <div 
-                className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center relative cursor-text"
-                onClick={() => setShowSpecDropdown(true)}
-              >
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Specialization</label>
+              <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
                 {renderTags('specialization')}
-                <input 
-                  type="text" 
-                  placeholder="Add..." 
-                  className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold" 
+                <input
+                  type="text"
+                  list="edit-course-spec-suggestions"
+                  placeholder="Add..."
+                  className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') { e.preventDefault(); handleAddTag('specialization', e.target.value); e.target.value = '' }
-                  }} 
-                  onFocus={() => setShowSpecDropdown(true)}
+                  }}
                 />
-                <button 
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); setShowSpecDropdown(!showSpecDropdown); }}
-                  className="p-1 hover:bg-gray-100 dark:hover:bg-[#333] rounded ml-1"
-                >
-                  <ChevronDown className="w-4 h-4 text-gray-400" />
-                </button>
+                <datalist id="edit-course-spec-suggestions">
+                  {specSuggestions.map(s => <option key={s} value={s} />)}
+                </datalist>
               </div>
-              {/* Dropdown UI matching user screenshot */}
-              {showSpecDropdown && (
-                <div className="absolute top-full left-0 mt-1 w-full bg-[#1e1e1e] border border-[#333] rounded-lg shadow-xl z-10 p-3 flex flex-wrap gap-2 animate-in fade-in slide-in-from-top-1">
-                  {specializationSuggestions.map(s => (
-                    <button 
-                      key={s} 
-                      type="button" 
-                      onClick={() => handleAddTag('specialization', s)} 
-                      className="px-4 py-1.5 bg-[#2a2a2a] border border-[#444] rounded-full text-xs font-bold text-gray-200 hover:bg-[#333] transition-colors"
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
 
-            <div className="relative">
-              <div className="flex justify-between items-end mb-1">
-                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400">Room Tag</label>
-                <span className="text-xs text-yellow-500 font-semibold flex items-center gap-1"><span className="text-sm">✨</span> AI Suggestion</span>
-              </div>
-              <div 
-                className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center relative cursor-text"
-                onClick={() => setShowRoomDropdown(true)}
-              >
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Room Tag</label>
+              <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
                 {renderTags('room_tag')}
-                <input 
-                  type="text" 
-                  placeholder="Add..." 
-                  className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold" 
+                <input
+                  type="text"
+                  list="edit-course-roomtag-suggestions"
+                  placeholder="Add..."
+                  className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') { e.preventDefault(); handleAddTag('room_tag', e.target.value); e.target.value = '' }
                   }}
-                  onFocus={() => setShowRoomDropdown(true)}
                 />
-                <button 
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); setShowRoomDropdown(!showRoomDropdown); }}
-                  className="p-1 hover:bg-gray-100 dark:hover:bg-[#333] rounded ml-1"
-                >
-                  <ChevronDown className="w-4 h-4 text-gray-400" />
-                </button>
+                <datalist id="edit-course-roomtag-suggestions">
+                  {roomTagSuggestions.map(t => <option key={t} value={t} />)}
+                </datalist>
               </div>
-              {/* Dropdown UI matching user screenshot */}
-              {showRoomDropdown && (
-                <div className="absolute top-full left-0 mt-1 w-full bg-[#1e1e1e] border border-[#333] rounded-lg shadow-xl z-10 p-3 flex flex-wrap gap-2 animate-in fade-in slide-in-from-top-1">
-                  {roomTagSuggestions.map(s => (
-                    <button 
-                      key={s} 
-                      type="button" 
-                      onClick={() => handleAddTag('room_tag', s)} 
-                      className="px-4 py-1.5 bg-[#2a2a2a] border border-[#444] rounded-full text-xs font-bold text-gray-200 hover:bg-[#333] transition-colors"
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
 
-          <div className="border-t border-gray-200 dark:border-[#333] my-4 pt-4 relative">
-            <span className="text-gray-400 text-sm font-medium absolute -top-3 bg-white dark:bg-[#1a1a1a] pr-2">Advance</span>
+          <div className="border-t border-gray-200 dark:border-[#333] pt-4">
+            <button
+              type="button"
+              onClick={() => setShowAdvance(!showAdvance)}
+              className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 text-sm font-semibold hover:text-gray-700 dark:hover:text-gray-200 transition"
+            >
+              <ChevronDown className={`w-4 h-4 transition-transform ${showAdvance ? 'rotate-180' : ''}`} />
+              Advance
+            </button>
           </div>
 
           {/* Advance */}
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Prerequisites Courses</label>
-            <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center max-w-sm">
-                {renderTags('prerequisites')}
-                <input type="text" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold" onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); handleAddTag('prerequisites', e.target.value); e.target.value = '' }
-                }} />
-            </div>
-          </div>
+          {showAdvance && (
+            <div className="space-y-6 animate-in fade-in duration-150">
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Prerequisites Courses</label>
+                <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center max-w-sm">
+                    {renderTags('prerequisites')}
+                    <input type="text" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold" onKeyDown={(e) => {
+                      if (e.key === 'Enter') { e.preventDefault(); handleAddTag('prerequisites', e.target.value); e.target.value = '' }
+                    }} />
+                </div>
+              </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Move this course</label>
-            <div className="flex gap-4 items-center">
-              <div className="relative w-40">
-                <select className="w-full appearance-none px-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white font-semibold">
-                  <option value="">-Select-</option>
-                  {allPrograms.map(p => <option key={p} value={p}>{p}</option>)}
-                </select>
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-              </div>
-              <div className="relative w-32">
-                <select className="w-full appearance-none px-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white font-semibold">
-                  <option value="">-Select-</option>
-                  <option value="1">1st year</option>
-                  <option value="2">2nd year</option>
-                  <option value="3">3rd year</option>
-                  <option value="4">4th year</option>
-                  <option value="5">5th year</option>
-                </select>
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-              </div>
-              <div className="relative w-40">
-                <select className="w-full appearance-none px-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white font-semibold">
-                  <option value="">-Select-</option>
-                  <option value="1">1st Semester</option>
-                  <option value="2">2nd Semester</option>
-                  <option value="3">Summer</option>
-                </select>
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-              </div>
-              <button className="bg-maroon-800 hover:bg-maroon-900 text-white px-6 py-2 rounded-lg font-bold text-sm">
-                Move
-              </button>
             </div>
-          </div>
+          )}
 
         </div>
       </div>

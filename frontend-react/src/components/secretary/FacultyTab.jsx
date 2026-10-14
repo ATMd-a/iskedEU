@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import API from '../../api'
 import { Plus, Download, Trash2, Search, X, Upload, Pencil } from 'lucide-react'
+import { exportToCsv } from '../../utils/exportCsv'
 
 export default function FacultyTab({ dept, isGEProvider }) {
   const [faculty, setFaculty] = useState([])
@@ -155,6 +156,17 @@ export default function FacultyTab({ dept, isGEProvider }) {
     setCurrentPage(1)
   }, [searchQuery])
 
+  const handleExport = () => {
+    exportToCsv(`${dept}_faculty.csv`, [
+      { key: 'faculty_code', label: 'Code' },
+      { key: 'name', label: 'Name' },
+      { key: 'current_load', label: 'Current Load' },
+      { key: 'max_load', label: 'Max Load' },
+      { key: 'specialization', label: 'Specialization' },
+      { key: 'type', label: 'Type' },
+    ], filteredFaculty)
+  }
+
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
       {/* Header */}
@@ -180,7 +192,7 @@ export default function FacultyTab({ dept, isGEProvider }) {
               <option value="ge">GE Faculty</option>
             </select>
           )}
-          <button className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
+          <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
             <Download className="w-4 h-4" />
             Export
           </button>

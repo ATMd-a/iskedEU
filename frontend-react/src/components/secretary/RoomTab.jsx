@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import API from '../../api'
-import { Plus, Download, Trash2, Search, X, Upload, Pencil } from 'lucide-react'
+import { Plus, Download, Trash2, Search, X, Upload, UploadCloud, Pencil } from 'lucide-react'
+import { exportToCsv } from '../../utils/exportCsv'
 
 export default function RoomTab({ dept }) {
   const [rooms, setRooms] = useState([])
@@ -166,6 +167,17 @@ export default function RoomTab({ dept }) {
     setCurrentPage(1)
   }, [searchQuery, laboratoryFilter])
 
+  const handleExport = () => {
+    exportToCsv(`${dept}_rooms.csv`, [
+      { key: 'room_code', label: 'Code' },
+      { key: 'name', label: 'Name' },
+      { key: 'capacity', label: 'Capacity' },
+      { key: 'building', label: 'Building' },
+      { key: 'room_tag', label: 'Room Tags' },
+      { key: 'authorized_subjects', label: 'Authorized Subjects' },
+    ], filteredRooms)
+  }
+
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
       {/* Header */}
@@ -175,7 +187,7 @@ export default function RoomTab({ dept }) {
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your rooms here.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
-          <button className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
+          <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
             <Download className="w-4 h-4" />
             Export
           </button>
@@ -306,27 +318,40 @@ export default function RoomTab({ dept }) {
 
       {/* Import Excel Modal */}
       {showImportModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-xl w-full max-w-md border border-gray-200 dark:border-[#333] p-6">
-            <div className="flex justify-between items-center mb-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden">
+            <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
               <h2 className="text-xl font-bold text-gray-900 dark:text-white">Import Rooms Excel</h2>
-              <button onClick={() => setShowImportModal(false)} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
-                <X className="w-5 h-5" />
-              </button>
+              <button onClick={() => setShowImportModal(false)} className="px-5 py-2 border border-red-200 text-maroon-800 dark:border-red-900 dark:text-red-400 rounded-lg font-bold hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-sm">Close</button>
             </div>
-            <div className="space-y-4">
-              <div>
-                <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-                  Upload an Excel file containing rooms records.
-                </p>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Select Excel File</label>
-                <input 
-                  type="file" 
-                  accept=".xlsx, .xls"
-                  ref={fileInputRef}
-                  onChange={handleImportExcel}
-                  className="w-full text-sm text-gray-500 dark:text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-red-50 file:text-red-700 hover:file:bg-red-100 dark:file:bg-red-900/30 dark:file:text-red-400 dark:hover:file:bg-red-900/50"
-                />
+            <div className="p-6">
+              <div className="border-2 border-dashed border-red-300 dark:border-red-900/50 rounded-2xl p-10 flex flex-col items-center bg-red-50/50 dark:bg-red-900/5 mb-6">
+                <UploadCloud className="w-10 h-10 text-maroon-800 mb-3" />
+                <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1">Click to Upload</h3>
+                <p className="text-sm text-gray-500 mb-4">Excel file (.xlsx)</p>
+                <input type="file" accept=".xlsx, .xls" className="hidden" ref={fileInputRef} onChange={handleImportExcel} />
+                <button onClick={() => fileInputRef.current?.click()} className="bg-maroon-800 hover:bg-maroon-900 text-white px-6 py-2.5 rounded-lg font-bold shadow-sm transition">
+                  Browse Files
+                </button>
+              </div>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Expected columns:</p>
+              <div className="border border-gray-200 dark:border-[#333] rounded-lg overflow-x-auto bg-gray-50 dark:bg-[#222]">
+                <table className="w-full text-left text-xs whitespace-nowrap">
+                  <thead className="bg-gray-100 dark:bg-[#333] text-gray-600 dark:text-gray-300">
+                    <tr>
+                      {['room_code','name','building','capacity','room_tag','cross_dept_allowed','is_available','authorized_subjects'].map(h => (
+                        <th key={h} className="p-2 border-r dark:border-[#444] last:border-r-0">{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="text-gray-500">
+                    <tr>
+                      {['R101','Room 101','Main Building','40','lecture_room','FALSE','TRUE',''].map((v,i) => (
+                        <td key={i} className="p-2 border-r dark:border-[#444] border-t last:border-r-0">{v}</td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>

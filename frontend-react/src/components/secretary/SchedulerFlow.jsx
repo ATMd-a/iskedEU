@@ -110,6 +110,16 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
     }
   }
 
+  const handleDeleteFaculty = async (f) => {
+    if (!window.confirm(`Delete faculty "${f.name}"? This cannot be undone.`)) return
+    try {
+      await API.delete(`/dept/${dept}/faculty/${f.faculty_code}`)
+      fetchFaculty()
+    } catch (err) {
+      alert(err?.response?.data?.detail || 'Failed to delete faculty')
+    }
+  }
+
   const fetchRooms = async () => {
     setRoomsLoading(true)
     try {
@@ -125,7 +135,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
     if (currentStep === 1) fetchBlocks()
     if (currentStep === 2) fetchRooms()
     if (currentStep === 3) fetchFaculty()
-  }, [currentStep])
+  }, [currentStep, semFilter])
 
   // Build the visible course list whenever the set of loaded curricula
   // changes, and default the sidebar tab to the first one loaded.
@@ -240,6 +250,13 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
     }
   }
 
+  // Only show a year-level button for a year this curriculum actually has
+  // subjects in -- most programs stop at 4th year, so a 5th-year button
+  // would otherwise always show up empty.
+  const availableYears = [1, 2, 3, 4, 5].filter(y =>
+    courses.some(c => c._sourceProgram === selectedCurriculumCode && c.year === y)
+  )
+
   const filteredCourses = courses.filter(c => {
     if (selectedCurriculumCode && c._sourceProgram !== selectedCurriculumCode) return false
     if (yearFilter && c.year !== yearFilter) return false
@@ -327,6 +344,16 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
     }
   }
 
+  const handleDeleteRoom = async (room) => {
+    if (!window.confirm(`Delete room "${room.name || room.room_code}"? This cannot be undone.`)) return
+    try {
+      await API.delete(`/dept/${dept}/rooms/${room.room_code}`)
+      fetchRooms()
+    } catch (err) {
+      alert(err?.response?.data?.detail || 'Failed to delete room')
+    }
+  }
+
   const totalRoomPages = Math.max(1, Math.ceil(rooms.length / roomRowsPerPage))
   const roomsPaginated = rooms.slice((roomPage - 1) * roomRowsPerPage, roomPage * roomRowsPerPage)
 
@@ -341,7 +368,14 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
     try {
       const res = await API.get(`/dept/${dept}/blocks`)
       const grouped = {}
+      // The same block code has one real row per semester (e.g. "CSSTSE-1A"
+      // for Sem 1 and again for Sem 2) — without filtering to the semester
+      // this wizard is actually working in, every one of those rows piles
+      // into the same list, showing up as several entries with the same
+      // name instead of one.
+      const activeSemester = semFilter || 1
       for (const b of res.data || []) {
+        if (b.semester !== activeSemester) continue
         const prog = b.program
         const year = b.year_level
         if (!grouped[prog]) grouped[prog] = {}
@@ -394,20 +428,6 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
       alert(err?.response?.data?.detail || 'Failed to generate blocks')
     } finally {
       setGeneratingBlocks(false)
-    }
-  }
-
-  const handleDeleteBlock = async (progCode, year, code) => {
-    const prevList = blocksData[progCode]?.[year] || []
-    setBlocksData(prev => ({
-      ...prev,
-      [progCode]: { ...prev[progCode], [year]: prevList.filter(b => b.code !== code) }
-    }))
-    try {
-      await API.delete(`/dept/${dept}/blocks/${encodeURIComponent(code)}`)
-    } catch (err) {
-      alert(err?.response?.data?.detail || 'Failed to delete block')
-      setBlocksData(prev => ({ ...prev, [progCode]: { ...prev[progCode], [year]: prevList } }))
     }
   }
 
@@ -577,6 +597,21 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                   Confirm & Next →
                 </button>
               )}
+              {currentStep === 1 && (
+                <button onClick={() => setCurrentStep(2)} disabled={!canAdvance()} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
+                  Confirm & Next →
+                </button>
+              )}
+              {currentStep === 2 && (
+                <button onClick={() => setCurrentStep(3)} disabled={rooms.length === 0} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
+                  Confirm & Next →
+                </button>
+              )}
+              {currentStep === 3 && (
+                <button onClick={() => setCurrentStep(4)} disabled={faculty.length === 0} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
+                  Confirm & Next →
+                </button>
+              )}
             </div>
           )}
 
@@ -653,7 +688,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                   </div>
                   <div className="flex flex-col gap-2">
                     <div className="flex gap-2">
-                      {[1,2,3,4,5].map(y => (
+                      {availableYears.map(y => (
                         <button key={y} onClick={() => { setYearFilter(yearFilter === y ? null : y); setCurrPage(1) }}
                           className={`flex-1 py-1.5 px-3 rounded-full border text-sm font-semibold transition ${yearFilter === y ? 'bg-maroon-800 text-white border-maroon-800' : 'bg-white dark:bg-[#222] text-gray-700 dark:text-gray-300 border-gray-300 dark:border-[#444]'}`}>
                           {y}{y===1?'st':y===2?'nd':y===3?'rd':'th'} year
@@ -681,9 +716,9 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                         <th className="px-5 py-3 font-semibold">Name</th>
                         <th className="px-5 py-3 font-semibold text-center w-16">Units</th>
                         <th className="px-5 py-3 font-semibold text-center w-16" title="Additional units">ADD'L</th>
-                        <th className="px-5 py-3 font-semibold text-yellow-600 dark:text-yellow-500">✨ Specialization</th>
-                        <th className="px-5 py-3 font-semibold text-yellow-600 dark:text-yellow-500">✨ Type</th>
-                        <th className="px-5 py-3 font-semibold text-yellow-600 dark:text-yellow-500">✨ Room tag</th>
+                        <th className="px-5 py-3 font-semibold">Specialization</th>
+                        <th className="px-5 py-3 font-semibold">Type</th>
+                        <th className="px-5 py-3 font-semibold">Room tag</th>
                         <th className="px-5 py-3 w-16"></th>
                       </tr>
                     </thead>
@@ -762,26 +797,27 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                   const activeProg = curricula.find(c => c.program_code === activeProgCode)
                   const progBlocks = blocksData[activeProgCode] || {}
                   const yearBlocks = progBlocks[selectedBlockYear] || []
+                  // Only show a year this curriculum actually has subjects
+                  // in — most programs stop at 4th year, so a 5th-year
+                  // button would otherwise always show up empty.
+                  const blockAvailableYears = [1, 2, 3, 4, 5].filter(y =>
+                    (activeProg?.subjects || []).some(s => s.year === y)
+                  )
 
                   return (
                     <>
-                      <div className="p-6 border-b border-gray-100 dark:border-[#333] flex justify-between items-start">
-                        <div>
-                          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-1">
-                            {activeProg?.program_name || activeProgCode}
-                          </h2>
-                          <div className="text-sm text-gray-500">
-                            {activeProg?.major || 'General'} <span className="ml-2 font-medium">{yearBlocks.length} Blocks</span>
-                          </div>
+                      <div className="p-6 border-b border-gray-100 dark:border-[#333]">
+                        <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-1">
+                          {activeProg?.program_name || activeProgCode}
+                        </h2>
+                        <div className="text-sm text-gray-500">
+                          {activeProg?.major || 'General'} <span className="ml-2 font-medium">{yearBlocks.length} Blocks</span>
                         </div>
-                        <button className="text-gray-400 hover:text-red-500 transition-colors">
-                          <Trash2 className="w-5 h-5" />
-                        </button>
                       </div>
 
                       <div className="px-6 py-4 border-b border-gray-100 dark:border-[#333] bg-gray-50/50 dark:bg-[#222]">
                         <div className="flex gap-3">
-                          {[1, 2, 3, 4, 5].map(year => (
+                          {blockAvailableYears.map(year => (
                             <button
                               key={year}
                               onClick={() => setSelectedBlockYear(year)}
@@ -857,12 +893,6 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                                   >
                                     <Edit3 className="w-4 h-4" />
                                   </button>
-                                  <button
-                                    onClick={() => handleDeleteBlock(activeProgCode, selectedBlockYear, block.code)}
-                                    className="text-gray-400 hover:text-red-500 transition-colors"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
                                 </div>
                               </div>
                             ))}
@@ -926,18 +956,13 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
               </div>
 
               <div className="flex-1 bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-2xl shadow-sm flex flex-col overflow-hidden relative">
-                <div className="p-6 border-b border-gray-100 dark:border-[#333] flex justify-between items-start">
-                  <div>
-                    <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-1">
-                      {selectedFacultyType} Faculties
-                    </h2>
-                    <div className="text-sm text-gray-500">
-                      {facultyLoading ? 'Loading…' : `${facultyFiltered.length} shown`}
-                    </div>
+                <div className="p-6 border-b border-gray-100 dark:border-[#333]">
+                  <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-1">
+                    {selectedFacultyType} Faculties
+                  </h2>
+                  <div className="text-sm text-gray-500">
+                    {facultyLoading ? 'Loading…' : `${facultyFiltered.length} shown`}
                   </div>
-                  <button onClick={() => setCurrentStep(4)} disabled={faculty.length === 0} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
-                    Confirm & Next →
-                  </button>
                 </div>
 
                 <div className="overflow-auto flex-1">
@@ -963,12 +988,18 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                           </td>
                           <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{f.type || '—'}</td>
                           <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{f.current_load ?? 0}/{f.max_load ?? '—'}</td>
-                          <td className="px-5 py-3 text-right opacity-0 group-hover:opacity-100 transition">
+                          <td className="px-5 py-3 text-right opacity-0 group-hover:opacity-100 transition flex gap-1 justify-end">
                             <button
                               onClick={() => setEditingFaculty(f)}
                               className="p-1 text-gray-400 hover:text-blue-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444]"
                             >
                               <Edit2 className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteFaculty(f)}
+                              className="p-1 text-gray-400 hover:text-red-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444]"
+                            >
+                              <Trash2 className="w-3 h-3" />
                             </button>
                           </td>
                         </tr>
@@ -1017,14 +1048,9 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
               </div>
 
               <div className="flex-1 bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-2xl shadow-sm flex flex-col overflow-hidden relative">
-                <div className="p-6 border-b border-gray-100 dark:border-[#333] flex justify-between items-start">
-                  <div>
-                    <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-1">All Rooms</h2>
-                    <div className="text-sm text-gray-500">{roomsLoading ? 'Loading…' : `${rooms.length} rooms`}</div>
-                  </div>
-                  <button onClick={() => setCurrentStep(3)} disabled={rooms.length === 0} className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-sm transition">
-                    Confirm & Next →
-                  </button>
+                <div className="p-6 border-b border-gray-100 dark:border-[#333]">
+                  <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-1">All Rooms</h2>
+                  <div className="text-sm text-gray-500">{roomsLoading ? 'Loading…' : `${rooms.length} rooms`}</div>
                 </div>
 
                 <div className="p-6 flex-1 flex flex-col gap-3 overflow-auto">
@@ -1063,6 +1089,12 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
                           className="p-1 text-gray-400 hover:text-blue-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444] opacity-0 group-hover:opacity-100 transition"
                         >
                           <Edit2 className="w-3 h-3" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteRoom(r)}
+                          className="p-1 text-gray-400 hover:text-red-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444] opacity-0 group-hover:opacity-100 transition"
+                        >
+                          <Trash2 className="w-3 h-3" />
                         </button>
                       </div>
                     </div>
@@ -1204,18 +1236,6 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
             </div>
           )}
 
-          {/* Global Next button — only for steps without their own inline confirm button */}
-          {currentStep === 1 && (
-            <div className="mt-8 flex justify-end w-full">
-              <button
-                onClick={() => setCurrentStep(prev => Math.min(4, prev + 1))}
-                disabled={!canAdvance()}
-                className="bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-white px-10 py-3 rounded-lg font-bold text-lg shadow-md transition-colors"
-              >
-                Next
-              </button>
-            </div>
-          )}
 
         </div>
       </div>
@@ -1228,7 +1248,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
           <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[80vh]">
             <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
               <h2 className="text-xl font-bold text-gray-900 dark:text-white">Load a Curriculum</h2>
-              <button onClick={() => setShowLoadModal(false)} className="text-maroon-800 border border-maroon-800 px-4 py-1.5 rounded-lg font-bold hover:bg-red-50 transition text-sm">Close</button>
+              <button onClick={() => setShowLoadModal(false)} className="px-5 py-2 border border-red-200 text-maroon-800 dark:border-red-900 dark:text-red-400 rounded-lg font-bold hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-sm">Close</button>
             </div>
             <div className="p-6 overflow-y-auto">
               <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">Select one or more curricula to include in this scheduling run.</p>
@@ -1277,7 +1297,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
           <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden">
             <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
               <h2 className="text-xl font-bold text-gray-900 dark:text-white">Upload Curriculum File</h2>
-              <button onClick={() => setShowUploadModal(false)} className="text-maroon-800 border border-maroon-800 px-4 py-1.5 rounded-lg font-bold hover:bg-red-50 transition text-sm">Close</button>
+              <button onClick={() => setShowUploadModal(false)} className="px-5 py-2 border border-red-200 text-maroon-800 dark:border-red-900 dark:text-red-400 rounded-lg font-bold hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-sm">Close</button>
             </div>
             <div className="p-6">
               <div className="border-2 border-dashed border-red-300 dark:border-red-900/50 rounded-2xl p-10 flex flex-col items-center bg-red-50/50 dark:bg-red-900/5 mb-6">
@@ -1319,7 +1339,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
           <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden">
             <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
               <h2 className="text-xl font-bold text-gray-900 dark:text-white">Upload Faculty File</h2>
-              <button onClick={() => setShowFacultyUpload(false)} className="text-maroon-800 border border-maroon-800 px-4 py-1.5 rounded-lg font-bold hover:bg-red-50 transition text-sm">Close</button>
+              <button onClick={() => setShowFacultyUpload(false)} className="px-5 py-2 border border-red-200 text-maroon-800 dark:border-red-900 dark:text-red-400 rounded-lg font-bold hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-sm">Close</button>
             </div>
             <div className="p-6">
               {isGEProvider && (
@@ -1450,7 +1470,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
 
       {/* Edit Course Modal */}
       {editingCourse && (
-        <EditCourseModal course={editingCourse} onClose={() => setEditingCourse(null)} onSave={handleSaveEdit} allPrograms={curricula.map(c => c.program_code)} />
+        <EditCourseModal course={editingCourse} onClose={() => setEditingCourse(null)} onSave={handleSaveEdit} dept={dept} />
       )}
 
       {editingFaculty && (
