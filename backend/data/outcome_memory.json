@@ -84,5 +84,131 @@
     "resolved_by": "ccms",
     "outcome": "applied",
     "timestamp": 1791942716.8208482
+  },
+  {
+    "block_code": "BCAED-1A",
+    "subject_code": "EU111",
+    "reason": "NO_BIDS",
+    "chosen_option": {
+      "title": "Relax specialization match",
+      "faculty": "Prof CED1",
+      "room": "CED-202",
+      "time": "MW 19:00-20:00"
+    },
+    "resolved_by": "ced",
+    "outcome": "applied",
+    "timestamp": 1791954044.3906224
+  },
+  {
+    "block_code": "BCAED-1A",
+    "subject_code": "NROTC1",
+    "reason": "NO_BIDS",
+    "chosen_option": {
+      "title": "Relax specialization match",
+      "faculty": "Prof CED1",
+      "room": "CED-202",
+      "time": "MW 19:00-20:00"
+    },
+    "resolved_by": "ced",
+    "outcome": "rejected",
+    "timestamp": 1791954080.0581746
+  },
+  {
+    "block_code": "BCAED-1A",
+    "subject_code": "NSTP1",
+    "reason": "NO_BIDS",
+    "chosen_option": {
+      "title": "Relax specialization match",
+      "faculty": "Prof CED1",
+      "room": "CED-202",
+      "time": "MW 19:00-20:00"
+    },
+    "resolved_by": "ced",
+    "outcome": "rejected",
+    "timestamp": 1791954110.4956126
+  },
+  {
+    "block_code": "BCAED-1A",
+    "subject_code": "SOC100",
+    "reason": "NO_BIDS",
+    "chosen_option": {
+      "title": "Relax specialization match",
+      "faculty": "Prof CED1",
+      "room": "CED-212",
+      "time": "F 16:00-19:00"
+    },
+    "resolved_by": "ced",
+    "outcome": "applied",
+    "timestamp": 1791954146.399856
+  },
+  {
+    "block_code": "BCAED-1B",
+    "subject_code": "EU111",
+    "reason": "NO_BIDS",
+    "chosen_option": {
+      "title": "Relax specialization match",
+      "faculty": "Prof CED1",
+      "room": "CED-202",
+      "time": "TTH 19:00-20:00"
+    },
+    "resolved_by": "ced",
+    "outcome": "applied",
+    "timestamp": 1791954172.8225105
+  },
+  {
+    "block_code": "BCAED-1B",
+    "subject_code": "NROTC1",
+    "reason": "NO_BIDS",
+    "chosen_option": {
+      "title": "Relax specialization match",
+      "faculty": "Prof CED1",
+      "room": "CED-202",
+      "time": "TTH 19:00-20:00"
+    },
+    "resolved_by": "ced",
+    "outcome": "rejected",
+    "timestamp": 1791954207.172116
+  },
+  {
+    "block_code": "BSEMC-GD-3A",
+    "subject_code": "EMCGD03",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Allow cross-department room",
+      "faculty": "Prof CCMS3",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1791954974.0194721
+  },
+  {
+    "block_code": "BSTM-3A",
+    "subject_code": "ITM106",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Allow cross-department room",
+      "faculty": "Prof CIHTM1",
+      "room": "CIHTM Room 101",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "cihtm",
+    "outcome": "applied",
+    "timestamp": 1791955079.484275
+  },
+  {
+    "block_code": "BSTM-4A",
+    "subject_code": "ITM113",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Allow cross-department room",
+      "faculty": "Prof CIHTM1",
+      "room": "CIHTM Room 101",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "cihtm",
+    "outcome": "applied",
+    "timestamp": 1791955112.5758939
   }
 ]

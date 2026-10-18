@@ -1,6 +1,28 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import API from '../../api'
-import { AlertTriangle, ChevronRight, MessageSquare, Check, RotateCw, AlertCircle } from 'lucide-react'
+import { AlertTriangle, ChevronRight, MessageSquare, Check, RotateCw, AlertCircle, Ban } from 'lucide-react'
+
+// Only options with a non-null candidate are mechanically appliable at all —
+// action_type/confidence say nothing about that by themselves (a fallback
+// "manual_review" option can carry confidence: "high" with no candidate).
+// Among candidate-bearing options, confidence is the only real ranking
+// signal the LLM gives us, so that's what picks the "best" one to auto-apply.
+const CONFIDENCE_RANK = { high: 3, medium: 2, low: 1 }
+
+function pickBestCandidateOption(options) {
+  let best = null
+  let bestRank = -1
+  for (const opt of options || []) {
+    const c = opt.candidate
+    if (!c || !c.faculty || !c.room || !c.time) continue
+    const rank = CONFIDENCE_RANK[opt.confidence] ?? 0
+    if (rank > bestRank) {
+      best = opt
+      bestRank = rank
+    }
+  }
+  return best
+}
 
 // Same fixed weekly pattern the scheduler itself uses (core/cnp_scheduler.py's
 // TIMESLOTS_BY_DAY) — kept in sync manually since there's no endpoint for it.
@@ -30,6 +52,19 @@ export default function ConflictsTab({ dept }) {
   // Result of the last Accept / Run Validation Check attempt for the
   // currently selected conflict — {status, valid, errors, assignment}.
   const [resolveResult, setResolveResult] = useState(null)
+
+  // Auto-Resolve batch state — deliberately separate from resolving/
+  // resolveResult/generatingAI above, since those are scoped to whatever
+  // single conflict the secretary has open and must not be repainted by a
+  // background batch pass working through a different (or every) conflict.
+  const [autoResolvePhase, setAutoResolvePhase] = useState('idle') // 'idle' | 'confirm' | 'running' | 'summary'
+  const [autoResolveProgress, setAutoResolveProgress] = useState({ total: 0, index: 0, currentLabel: null })
+  const [autoResolveLog, setAutoResolveLog] = useState([])
+  const [autoResolveCancelRequested, setAutoResolveCancelRequested] = useState(false)
+  // A ref, not state, because the loop below needs a live read of "has
+  // Cancel been clicked yet" between awaits — state captured in the loop's
+  // closure at start time would never reflect a click that happens mid-run.
+  const autoResolveCancelRef = useRef(false)
 
   const fetchRuns = async () => {
     try {
@@ -161,6 +196,83 @@ export default function ConflictsTab({ dept }) {
     }
   }
 
+  // Processes every currently-unresolved conflict in the active tab one at
+  // a time — never in parallel. Each /schedule/resolve call independently
+  // re-reads live ScheduleAssignment state and re-validates before
+  // committing (see schedule_apply.py), so resolving strictly sequentially
+  // means each later conflict's check already reflects every earlier one
+  // just committed in this same pass, instead of two conflicts racing onto
+  // the same faculty/room/timeslot.
+  const runAutoResolve = async () => {
+    const targets = [...displayedConflicts].sort((a, b) => a.id - b.id)
+    autoResolveCancelRef.current = false
+    setAutoResolveCancelRequested(false)
+    setAutoResolveLog([])
+    setAutoResolveProgress({ total: targets.length, index: 0, currentLabel: null })
+    setAutoResolvePhase('running')
+
+    for (let i = 0; i < targets.length; i++) {
+      if (autoResolveCancelRef.current) break
+      const conflict = targets[i]
+      const label = `${conflict.subject}-${conflict.block}`
+      setAutoResolveProgress({ total: targets.length, index: i + 1, currentLabel: label })
+
+      try {
+        let resolutions = conflict.resolutions
+        if (!resolutions) {
+          const res = await API.post(`/dept/${dept}/schedule/conflicts/${conflict.id}/resolve_ai`)
+          resolutions = res.data
+        }
+
+        const chosen = pickBestCandidateOption(resolutions?.options)
+        if (!chosen) {
+          setAutoResolveLog(prev => [...prev, {
+            conflictId: conflict.id, label, outcome: 'skipped',
+            detail: 'No option had an auto-appliable candidate — needs manual review.'
+          }])
+          continue
+        }
+
+        const applyRes = await API.post(`/dept/${dept}/schedule/resolve`, {
+          conflict_id: conflict.id,
+          faculty: chosen.candidate.faculty,
+          room: chosen.candidate.room,
+          time: chosen.candidate.time,
+          title: chosen.title,
+          relax_specialization: chosen.action_type === 'relax_specialization'
+        })
+
+        if (applyRes.data.status === 'success') {
+          const a = applyRes.data.assignment
+          setAutoResolveLog(prev => [...prev, {
+            conflictId: conflict.id, label, outcome: 'resolved',
+            detail: `${a.faculty} · ${a.room} · ${a.time}`, optionTitle: chosen.title
+          }])
+        } else {
+          setAutoResolveLog(prev => [...prev, {
+            conflictId: conflict.id, label, outcome: 'failed',
+            detail: (applyRes.data.errors || []).join('; ')
+          }])
+        }
+      } catch (err) {
+        // Caught per-iteration so one bad conflict (network error, a
+        // 4xx, etc.) never aborts the rest of the batch.
+        setAutoResolveLog(prev => [...prev, {
+          conflictId: conflict.id, label, outcome: 'failed',
+          detail: err?.response?.data?.detail || 'Request failed.'
+        }])
+      }
+    }
+
+    setAutoResolvePhase('summary')
+    await fetchRuns()
+  }
+
+  const requestCancelAutoResolve = () => {
+    autoResolveCancelRef.current = true
+    setAutoResolveCancelRequested(true)
+  }
+
   if (loading) {
     return (
       <div className="flex justify-center items-center h-[400px]">
@@ -192,6 +304,59 @@ export default function ConflictsTab({ dept }) {
         </p>
       </div>
 
+      {/* Auto-Resolve end-of-run summary — a page-level banner (not inside
+          the sidebar) so it stays visible no matter what's selected in the
+          detail panel. */}
+      {autoResolvePhase === 'summary' && (() => {
+        const resolved = autoResolveLog.filter(l => l.outcome === 'resolved')
+        const failed = autoResolveLog.filter(l => l.outcome === 'failed')
+        const skipped = autoResolveLog.filter(l => l.outcome === 'skipped')
+        return (
+          <div className="bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-xl shadow-sm p-5 space-y-4">
+            <div className="flex justify-between items-start">
+              <h3 className="text-sm font-bold text-gray-800 dark:text-white">Auto-Resolve finished</h3>
+              <button
+                onClick={() => { setAutoResolvePhase('idle'); setAutoResolveLog([]) }}
+                className="text-xs font-semibold text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+              >
+                Done
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <span className="px-3 py-1.5 text-xs font-bold rounded-full bg-green-50 text-green-700 border border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-800">
+                Resolved: {resolved.length}
+              </span>
+              <span className="px-3 py-1.5 text-xs font-bold rounded-full bg-red-50 text-red-700 border border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800">
+                Failed: {failed.length}
+              </span>
+              <span className="px-3 py-1.5 text-xs font-bold rounded-full bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800">
+                Skipped — needs manual review: {skipped.length}
+              </span>
+            </div>
+            {failed.length > 0 && (
+              <div className="text-sm text-red-700 dark:text-red-400">
+                <div className="font-semibold mb-1">Failed:</div>
+                <ul className="list-disc list-inside space-y-0.5">
+                  {failed.map((f, i) => <li key={i}><span className="font-semibold">{f.label}</span> — {f.detail}</li>)}
+                </ul>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 italic">
+                  A failed item may mean its AI suggestion became outdated by an earlier item in this
+                  same batch — reopening it will offer a fresh suggestion.
+                </p>
+              </div>
+            )}
+            {skipped.length > 0 && (
+              <div className="text-sm text-amber-700 dark:text-amber-400">
+                <div className="font-semibold mb-1">Skipped:</div>
+                <ul className="list-disc list-inside space-y-0.5">
+                  {skipped.map((s, i) => <li key={i}><span className="font-semibold">{s.label}</span> — {s.detail}</li>)}
+                </ul>
+              </div>
+            )}
+          </div>
+        )
+      })()}
+
       <div className="flex flex-col lg:flex-row gap-6 flex-1 items-start">
         
         {/* Left Sidebar */}
@@ -199,19 +364,92 @@ export default function ConflictsTab({ dept }) {
           
           {/* Toggles */}
           <div className="flex p-1 bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-xl shadow-sm">
-            <button 
+            <button
               onClick={() => setTabType('Department')}
-              className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors ${tabType === 'Department' ? 'bg-red-800 text-white shadow' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-[#222]'}`}
+              disabled={autoResolvePhase === 'running'}
+              className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50 ${tabType === 'Department' ? 'bg-red-800 text-white shadow' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-[#222]'}`}
             >
               Department
             </button>
-            <button 
+            <button
               onClick={() => setTabType('Cross Department')}
-              className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors ${tabType === 'Cross Department' ? 'bg-red-800 text-white shadow' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-[#222]'}`}
+              disabled={autoResolvePhase === 'running'}
+              className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50 ${tabType === 'Cross Department' ? 'bg-red-800 text-white shadow' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-[#222]'}`}
             >
               Cross Department
             </button>
           </div>
+
+          {/* Auto-Resolve trigger / confirm / running panel */}
+          {autoResolvePhase === 'idle' && (
+            <button
+              onClick={() => setAutoResolvePhase('confirm')}
+              disabled={displayedConflicts.length === 0 || resolving || generatingAI}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-red-800 dark:text-red-400 border border-red-300 dark:border-red-800 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors disabled:opacity-50"
+            >
+              Auto-Resolve Remaining ({displayedConflicts.length})
+            </button>
+          )}
+
+          {autoResolvePhase === 'confirm' && (
+            <div className="bg-white dark:bg-[#1a1a1a] border border-red-200 dark:border-red-900/30 rounded-xl shadow-sm p-4 space-y-3">
+              <h4 className="text-sm font-bold text-gray-800 dark:text-white">
+                Auto-resolve {displayedConflicts.length} {tabType} conflict{displayedConflicts.length === 1 ? '' : 's'}?
+              </h4>
+              <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+                Each conflict is processed one at a time, using the AI's highest-confidence
+                suggestion — this may assign a cross-department room or relax a specialization
+                requirement. Conflicts with no safe automatic fix are left for you to review
+                manually. Conflicts you've already opened reuse their cached suggestion; others
+                cost one AI call each.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setAutoResolvePhase('idle')}
+                  className="flex-1 px-3 py-2 text-sm font-semibold text-gray-600 dark:text-gray-300 border border-gray-300 dark:border-[#444] rounded-lg hover:bg-gray-50 dark:hover:bg-[#222] transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={runAutoResolve}
+                  className="flex-1 px-3 py-2 text-sm font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors"
+                >
+                  Start Auto-Resolve
+                </button>
+              </div>
+            </div>
+          )}
+
+          {autoResolvePhase === 'running' && (
+            <div className="bg-white dark:bg-[#1a1a1a] border border-red-200 dark:border-red-900/30 rounded-xl shadow-sm p-4 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+                <RotateCw className="w-4 h-4 animate-spin text-red-600" />
+                Processing {autoResolveProgress.index} of {autoResolveProgress.total}
+                {autoResolveProgress.currentLabel ? ` — ${autoResolveProgress.currentLabel}` : ''}
+              </div>
+              {autoResolveLog.length > 0 && (
+                <ul className="max-h-40 overflow-y-auto text-xs space-y-1 border-t border-gray-100 dark:border-[#333] pt-2">
+                  {autoResolveLog.map((l, i) => (
+                    <li key={i} className={
+                      l.outcome === 'resolved' ? 'text-green-700 dark:text-green-400' :
+                      l.outcome === 'failed' ? 'text-red-700 dark:text-red-400' :
+                      'text-amber-700 dark:text-amber-400'
+                    }>
+                      <span className="font-semibold">{l.label}</span> — {l.outcome}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <button
+                onClick={requestCancelAutoResolve}
+                disabled={autoResolveCancelRequested}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2 text-sm font-semibold text-gray-600 dark:text-gray-300 border border-gray-300 dark:border-[#444] rounded-lg hover:bg-gray-50 dark:hover:bg-[#222] transition-colors disabled:opacity-50"
+              >
+                <Ban className="w-4 h-4" />
+                {autoResolveCancelRequested ? 'Stopping after current item…' : 'Cancel'}
+              </button>
+            </div>
+          )}
 
           {/* Conflict List */}
           <div className="space-y-3">
@@ -398,7 +636,7 @@ export default function ConflictsTab({ dept }) {
                         </p>
                         <button
                           onClick={() => applyResolution(opt.candidate?.faculty, opt.candidate?.room, opt.candidate?.time, opt.title, opt.action_type === 'relax_specialization')}
-                          disabled={resolving || selectedConflict.resolved || !opt.candidate}
+                          disabled={resolving || selectedConflict.resolved || !opt.candidate || autoResolvePhase === 'running'}
                           className="px-6 py-2 text-sm font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors shadow-sm disabled:opacity-50"
                         >
                           {selectedConflict.resolved ? 'Accepted' : 'Accept'}
@@ -456,7 +694,7 @@ export default function ConflictsTab({ dept }) {
                 </div>
                 <button
                   onClick={() => applyResolution(manualFaculty, manualRoom, manualTime, 'Manual Override')}
-                  disabled={resolving || selectedConflict.resolved || !manualFaculty || !manualRoom || !manualTime}
+                  disabled={resolving || selectedConflict.resolved || !manualFaculty || !manualRoom || !manualTime || autoResolvePhase === 'running'}
                   className="px-6 py-2.5 text-sm font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
                 >
                   <RotateCw className={`w-4 h-4 ${resolving ? 'animate-spin' : ''}`} />
