@@ -13,6 +13,7 @@ from agents.orchestrator_agent import OrchestratorAgent
 from agents.room_agent import RoomAgent
 from agents.reflection_agent import ReflectionAgent
 from core.models import Subject, Faculty, Room, TimeRange, Assignment, to_tag_list
+from core.csp import PE_CODES, ROTC_NSTP_CODES
 from data.faculty_rules import apply_type_rules
 from datetime import datetime
 from models_db import DeptPattern, DeptScheduleConfig
@@ -21,16 +22,17 @@ from services.export_service import generate_export_zip
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
-def _assignment_category(subject_type, is_ge):
+def _assignment_category(subject_type, is_ge, subject_code=""):
     """Buckets an assignment into one of the three categories the Schedule
-    Report color-codes by: GE takes priority over subject_type (a GE
-    subject's own subject_type is usually just "Lecture" and isn't the
-    interesting distinction for that class)."""
+    Report color-codes by. PE/ROTC/NSTP is carved out of General Education
+    first since secretaries think of it as its own distinct kind of class,
+    not interchangeable with English/Math-style GE; everything else is
+    either Major (non-GE) or General Education."""
+    if (subject_code or "").strip().upper() in PE_CODES or (subject_code or "").strip().upper() in ROTC_NSTP_CODES:
+        return "PE/ROTC/NSTP"
     if is_ge:
         return "General Education"
-    if (subject_type or "").strip().lower() in ("laboratory", "lab"):
-        return "Laboratory"
-    return "Lecture"
+    return "Major"
 
 
 def get_all_dept_codes(db: Session) -> list[str]:
@@ -59,8 +61,7 @@ def admin_status(db: Session = Depends(get_db), current_user=Depends(require_adm
     result = {}
     for dept in get_all_dept_codes(db):
         programs = db.query(Program).filter_by(dept_code=dept).all()
-        faculty = db.query(FacultyData).filter_by(dept_code=dept, pool="own").first()
-        ge_faculty = db.query(FacultyData).filter_by(dept_code=dept, pool="ge").first()
+        faculty = db.query(FacultyData).filter_by(dept_code=dept).first()
         rooms = db.query(RoomData).filter_by(dept_code=dept).first()
         ready = db.query(DeptReady).filter_by(dept_code=dept).first()
         pattern_row = db.query(DeptPattern).filter_by(dept_code=dept).first()
@@ -71,10 +72,8 @@ def admin_status(db: Session = Depends(get_db), current_user=Depends(require_adm
             "total_subjects": sum(len(p.subjects) for p in programs),
             "total_blocks": len(blocks_row.data) if blocks_row else 0,
             "faculty": len(faculty.data) if faculty else 0,
-            "ge_faculty": len(ge_faculty.data) if ge_faculty else 0,
             "rooms": len(rooms.data) if rooms else 0,
             "pattern": pattern_row.pattern if pattern_row else "standard",
-            "ge_provider": pattern_row.is_ge_provider if pattern_row else False
         }
     return result
 
@@ -233,32 +232,51 @@ def get_dept_pattern(dept: str, db: Session = Depends(get_db),
     return {"dept": dept, "pattern": row.pattern if row else "standard"}
 
 
-class GEProviderRequest(BaseModel):
-    is_ge_provider: bool
+def _persist_faculty_loads(db: Session, faculty_by_dept: dict):
+    """
+    Writes each faculty member's real load from the scheduling pass that
+    just ran back into their stored FacultyData record. current_load on the
+    Faculty dataclass is only ever mutated in memory during scheduling
+    (cnp_scheduler.py and the second-pass refinement below, both to rank
+    bids/compare placements correctly within that one pass) -- without this,
+    the Faculty Records view always showed 0 regardless of how many real
+    schedules had actually run. Deliberately per-pass, not cumulative across
+    separate runs: faculty_by_dept always starts from whatever's currently
+    stored and this overwrites it with exactly what THIS pass produced,
+    matching how a load cap should reflect one scheduled semester rather
+    than growing forever across unrelated runs.
+    """
+    for dept, faculty_list in faculty_by_dept.items():
+        loads = {f.faculty_code: f.current_load for f in faculty_list}
+        faculty_row = db.query(FacultyData).filter_by(dept_code=dept).first()
+        if not faculty_row or not faculty_row.data:
+            continue
+        faculty_row.data = [
+            {**f, "current_load": loads.get(f.get("faculty_code"), f.get("current_load", 0))}
+            for f in faculty_row.data
+        ]
 
 
-@router.post("/dept/{dept}/ge_provider")
-def set_ge_provider(dept: str, req: GEProviderRequest,
-                    db: Session = Depends(get_db),
-                    current_user=Depends(require_admin)):
-    dept = dept.upper()
-    row = db.query(DeptPattern).filter_by(dept_code=dept).first()
-    if row:
-        row.is_ge_provider = req.is_ge_provider
-    else:
-        row = DeptPattern(dept_code=dept, is_ge_provider=req.is_ge_provider)
-        db.add(row)
-    db.commit()
-    return {"status": "updated", "dept": dept, "is_ge_provider": req.is_ge_provider}
-
-
-def _gather_scheduling_context(db: Session, semester: int):
+def _gather_scheduling_context(db: Session, semester: int, reset_load: bool = False):
     """
     Builds every input the CNP scheduler needs for one semester: subjects,
-    faculty (own + merged-in GE providers), rooms, blocks, and curricula,
-    scoped to whichever departments are currently marked Ready. Shared by
-    run_schedule and the second-pass refinement endpoint below so both
-    reconstruct the exact same scheduling world from the current DB state.
+    faculty, rooms, blocks, and curricula, scoped to whichever departments
+    are currently marked Ready. Shared by run_schedule and the second-pass
+    refinement endpoint below so both reconstruct the exact same scheduling
+    world from the current DB state.
+
+    reset_load=True zeroes out every faculty member's current_load right
+    after loading, before any bidding happens. A brand-new run_schedule call
+    starts a schedule from scratch and _persist_faculty_loads is meant to
+    overwrite the stored load with exactly what THAT pass produced (see its
+    own docstring) -- but rebuild_faculty seeds current_load from whatever
+    was last persisted, so without this reset every fresh run just adds its
+    own units on top of the previous run's already-persisted total, and the
+    "overwrite" at the end only overwrites with a running sum that climbs
+    forever across unrelated runs until everyone's permanently at max_load.
+    run_second_pass must NOT reset -- it's refining the SAME run's already-
+    committed result, so it needs to resume from that run's real current
+    load, not restart at zero.
     """
     all_subjects = []
     rooms_by_dept = {}
@@ -275,12 +293,15 @@ def _gather_scheduling_context(db: Session, semester: int):
             continue
         ready_depts.append(dept)
 
-        faculty_row = db.query(FacultyData).filter_by(dept_code=dept, pool="own").first()
+        faculty_row = db.query(FacultyData).filter_by(dept_code=dept).first()
         rooms_row = db.query(RoomData).filter_by(dept_code=dept).first()
         blocks_row = db.query(BlockData).filter_by(dept_code=dept).first()
         block_rows = blocks_row.data if blocks_row else []
 
         faculty_by_dept[dept] = rebuild_faculty(faculty_row.data if faculty_row else [])
+        if reset_load:
+            for f in faculty_by_dept[dept]:
+                f.current_load = 0
         # Rooms marked unavailable (e.g. under maintenance) are excluded
         # from scheduling entirely, not just deprioritized.
         rooms_by_dept[dept] = [r for r in rebuild_rooms(rooms_row.data if rooms_row else []) if r.is_available]
@@ -314,23 +335,6 @@ def _gather_scheduling_context(db: Session, semester: int):
             detail="No departments are marked Ready yet. Ask secretaries to upload "
                    "faculty/rooms and click Ready before running the schedule."
         )
-
-    # GE-provider departments teach GE/minor subjects for every department's
-    # blocks, not just their own — extend their entry in faculty_by_dept with
-    # their separate "ge" pool roster (their own "own" pool stays untouched).
-    # ordered_faculty_for_subject() already pools every dept_code's full
-    # faculty list into every block's bid candidates, so once GE faculty are
-    # in here they're automatically biddable on any department's GE-tagged
-    # subjects via the normal specialization-overlap gate — no scheduler
-    # changes needed beyond this.
-    ge_provider_depts = [
-        row.dept_code for row in db.query(DeptPattern).filter_by(is_ge_provider=True).all()
-        if row.dept_code in ready_depts
-    ]
-    for dept in ge_provider_depts:
-        ge_faculty_row = db.query(FacultyData).filter_by(dept_code=dept, pool="ge").first()
-        if ge_faculty_row and ge_faculty_row.data:
-            faculty_by_dept[dept] = faculty_by_dept.get(dept, []) + rebuild_faculty(ge_faculty_row.data)
 
     return all_subjects, faculty_by_dept, rooms_by_dept, all_blocks, all_curricula, ready_depts
 
@@ -375,7 +379,7 @@ def run_schedule(req: AdminScheduleRequest, background_tasks: BackgroundTasks,
 
     dept_codes = get_all_dept_codes(db)
     all_subjects, faculty_by_dept, rooms_by_dept, all_blocks, all_curricula, ready_depts = \
-        _gather_scheduling_context(db, req.semester)
+        _gather_scheduling_context(db, req.semester, reset_load=True)
 
     # Diagnostic: print exactly what's about to be scheduled. If the run
     # finishes instantly with no assignments, one of these counts being 0
@@ -498,6 +502,8 @@ def run_schedule(req: AdminScheduleRequest, background_tasks: BackgroundTasks,
         )
     ))
 
+    _persist_faculty_loads(db, faculty_by_dept)
+
     db.commit()
 
     # Kick off the LLM-backed Brief + Reflection now that the run has a
@@ -522,7 +528,7 @@ def run_schedule(req: AdminScheduleRequest, background_tasks: BackgroundTasks,
                 "is_ge": is_ge_subject(a.subject),
                 "faculty_dept": a.faculty.dept_code,
                 "merged_block_code": a.merged_block_code or None,
-                "category": _assignment_category(a.subject.subject_type, is_ge_subject(a.subject)),
+                "category": _assignment_category(a.subject.subject_type, is_ge_subject(a.subject), a.subject.code),
                 "program": a.block.program
             } for a in result
         ],
@@ -604,7 +610,7 @@ def get_run_detail(run_id: int, db: Session = Depends(get_db), current_user=Depe
                 "dept": a.dept_code,
                 "is_ge": a.is_ge,
                 "faculty_dept": a.faculty_dept_code,
-                "category": _assignment_category(a.subject_type, a.is_ge),
+                "category": _assignment_category(a.subject_type, a.is_ge, a.subject_code),
                 "program": block_program_map.get(a.block_code) or a.block_code
             } for a in assignments
         ],
@@ -798,6 +804,7 @@ def run_second_pass(run_id: int, background_tasks: BackgroundTasks,
     # frontend's existing polling pick this up automatically. ReflectionAgent
     # only ever reads len(conflicts), so the persisted rows are enough here.
     run.reflection = {**reflection, "status": "generating"}
+    _persist_faculty_loads(db, faculty_by_dept)
     db.commit()
 
     still_open_conflicts = db.query(ScheduleConflict).filter_by(run_id=run_id).all()

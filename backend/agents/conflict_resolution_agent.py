@@ -89,6 +89,50 @@ class ReactState(TypedDict):
     result: Optional[dict]
 
 
+# dept_router.py's resolve_ai endpoint only knows how to turn TWO specific
+# action_type values into a real, schedulable (faculty, room, time) candidate
+# the UI can actually "Accept" — it runs find_candidate_slot() against this
+# department's own pool (relax_specialization) or against every other
+# department's rooms too (cross_dept_room); anything else is left with no
+# candidate, forcing a Manual Override. Early on this was a free-text field
+# ("action_type": str, no constraint), so a capable model would invent its
+# own natural values (e.g. "schedule") that named a real faculty member in
+# the title/description but could never attach to a real candidate — a
+# worse outcome than the old generic fallback, which at least had one
+# working cross_dept_room option. Constraining the vocabulary here keeps
+# the model's specific, grounded reasoning in the human-readable fields
+# while making the machine-actionable field something the rest of the
+# system can actually execute.
+_ACTION_TYPE_GUIDANCE = (
+    "Every option's action_type MUST be exactly one of these three values — never invent "
+    "your own:\n"
+    '- "relax_specialization": propose allowing a partially-matching faculty member to bid, '
+    "searched only within this department's own rooms.\n"
+    '- "cross_dept_room": propose keeping the normal specialization requirement but searching '
+    "every other department's rooms too.\n"
+    '- "manual_review": no automatic fix applies — escalate to the secretary.\n'
+    "Name the specific real faculty/room you found via a tool in the option's title or "
+    "description text (e.g. \"Schedule with Prof CBA8\") — action_type only tells the system "
+    "which search strategy to re-run to find a guaranteed-valid slot; it is not applied verbatim.\n\n"
+    "Only propose an action_type that can STRUCTURALLY fix THIS conflict's own reason "
+    "(given above as 'reason=...') — picking one that cannot is a wasted, misleading option:\n"
+    '- reason=NO_VALID_SLOT (every room/timeslot already taken in this department): only '
+    '"cross_dept_room" can help, since it searches a DIFFERENT room pool (other departments). '
+    '"relax_specialization" searches the exact same already-exhausted rooms and will never '
+    "find anything here, no matter which faculty you name — do not propose it for this reason.\n"
+    '- reason=NO_BIDS (nobody anywhere has a matching specialization): only '
+    '"relax_specialization" can help, since it is the one that drops the specialization '
+    'requirement; "cross_dept_room" still requires a normal specialization match and will '
+    "find nobody either — do not propose it for this reason.\n"
+    '- reason=NO_FACULTY_AVAILABLE (a qualified faculty exists but none were free at any valid '
+    'slot): either "relax_specialization" (bring in a different, currently-free faculty member) '
+    'or "cross_dept_room" (a different room can open a different valid timeslot) may genuinely '
+    "help — use whichever your tool lookups actually support.\n"
+    "If nothing you found via a tool actually resolves the conflict, say so honestly and use "
+    '"manual_review" instead of forcing a strategy you already know cannot work.'
+)
+
+
 def _format_scratchpad(scratchpad):
     if not scratchpad:
         return "(no actions taken yet)"
@@ -122,6 +166,38 @@ def _reason_node(state: ReactState) -> ReactState:
         context_lines.append(f"Block: dept={block.dept_code}, students={block.students}")
 
     remaining = MAX_REACT_STEPS - state["steps_taken"]
+    user_prompt = "\n".join(context_lines) + "\n\nScratchpad so far:\n" + _format_scratchpad(state["scratchpad"])
+
+    if remaining <= 0:
+        # Out of tool-call budget. Previously this case just reused
+        # whatever the model's PRIOR response happened to be, from a
+        # prompt that still offered a tool-call shape alongside finish —
+        # if the model picked the tool-call shape one round too many
+        # (e.g. ignoring "0 tool calls left"), its answer got silently
+        # discarded here and the agent fell through to the generic
+        # _FALLBACK_OPTIONS, even on a fully capable model (confirmed
+        # live against GPT-4o-mini, not just the local Ollama model).
+        # Issuing one dedicated, finish-ONLY prompt — no tool option
+        # presented at all — removes that wrong-shape failure mode
+        # entirely, so a real answer is always attempted before giving up.
+        system_prompt = (
+            "You are the Conflict Resolution Agent in a university scheduling system. "
+            "You have used all your tool calls for this conflict — do not request another "
+            "lookup. Based on everything gathered in the scratchpad below, you MUST respond "
+            "now with exactly this JSON shape, grounding at least one concrete option in an "
+            "actual tool observation already in the scratchpad where possible:\n"
+            '{"thought": str, "action": "finish", "options": '
+            '[{"title": str, "description": str, "trade_offs": str, '
+            '"confidence": "low"|"medium"|"high", "action_type": str}, ...2-3 options...]}\n\n'
+            f"{_ACTION_TYPE_GUIDANCE}"
+        )
+        try:
+            decision = call_llm_json(system_prompt, user_prompt)
+        except LLMError:
+            decision = {"thought": "LLM unavailable", "action": "finish", "options": []}
+        state["result"] = {"options": decision.get("options") or []}
+        return state
+
     system_prompt = (
         "You are the Conflict Resolution Agent in a university scheduling system, operating as a "
         "Reason-Act-Observe loop. A section could not be scheduled after exhausting all candidate "
@@ -135,9 +211,9 @@ def _reason_node(state: ReactState) -> ReactState:
         '[{"title": str, "description": str, "trade_offs": str, '
         '"confidence": "low"|"medium"|"high", "action_type": str}, ...2-3 options...]}\n'
         "Only finish once you have gathered enough real data to ground at least one concrete option "
-        "in an actual tool observation, or once you are out of tool calls."
+        "in an actual tool observation, or once you are out of tool calls.\n\n"
+        f"{_ACTION_TYPE_GUIDANCE}"
     )
-    user_prompt = "\n".join(context_lines) + "\n\nScratchpad so far:\n" + _format_scratchpad(state["scratchpad"])
 
     try:
         decision = call_llm_json(system_prompt, user_prompt)
@@ -146,7 +222,7 @@ def _reason_node(state: ReactState) -> ReactState:
 
     action = decision.get("action", "finish")
 
-    if action == "finish" or remaining <= 0:
+    if action == "finish":
         state["result"] = {"options": decision.get("options") or []}
         return state
 

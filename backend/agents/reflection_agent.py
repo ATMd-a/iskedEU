@@ -10,11 +10,24 @@ class ReflectionAgent:
     across departments, and proposes a targeted second-pass refinement.
     """
 
-    def review(self, assignments, conflicts, metrics):
+    def review(self, assignments, conflicts, metrics, faculty_by_dept=None):
+        # Deterministic, not left to the LLM (which is non-deterministic and
+        # falls back on failure) -- a real institutional rule: a Full-time
+        # faculty member isn't genuinely full-time under 18 units. Computed
+        # from the full roster (not just `assignments`) specifically so a
+        # Full-time faculty member with ZERO assignments this run -- the
+        # worst case -- still gets caught, not just ones who got at least
+        # one subject.
+        underloaded_flags = []
+        for dept, faculty_list in (faculty_by_dept or {}).items():
+            under = [f for f in faculty_list if f.type == "Full-time" and f.current_load < 18]
+            if under:
+                underloaded_flags.append(f"{dept}: {len(under)} full-time faculty under the 18-unit minimum load")
+
         if not assignments:
             return {
                 "summary": "No assignments were produced; nothing to reflect on.",
-                "flags": [],
+                "flags": underloaded_flags,
                 "refinement_suggested": False,
                 "refinement_targets": []
             }
@@ -76,11 +89,12 @@ class ReflectionAgent:
         try:
             result = call_llm_json(system_prompt, user_prompt)
             result.setdefault("stats", stats_block)
+            result["flags"] = [*(result.get("flags") or []), *underloaded_flags]
             return result
         except LLMError:
             return {
                 "summary": f"[fallback] {stats_summary}",
-                "flags": [f"{len(high_penalty_assignments)} assignments scored >=15 penalty"] if high_penalty_assignments else [],
+                "flags": ([f"{len(high_penalty_assignments)} assignments scored >=15 penalty"] if high_penalty_assignments else []) + underloaded_flags,
                 "refinement_suggested": len(high_penalty_assignments) > 0,
                 "refinement_targets": [a["subject"] for a in high_penalty_assignments[:5]],
                 "stats": stats_block

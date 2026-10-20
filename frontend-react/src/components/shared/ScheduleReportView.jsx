@@ -36,27 +36,18 @@ const to12Hour = (time24) => {
   return `${hour12}:${String(m).padStart(2, '0')}`
 }
 
-// Block/Faculty/GE-Faculty/Room keep their original look: pastel colors
-// picked by hashing the subject code, so the same subject is always the
-// same color but there's no fixed legend.
-const COLORS = [
-  'bg-red-200 text-red-900 dark:bg-red-900/30 dark:text-red-300',
-  'bg-blue-200 text-blue-900 dark:bg-blue-900/30 dark:text-blue-300',
-  'bg-green-200 text-green-900 dark:bg-green-900/30 dark:text-green-300',
-  'bg-yellow-200 text-yellow-900 dark:bg-yellow-900/30 dark:text-yellow-300',
-  'bg-purple-200 text-purple-900 dark:bg-purple-900/30 dark:text-purple-300',
-  'bg-pink-200 text-pink-900 dark:bg-pink-900/30 dark:text-pink-300',
-  'bg-indigo-200 text-indigo-900 dark:bg-indigo-900/30 dark:text-indigo-300',
-  'bg-orange-200 text-orange-900 dark:bg-orange-900/30 dark:text-orange-300',
-  'bg-teal-200 text-teal-900 dark:bg-teal-900/30 dark:text-teal-300',
-]
-const getColorForString = (str) => {
-  let hash = 0
-  for (let i = 0; i < (str || '').length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash)
-  }
-  return COLORS[Math.abs(hash) % COLORS.length]
+// Block/Faculty/Room color by the assignment's real category
+// (computed server-side in _assignment_category, admin_router.py /
+// dept_router.py) instead of a hash of the subject code — a secretary
+// scanning the grid cares whether a class is a Major subject, regular GE,
+// or PE/ROTC/NSTP, not that "CS101" always happens to render teal.
+const CATEGORY_COLORS = {
+  'Major': 'bg-blue-200 text-blue-900 dark:bg-blue-900/30 dark:text-blue-300',
+  'General Education': 'bg-green-200 text-green-900 dark:bg-green-900/30 dark:text-green-300',
+  'PE/ROTC/NSTP': 'bg-orange-200 text-orange-900 dark:bg-orange-900/30 dark:text-orange-300',
 }
+const FALLBACK_COLOR = 'bg-gray-200 text-gray-900 dark:bg-gray-700/40 dark:text-gray-300'
+const getColorForCategory = (category) => CATEGORY_COLORS[category] || FALLBACK_COLOR
 
 // The Overall view is a different shape entirely: rows are ROOMS, columns
 // are grouped by meeting pattern (MW/TTH/F/SAT/SUN, plus the solo weekday
@@ -84,10 +75,10 @@ const TABS = [
  * admin view can feed it an all-departments (or department-filtered) run
  * while a secretary view feeds it just their own department's run.
  *
- * Overall intentionally looks different from Block/Faculty/GE-Faculty/Room:
+ * Overall intentionally looks different from Block/Faculty/Room:
  * Overall uses the newer folder-tab / bordered-panel / legend / auto-height
  * calendar (rows grow when several classes stack into the same slot).
- * Block/Faculty/GE-Faculty/Room keep the original look — a plain pill tab
+ * Block/Faculty/Room keep the original look — a plain pill tab
  * bar, a calendar where each class spans rows by its real duration, and no
  * legend.
  *
@@ -100,20 +91,19 @@ function ScheduleReportView({
   title = 'Schedule Report',
   subtitle = '',
   assignments = [],
-  geAssignments = [],
-  isGEProvider = false,
+  crossDeptAssignments = [], // this dept's faculty teaching another dept's blocks — merged into the Faculty tab only, highlighted
   dept = null,       // department to export posters for; export disabled if falsy
   runId = null,
   extraFilter = null,
 }) {
-  const [activeTab, setActiveTab] = useState('Overall') // Overall, Block, Faculty, GE-Faculty, Room
+  const [activeTab, setActiveTab] = useState('Overall') // Overall, Block, Faculty, Room
   const [filterValue, setFilterValue] = useState('')
   const [showExportMenu, setShowExportMenu] = useState(false)
   const [exporting, setExporting] = useState(false)
   const exportMenuRef = useRef(null)
 
   const isOverall = activeTab === 'Overall'
-  const tabs = isGEProvider ? [...TABS.slice(0, 3), { id: 'GE-Faculty', label: 'GE-Faculty', icon: Users }, TABS[3]] : TABS
+  const tabs = TABS
 
   // Downloads a printable PDF — one page per block or per room, meant to be
   // printed and posted on a classroom wall or a room door, not a spreadsheet.
@@ -152,26 +142,25 @@ function ScheduleReportView({
 
   // Extract unique values for dropdowns
   const blocks = useMemo(() => [...new Set(assignments.map(a => a.block))].sort(), [assignments])
-  const faculties = useMemo(() => [...new Set(assignments.map(a => a.faculty))].sort(), [assignments])
-  const geFaculties = useMemo(() => [...new Set(geAssignments.map(a => a.faculty))].sort(), [geAssignments])
+  const faculties = useMemo(() => [...new Set([...assignments, ...crossDeptAssignments].map(a => a.faculty))].sort(), [assignments, crossDeptAssignments])
   const rooms = useMemo(() => [...new Set(assignments.map(a => a.room))].sort(), [assignments])
 
   // Set default filter value when tab changes
   useEffect(() => {
     if (activeTab === 'Block' && blocks.length > 0) setFilterValue(blocks[0])
     if (activeTab === 'Faculty' && faculties.length > 0) setFilterValue(faculties[0])
-    if (activeTab === 'GE-Faculty' && geFaculties.length > 0) setFilterValue(geFaculties[0])
     if (activeTab === 'Room' && rooms.length > 0) setFilterValue(rooms[0])
-  }, [activeTab, assignments.length, geAssignments.length])
+  }, [activeTab, assignments.length])
 
   // Filter assignments based on active tab — Overall shows everything.
   let filteredAssignments = assignments
   if (activeTab === 'Block' && filterValue) {
     filteredAssignments = assignments.filter(a => a.block === filterValue)
   } else if (activeTab === 'Faculty' && filterValue) {
-    filteredAssignments = assignments.filter(a => a.faculty === filterValue)
-  } else if (activeTab === 'GE-Faculty' && filterValue) {
-    filteredAssignments = geAssignments.filter(a => a.faculty === filterValue)
+    filteredAssignments = [
+      ...assignments.filter(a => a.faculty === filterValue),
+      ...crossDeptAssignments.filter(a => a.faculty === filterValue).map(a => ({ ...a, _crossDept: true }))
+    ]
   } else if (activeTab === 'Room' && filterValue) {
     filteredAssignments = assignments.filter(a => a.room === filterValue)
   }
@@ -341,11 +330,20 @@ function ScheduleReportView({
     )
   }
 
-  // --- Block/Faculty/GE-Faculty/Room: original look — fixed row height,
-  // each class spans rows by real duration, hash-based subject color.
+  // --- Block/Faculty/Room: original look — fixed row height,
+  // each class spans rows by real duration, colored by category.
   const renderClassicCalendar = () => {
     return (
-      <div className="border border-gray-200 dark:border-[#333] rounded-lg overflow-x-auto bg-white dark:bg-[#1a1a1a]">
+      <div>
+        <div className="flex flex-wrap items-center gap-4 mb-2 text-xs text-gray-600 dark:text-gray-400">
+          {Object.entries(CATEGORY_COLORS).map(([label, cls]) => (
+            <div key={label} className="flex items-center gap-1.5">
+              <span className={`w-3 h-3 rounded-sm ${cls.split(' ').filter(c => c.startsWith('bg-') && !c.includes('dark:')).join(' ')}`} />
+              {label}
+            </div>
+          ))}
+        </div>
+        <div className="border border-gray-200 dark:border-[#333] rounded-lg overflow-x-auto bg-white dark:bg-[#1a1a1a]">
         <div
           className="min-w-[800px]"
           style={{
@@ -376,7 +374,7 @@ function ScheduleReportView({
           {filteredAssignments.flatMap((event, idx) => {
             const parsed = parseTime(event.time)
             if (!parsed) return []
-            const colorClass = getColorForString(event.subject)
+            const colorClass = getColorForCategory(event.category)
 
             // Each grid row is a 30-min slot (40px tall). The box below
             // packs up to 4 text lines, which only fits when the event
@@ -401,6 +399,11 @@ function ScheduleReportView({
                     zIndex: 10
                   }}
                 >
+                  {event._crossDept && (
+                    <div className="inline-block w-fit mb-0.5 px-1 rounded text-[10px] font-bold bg-amber-400/90 text-amber-950">
+                      Teaching for {event.dept}
+                    </div>
+                  )}
                   <div className="font-bold truncate">{event.block} - {event.subject}</div>
                   {rowSpan >= 2 && <div className="opacity-80 truncate">{event.faculty}</div>}
                   {rowSpan >= 3 && <div className="opacity-80 truncate">{event.room}</div>}
@@ -409,6 +412,7 @@ function ScheduleReportView({
               )
             })
           })}
+        </div>
         </div>
       </div>
     )
@@ -423,11 +427,9 @@ function ScheduleReportView({
       >
         {activeTab === 'Block' && blocks.map(b => <option key={b} value={b}>{b}</option>)}
         {activeTab === 'Faculty' && faculties.map(f => <option key={f} value={f}>{f}</option>)}
-        {activeTab === 'GE-Faculty' && geFaculties.map(f => <option key={f} value={f}>{f}</option>)}
         {activeTab === 'Room' && rooms.map(r => <option key={r} value={r}>{r}</option>)}
         {activeTab === 'Block' && blocks.length === 0 && <option value="">No Blocks Found</option>}
         {activeTab === 'Faculty' && faculties.length === 0 && <option value="">No Faculty Found</option>}
-        {activeTab === 'GE-Faculty' && geFaculties.length === 0 && <option value="">No GE Faculty Found</option>}
         {activeTab === 'Room' && rooms.length === 0 && <option value="">No Rooms Found</option>}
       </select>
       <div className="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-gray-500">

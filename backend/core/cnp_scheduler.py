@@ -9,7 +9,7 @@ from agents.room_agent import RoomAgent
 
 from core.csp import CSP, ROTC_NSTP_CODES, PE_CODES
 from core.heuristics import score_slot, COMPOUND_DAYS
-from core.models import Assignment, TimeRange
+from core.models import Assignment, TimeRange, to_tag_list
 from core.builder import ordered_rooms_for_subject, ordered_faculty_for_subject
 
 
@@ -59,6 +59,7 @@ _DEFAULT_UNITS = 3  # fallback for subjects with missing/zero units data
 # (not a hard filter) -- the "wrong" day is still picked if it's ever the
 # only option with a valid room+faculty.
 _DAY_CLUSTER_MISMATCH_PENALTY = 1000
+
 
 
 def _time_to_minutes(t):
@@ -300,13 +301,56 @@ def _schedule_one(block, subject, ordered_faculty, ordered_rooms, timeslots, sta
     # any other-dept bid gets a turn. Only when no own-dept bidder can take
     # the subject (no bid at all, or none free at any valid slot) does an
     # other-dept faculty member ever end up teaching it.
-    bids.sort(key=lambda x: (x["faculty"].dept_code == subject_dept, x["utility"]), reverse=True)
+    #
+    # Contractual faculty get the same treatment one tier down: they exist
+    # as backup capacity for when a regular (fulltime/part-time) bidder
+    # isn't available, never as a preferred pick even if their utility
+    # score would otherwise win. A Contractual bid is only ever tried
+    # against a slot once every non-Contractual bid (own-dept or not) has
+    # already failed CSP at that slot.
+    #
+    # A real institutional rule sits one tier below that: a Full-time
+    # faculty member isn't genuinely full-time unless they carry at least
+    # 18 units, so a Full-time bidder still under that floor is preferred
+    # over an equally-ranked one who's already cleared it -- purely a
+    # ranking nudge, same as the two tiers above it. It never removes a
+    # bid, so a run still completes normally if there simply isn't enough
+    # matching coursework to get everyone to 18.
+    bids.sort(key=lambda x: (
+        x["faculty"].dept_code == subject_dept,
+        x["faculty"].type != "Contractual",
+        x["faculty"].type == "Full-time" and x["faculty"].current_load < 18,
+        x["utility"]
+    ), reverse=True)
 
     # --- Step 2: enumerate every valid room+timeslot for this subject/block,
     # entirely independent of which faculty ends up teaching it. Scored the
     # same way as before (time-of-day preference, same-day gap avoidance).
+    #
+    # score_slot() never looks at the room, so two different rooms at the
+    # identical time always tie on score -- today that tie is broken purely
+    # by `ordered_rooms`'s own-dept-then-other-dept order, which says
+    # nothing about room TYPE. Many rooms carry more than one capability
+    # (e.g. a CS computer lab is tagged ["lab_room", "lecture_room"] since
+    # it can host a lecture too), so a GE subject -- which only ever needs
+    # "lecture_room" -- ties with, and under plain list order often loses
+    # to, a hybrid lab room. A room's first tag is its PRIMARY purpose (see
+    # dev_data: pure lecture rooms list only ["lecture_room"]; hybrid rooms
+    # list ["lab_room", ...] first), so for a GE subject only, search
+    # lecture-primary rooms before everything else -- this changes nothing
+    # about score (so it can never outrank a genuinely better time/day) and
+    # nothing about CSP eligibility, just which room wins a tie, with every
+    # hybrid room still tried right after if no lecture-primary room works
+    # out at any time.
+    rooms_to_search = ordered_rooms
+    if is_ge_subject(subject):
+        rooms_to_search = sorted(
+            ordered_rooms,
+            key=lambda r: 0 if (to_tag_list(r.room_tag) or [""])[0].strip().lower() == "lecture_room" else 1
+        )
+
     candidate_slots = []
-    for room in ordered_rooms:
+    for room in rooms_to_search:
         if not room_agent.is_valid(room, subject, block, subject_dept):
             continue
         for day, start, end in timeslots:
@@ -329,6 +373,7 @@ def _schedule_one(block, subject, ordered_faculty, ordered_rooms, timeslots, sta
                 preferred_day = day_pref["ge" if is_ge_subject(subject) else "major"]
                 if slot_time.day != preferred_day:
                     score += _DAY_CLUSTER_MISMATCH_PENALTY
+
             candidate_slots.append((score, room, slot_time))
 
     if not candidate_slots:
@@ -488,6 +533,12 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
         b.parent_block_code: b for b in blocks if b.is_linked_child and b.parent_block_code
     }
 
+    # Per-block setup (curriculum lookup, day-pref, lecture/lab pairing,
+    # ordered faculty/rooms) happens once per block and is stashed here,
+    # keyed by block_code, so the two phases below can both reuse it
+    # without recomputing or duplicating any of this.
+    block_contexts = []
+
     for block in blocks:
         if block.is_linked_child:
             continue
@@ -539,81 +590,114 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
         if child and day_pref:
             # The child is sometimes scheduled independently under its own
             # block_code (see below) rather than through the shared merge
-            # attempt, which only registers the parent's code -- register
+            # attempt, which only registers the parent's code — register
             # the same preference under the child's code too so it isn't
             # left with no clustering at all in that fallback path.
             state["block_day_pref"][child.block_code] = day_pref
 
-        for subject in block_subjects:
+        block_contexts.append({
+            "block": block, "block_subjects": block_subjects,
+            "lecture_lab_pairs": lecture_lab_pairs, "subject_dept": subject_dept,
+            "dept_cfg": dept_cfg, "pattern": pattern,
+            "ordered_rooms": ordered_rooms, "ordered_faculty": ordered_faculty,
+            "child": child
+        })
 
-            if not subject.requires_scheduling:
-                # OJT, internships, practicums, field study — these don't
-                # happen in a department's own classrooms, so there's
-                # nothing to search a room/faculty/timeslot for. Skipped
-                # entirely: not an assignment, not a conflict.
-                trace.append({
-                    "event": "SKIPPED_NO_SCHEDULING",
-                    "block": block.block_code,
-                    "subject": subject.code
-                })
-                continue
+    def _process_subject(ctx, subject):
+        block, child = ctx["block"], ctx["child"]
+        ordered_faculty, ordered_rooms = ctx["ordered_faculty"], ctx["ordered_rooms"]
+        subject_dept, dept_cfg, pattern = ctx["subject_dept"], ctx["dept_cfg"], ctx["pattern"]
 
-            subject_agent.announce(subject)
-
+        if not subject.requires_scheduling:
+            # OJT, internships, practicums, field study — these don't
+            # happen in a department's own classrooms, so there's
+            # nothing to search a room/faculty/timeslot for. Skipped
+            # entirely: not an assignment, not a conflict.
             trace.append({
-                "event": "ANNOUNCE",
+                "event": "SKIPPED_NO_SCHEDULING",
                 "block": block.block_code,
-                "subject": subject.code,
-                "priority": subject.priority
+                "subject": subject.code
             })
+            return
 
-            # get allowed timeslots for this subject
-            timeslots = get_timeslots_for_subject(subject, dept_cfg, pattern)
+        subject_agent.announce(subject)
 
-            if child and is_ge_subject(subject):
-                # GE: try one shared section covering both groups' combined
-                # enrollment before falling back to scheduling them apart.
-                merged_block = dataclasses.replace(block, students=block.students + child.students)
-                merged_candidate = _schedule_one(
-                    merged_block, subject, ordered_faculty, ordered_rooms, timeslots,
-                    state, trace, conflicts, subject_dept, room_agent,
-                    record_conflict=False
+        trace.append({
+            "event": "ANNOUNCE",
+            "block": block.block_code,
+            "subject": subject.code,
+            "priority": subject.priority
+        })
+
+        # get allowed timeslots for this subject
+        timeslots = get_timeslots_for_subject(subject, dept_cfg, pattern)
+
+        if child and is_ge_subject(subject):
+            # GE: try one shared section covering both groups' combined
+            # enrollment before falling back to scheduling them apart.
+            merged_block = dataclasses.replace(block, students=block.students + child.students)
+            merged_candidate = _schedule_one(
+                merged_block, subject, ordered_faculty, ordered_rooms, timeslots,
+                state, trace, conflicts, subject_dept, room_agent,
+                record_conflict=False
+            )
+            if merged_candidate:
+                parent_assignment = dataclasses.replace(
+                    merged_candidate, block=block, merged_block_code=child.block_code
                 )
-                if merged_candidate:
-                    parent_assignment = dataclasses.replace(
-                        merged_candidate, block=block, merged_block_code=child.block_code
-                    )
-                    child_assignment = dataclasses.replace(
-                        merged_candidate, block=child, merged_block_code=block.block_code
-                    )
-                    assignments.append(parent_assignment)
-                    assignments.append(child_assignment)
-                    # The merge search only registered the parent's block
-                    # code as busy at this slot (merged_block shares the
-                    # parent's block_code) — register the child's too, so a
-                    # later subject can't double-book it at the same time.
-                    state["block"].setdefault(child.block_code, []).append(child_assignment)
-                    continue
-                # No room fit the combined headcount — fall through and
-                # schedule parent and child independently, same as Major.
+                child_assignment = dataclasses.replace(
+                    merged_candidate, block=child, merged_block_code=block.block_code
+                )
+                assignments.append(parent_assignment)
+                assignments.append(child_assignment)
+                # The merge search only registered the parent's block
+                # code as busy at this slot (merged_block shares the
+                # parent's block_code) — register the child's too, so a
+                # later subject can't double-book it at the same time.
+                state["block"].setdefault(child.block_code, []).append(child_assignment)
+                return
+            # No room fit the combined headcount — fall through and
+            # schedule parent and child independently, same as Major.
 
-            # Major (or any non-GE subject), or a GE merge that didn't fit:
-            # parent and child are scheduled completely independently.
-            paired_code = lecture_lab_pairs.get(subject.code)
-            result = _schedule_with_pairing(
-                block, subject, paired_code, ordered_faculty, ordered_rooms, timeslots,
+        # Major (or any non-GE subject), or a GE merge that didn't fit:
+        # parent and child are scheduled completely independently.
+        paired_code = ctx["lecture_lab_pairs"].get(subject.code)
+        result = _schedule_with_pairing(
+            block, subject, paired_code, ordered_faculty, ordered_rooms, timeslots,
+            state, trace, conflicts, subject_dept, room_agent
+        )
+        if result:
+            assignments.append(result)
+
+        if child:
+            child_result = _schedule_with_pairing(
+                child, subject, paired_code, ordered_faculty, ordered_rooms, timeslots,
                 state, trace, conflicts, subject_dept, room_agent
             )
-            if result:
-                assignments.append(result)
+            if child_result:
+                assignments.append(child_result)
 
-            if child:
-                child_result = _schedule_with_pairing(
-                    child, subject, paired_code, ordered_faculty, ordered_rooms, timeslots,
-                    state, trace, conflicts, subject_dept, room_agent
-                )
-                if child_result:
-                    assignments.append(child_result)
+    # NROTC/NSTP go first, across EVERY block in the run, before any other
+    # subject anywhere gets a turn -- not just ahead of Major/GE within
+    # their own block. Each department typically has exactly one
+    # Contractual faculty member qualified for these (military_science/
+    # nstp), and per this project's own convention that same person is
+    # also the department's catch-all backup for every other narrow-
+    # specialization subject. If that shared capacity were claimed block
+    # by block in the normal single pass, an earlier block's unrelated
+    # subjects (which only that same person could also cover) could
+    # exhaust their load before a later block's mandatory, hardcoded-
+    # Saturday NROTC/NSTP session ever got a turn -- reserving it
+    # network-wide first, in its own pass, fixes that.
+    for ctx in block_contexts:
+        for subject in ctx["block_subjects"]:
+            if subject.code in ROTC_NSTP_CODES:
+                _process_subject(ctx, subject)
+
+    for ctx in block_contexts:
+        for subject in ctx["block_subjects"]:
+            if subject.code not in ROTC_NSTP_CODES:
+                _process_subject(ctx, subject)
 
     SYSTEM_METRICS["schedule_end"] = time.time()
 

@@ -210,5 +210,257 @@
     "resolved_by": "cihtm",
     "outcome": "applied",
     "timestamp": 1791955112.5758939
+  },
+  {
+    "block_code": "BSOA-2A",
+    "subject_code": "BAE105",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Allow cross-department room",
+      "faculty": "Prof CBA1",
+      "room": "CAFA-Rm103",
+      "time": "MW 18:00-19:30"
+    },
+    "resolved_by": "cba",
+    "outcome": "rejected",
+    "timestamp": 1792477221.9432967
+  },
+  {
+    "block_code": "BSOA-2A",
+    "subject_code": "CBMC101",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Allow cross-department room",
+      "faculty": "Prof CBA1",
+      "room": "CAFA-Rm103",
+      "time": "MW 18:00-19:30"
+    },
+    "resolved_by": "cba",
+    "outcome": "rejected",
+    "timestamp": 1792477228.7648253
+  },
+  {
+    "block_code": "BSOA-2A",
+    "subject_code": "OAP105",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Allow cross-department room",
+      "faculty": "Prof CBA8",
+      "room": "CAFA-Rm103",
+      "time": "MW 18:00-19:30"
+    },
+    "resolved_by": "cba",
+    "outcome": "rejected",
+    "timestamp": 1792477236.8614836
+  },
+  {
+    "block_code": "BSOA-2A",
+    "subject_code": "BAE105",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Allow cross-department room",
+      "faculty": "Prof CBA1",
+      "room": "CAFA-Rm103",
+      "time": "MW 18:00-19:30"
+    },
+    "resolved_by": "cba",
+    "outcome": "rejected",
+    "timestamp": 1792480775.1819203
+  },
+  {
+    "block_code": "BSOA-2A",
+    "subject_code": "CBMC101",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Allow cross-department room",
+      "faculty": "Prof CBA1",
+      "room": "CAFA-Rm103",
+      "time": "MW 18:00-19:30"
+    },
+    "resolved_by": "cba",
+    "outcome": "rejected",
+    "timestamp": 1792480775.2527716
+  },
+  {
+    "block_code": "BSMT-4A",
+    "subject_code": "SBT412",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Manual Override",
+      "faculty": "Prof CME7",
+      "room": "CME-CBT1",
+      "time": "F 09:00-10:30"
+    },
+    "resolved_by": "cme",
+    "outcome": "rejected",
+    "timestamp": 1792482049.640312
+  },
+  {
+    "block_code": "BSMT-4A",
+    "subject_code": "SBT412",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Manual Override",
+      "faculty": "Prof CME8",
+      "room": "CME-CBT1",
+      "time": "F 09:00-10:30"
+    },
+    "resolved_by": "cme",
+    "outcome": "rejected",
+    "timestamp": 1792482064.3820202
+  },
+  {
+    "block_code": "BSMT-4A",
+    "subject_code": "SBT412",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Manual Override",
+      "faculty": "Prof CME9",
+      "room": "CME-CBT1",
+      "time": "F 09:00-10:30"
+    },
+    "resolved_by": "cme",
+    "outcome": "rejected",
+    "timestamp": 1792482069.5016615
+  },
+  {
+    "block_code": "BSMT-4A",
+    "subject_code": "SBT412",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Manual Override",
+      "faculty": "Prof CME11",
+      "room": "CME-CBT1",
+      "time": "F 09:00-10:30"
+    },
+    "resolved_by": "cme",
+    "outcome": "rejected",
+    "timestamp": 1792482076.152753
+  },
+  {
+    "block_code": "BSMT-4A",
+    "subject_code": "SBT412",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Manual Override",
+      "faculty": "Prof CME11",
+      "room": "CME-CBT1",
+      "time": "F 09:00-10:30"
+    },
+    "resolved_by": "cme",
+    "outcome": "rejected",
+    "timestamp": 1792482091.9767077
+  },
+  {
+    "block_code": "BSTM-2A",
+    "subject_code": "ITM109",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for ITM109",
+      "faculty": "Prof CIHTM1",
+      "room": "CIHTM Room 101",
+      "time": "MW 10:30-12:00"
+    },
+    "resolved_by": "cihtm",
+    "outcome": "applied",
+    "timestamp": 1792482851.5219338
+  },
+  {
+    "block_code": "BSTM-2A",
+    "subject_code": "ITM111",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for ITM111",
+      "faculty": "Prof CIHTM1",
+      "room": "CIHTM Room 101",
+      "time": "MW 13:00-14:30"
+    },
+    "resolved_by": "cihtm",
+    "outcome": "applied",
+    "timestamp": 1792482860.5264466
+  },
+  {
+    "block_code": "BSTM-3A",
+    "subject_code": "ITM104",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for ITM104",
+      "faculty": "Prof CIHTM1",
+      "room": "CIHTM Room 101",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "cihtm",
+    "outcome": "rejected",
+    "timestamp": 1792482868.4008696
+  },
+  {
+    "block_code": "BSTM-3A",
+    "subject_code": "ITM106",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department Room Search",
+      "faculty": "Prof CIHTM1",
+      "room": "CIHTM Room 101",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "cihtm",
+    "outcome": "rejected",
+    "timestamp": 1792482876.811903
+  },
+  {
+    "block_code": "BSTM-4A",
+    "subject_code": "ITM113",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for ITM113",
+      "faculty": "Prof CIHTM1",
+      "room": "CIHTM Room 101",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "cihtm",
+    "outcome": "rejected",
+    "timestamp": 1792482883.543586
+  },
+  {
+    "block_code": "BSTM-3A",
+    "subject_code": "ITM104",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for ITM104",
+      "faculty": "Prof CIHTM1",
+      "room": "CIHTM Room 101",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "cihtm",
+    "outcome": "rejected",
+    "timestamp": 1792483003.251502
+  },
+  {
+    "block_code": "BSTM-3A",
+    "subject_code": "ITM106",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department Room Search",
+      "faculty": "Prof CIHTM1",
+      "room": "CIHTM Room 101",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "cihtm",
+    "outcome": "rejected",
+    "timestamp": 1792483003.3528857
+  },
+  {
+    "block_code": "BSTM-4A",
+    "subject_code": "ITM113",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for ITM113",
+      "faculty": "Prof CIHTM1",
+      "room": "CIHTM Room 101",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "cihtm",
+    "outcome": "rejected",
+    "timestamp": 1792483003.5432744
   }
 ]

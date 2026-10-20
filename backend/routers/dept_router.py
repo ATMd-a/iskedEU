@@ -12,6 +12,7 @@ import os, shutil
 from dataclasses import asdict, is_dataclass
 from data.faculty_rules import apply_type_rules
 from core.models import to_tag_list
+from core.csp import PE_CODES, ROTC_NSTP_CODES
 
 router = APIRouter(prefix="/dept", tags=["dept"])
 
@@ -110,7 +111,7 @@ def delete_program(dept: str, program: str, db: Session = Depends(get_db),
 
 
 @router.post("/{dept}/upload/faculty")
-def upload_faculty(dept: str, file: UploadFile = File(...), pool: str = Form("own"),
+def upload_faculty(dept: str, file: UploadFile = File(...),
                    db: Session = Depends(get_db),
                    current_user: User = Depends(get_current_user)):
     dept = dept.upper()
@@ -118,18 +119,18 @@ def upload_faculty(dept: str, file: UploadFile = File(...), pool: str = Form("ow
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
 
-    temp_path = os.path.join("data", f"_uploaded_{dept}_faculty_{pool}.xlsx")
+    temp_path = os.path.join("data", f"_uploaded_{dept}_faculty.xlsx")
     with open(temp_path, "wb") as f:
         shutil.copyfileobj(file.file, f)
 
     faculty = load_faculty_from_excel(temp_path)
     faculty_json = [asdict(f) for f in faculty]
 
-    row = db.query(FacultyData).filter_by(dept_code=dept, pool=pool).first()
+    row = db.query(FacultyData).filter_by(dept_code=dept).first()
     if row:
         row.data = faculty_json
     else:
-        row = FacultyData(dept_code=dept, pool=pool, data=faculty_json)
+        row = FacultyData(dept_code=dept, data=faculty_json)
         db.add(row)
     db.commit()
 
@@ -175,13 +176,65 @@ def upload_rooms(dept: str, file: UploadFile = File(...),
     return {"status": "uploaded", "count": len(rooms)}
 
 
+def _annotate_cross_department(dept: str, faculty_list: list[dict], db: Session) -> list[dict]:
+    """
+    Flags each faculty member as 'cross_department' against every OTHER
+    department, on two independent real signals -- neither requires a
+    schedule run to have happened:
+      1. The exact same name is also listed in another department's own
+         roster (a deliberate cross-listing of one real person, e.g. a
+         dean who also teaches elsewhere -- the scheduler's own
+         double-booking check already keys on this same name match
+         globally across a run, so this is purely a visibility label,
+         not new scheduling logic).
+      2. Their specialization tags overlap another department's curriculum
+         needs (a "could also teach there" signal), checked against that
+         department's real, currently-loaded subjects.
+    Computed fresh per call rather than stored -- cheap at this data scale
+    (a handful of departments, each a few hundred subjects at most), and
+    consistent with how the scheduler itself always re-reads live state
+    rather than caching it.
+    """
+    from routers.admin_router import rebuild_subjects, get_all_dept_codes
+
+    other_names = {}      # dept_code -> set of faculty names
+    other_tag_sets = {}   # dept_code -> set of specialization tags
+    for other in get_all_dept_codes(db):
+        if other == dept:
+            continue
+        f_row = db.query(FacultyData).filter_by(dept_code=other).first()
+        other_names[other] = {f.get("name") for f in (f_row.data or [])} if f_row else set()
+
+        tags = set()
+        for prog in db.query(Program).filter_by(dept_code=other).all():
+            for s in rebuild_subjects(prog.subjects):
+                tags.update(t.lower() for t in (s.specializations or []))
+        other_tag_sets[other] = tags
+
+    for f in faculty_list:
+        matches = set()
+        name = f.get("name")
+        own_tags = {t.lower() for t in (f.get("specialization") or [])}
+        for other, names in other_names.items():
+            if name in names:
+                matches.add(other)
+        for other, tags in other_tag_sets.items():
+            if own_tags & tags:
+                matches.add(other)
+        f["cross_department"] = bool(matches)
+        f["cross_department_with"] = sorted(matches)
+
+    return faculty_list
+
+
 @router.get("/{dept}/faculty")
-def get_faculty(dept: str, pool: str = "own", db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def get_faculty(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
-    row = db.query(FacultyData).filter_by(dept_code=dept, pool=pool).first()
-    return row.data if row else []
+    row = db.query(FacultyData).filter_by(dept_code=dept).first()
+    faculty_list = list(row.data) if row and row.data else []
+    return _annotate_cross_department(dept, faculty_list, db)
 
 
 class CreateFacultyRequest(BaseModel):
@@ -195,7 +248,7 @@ class CreateFacultyRequest(BaseModel):
 
 
 @router.post("/{dept}/faculty")
-def create_faculty(dept: str, req: CreateFacultyRequest, pool: str = "own",
+def create_faculty(dept: str, req: CreateFacultyRequest,
                    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
@@ -205,11 +258,11 @@ def create_faculty(dept: str, req: CreateFacultyRequest, pool: str = "own",
     if not faculty_code:
         raise HTTPException(status_code=400, detail="faculty_code is required")
 
-    row = db.query(FacultyData).filter_by(dept_code=dept, pool=pool).first()
+    row = db.query(FacultyData).filter_by(dept_code=dept).first()
     roster = list(row.data) if row and row.data else []
 
     if any(f.get("faculty_code") == faculty_code for f in roster):
-        raise HTTPException(status_code=400, detail=f"Faculty '{faculty_code}' already exists in {dept} ({pool})")
+        raise HTTPException(status_code=400, detail=f"Faculty '{faculty_code}' already exists in {dept}")
 
     norm_type, max_load, availability = apply_type_rules(
         req.type, req.max_load or 0, req.availability or []
@@ -232,7 +285,7 @@ def create_faculty(dept: str, req: CreateFacultyRequest, pool: str = "own",
     if row:
         row.data = roster
     else:
-        db.add(FacultyData(dept_code=dept, pool=pool, data=roster))
+        db.add(FacultyData(dept_code=dept, data=roster))
     db.commit()
 
     return new_faculty
@@ -247,20 +300,20 @@ class EditFacultyRequest(BaseModel):
 
 
 @router.put("/{dept}/faculty/{faculty_code}")
-def edit_faculty(dept: str, faculty_code: str, req: EditFacultyRequest, pool: str = "own",
+def edit_faculty(dept: str, faculty_code: str, req: EditFacultyRequest,
                  db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
 
-    row = db.query(FacultyData).filter_by(dept_code=dept, pool=pool).first()
+    row = db.query(FacultyData).filter_by(dept_code=dept).first()
     if not row or not row.data:
-        raise HTTPException(status_code=404, detail=f"No faculty roster found for {dept} ({pool})")
+        raise HTTPException(status_code=404, detail=f"No faculty roster found for {dept}")
 
     roster = list(row.data)
     idx = next((i for i, f in enumerate(roster) if f.get("faculty_code") == faculty_code), None)
     if idx is None:
-        raise HTTPException(status_code=404, detail=f"Faculty '{faculty_code}' not found in {dept} ({pool})")
+        raise HTTPException(status_code=404, detail=f"Faculty '{faculty_code}' not found in {dept}")
 
     norm_type, max_load, availability = apply_type_rules(
         req.type, req.max_load or 0, req.availability or []
@@ -283,19 +336,19 @@ def edit_faculty(dept: str, faculty_code: str, req: EditFacultyRequest, pool: st
 
 
 @router.delete("/{dept}/faculty/{faculty_code}")
-def delete_one_faculty(dept: str, faculty_code: str, pool: str = "own",
+def delete_one_faculty(dept: str, faculty_code: str,
                         db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
 
-    row = db.query(FacultyData).filter_by(dept_code=dept, pool=pool).first()
+    row = db.query(FacultyData).filter_by(dept_code=dept).first()
     if not row or not row.data:
-        raise HTTPException(status_code=404, detail=f"No faculty roster found for {dept} ({pool})")
+        raise HTTPException(status_code=404, detail=f"No faculty roster found for {dept}")
 
     new_data = [f for f in row.data if f.get("faculty_code") != faculty_code]
     if len(new_data) == len(row.data):
-        raise HTTPException(status_code=404, detail=f"Faculty '{faculty_code}' not found in {dept} ({pool})")
+        raise HTTPException(status_code=404, detail=f"Faculty '{faculty_code}' not found in {dept}")
 
     row.data = new_data
     db.commit()
@@ -303,11 +356,11 @@ def delete_one_faculty(dept: str, faculty_code: str, pool: str = "own",
 
 
 @router.delete("/{dept}/faculty")
-def delete_faculty(dept: str, pool: str = "own", db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def delete_faculty(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
-    db.query(FacultyData).filter_by(dept_code=dept, pool=pool).delete()
+    db.query(FacultyData).filter_by(dept_code=dept).delete()
     ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
     if ready_row:
         ready_row.is_ready = False
@@ -739,7 +792,7 @@ def readiness_check(dept: str, req: ReadinessCheckRequest, db: Session = Depends
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
 
-    faculty_row = db.query(FacultyData).filter_by(dept_code=dept, pool="own").first()
+    faculty_row = db.query(FacultyData).filter_by(dept_code=dept).first()
     faculty_data = faculty_row.data if faculty_row else []
 
     rooms_row = db.query(RoomData).filter_by(dept_code=dept).first()
@@ -834,7 +887,7 @@ def set_ready(dept: str, req: ReadyRequest | None = None, db: Session = Depends(
     # every subject would then get zero bids and the scheduler would fail
     # with a wall of NO_BIDS conflicts and no obvious cause. Catch it here
     # instead, at the one normal entry point for flipping Ready on.
-    faculty_row = db.query(FacultyData).filter_by(dept_code=dept, pool="own").first()
+    faculty_row = db.query(FacultyData).filter_by(dept_code=dept).first()
     if not faculty_row or not faculty_row.data:
         raise HTTPException(
             status_code=400,
@@ -914,7 +967,7 @@ def dept_status(dept: str, db: Session = Depends(get_db),
         raise HTTPException(status_code=403, detail="Not your department")
 
     programs = db.query(Program).filter_by(dept_code=dept).all()
-    faculty = db.query(FacultyData).filter_by(dept_code=dept, pool="own").first()
+    faculty = db.query(FacultyData).filter_by(dept_code=dept).first()
     rooms = db.query(RoomData).filter_by(dept_code=dept).first()
     ready = db.query(DeptReady).filter_by(dept_code=dept).first()
 
@@ -931,16 +984,17 @@ def dept_status(dept: str, db: Session = Depends(get_db),
     }
 
 
-def _assignment_category(subject_type, is_ge):
+def _assignment_category(subject_type, is_ge, subject_code=""):
     """Buckets an assignment into one of the three categories the Schedule
-    Report color-codes by: GE takes priority over subject_type (a GE
-    subject's own subject_type is usually just "Lecture" and isn't the
-    interesting distinction for that class)."""
+    Report color-codes by. PE/ROTC/NSTP is carved out of General Education
+    first since secretaries think of it as its own distinct kind of class,
+    not interchangeable with English/Math-style GE; everything else is
+    either Major (non-GE) or General Education."""
+    if (subject_code or "").strip().upper() in PE_CODES or (subject_code or "").strip().upper() in ROTC_NSTP_CODES:
+        return "PE/ROTC/NSTP"
     if is_ge:
         return "General Education"
-    if (subject_type or "").strip().lower() in ("laboratory", "lab"):
-        return "Laboratory"
-    return "Lecture"
+    return "Major"
 
 
 @router.get("/{dept}/schedule/runs")
@@ -965,13 +1019,14 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
             run_id=run.id, dept_code=dept).all()
         conflicts = db.query(ScheduleConflict).filter_by(
             run_id=run.id, dept_code=dept).all()
-        # This dept's GE-pool faculty may teach GE subjects for blocks that
-        # belong to OTHER departments — those rows carry a different
-        # dept_code, so they'd never show up in `assignments` above. Pull
-        # them separately, keyed by which department's GE roster the
-        # faculty actually came from, regardless of whose block it is.
-        ge_assignments = db.query(ScheduleAssignment).filter_by(
-            run_id=run.id, faculty_dept_code=dept, is_ge=True).all()
+        # This dept's own faculty can win a bid on ANY department's subject
+        # via plain specialization-tag overlap (no GE/own-pool distinction
+        # anymore) — those rows carry a different dept_code, so they'd never
+        # show up in `assignments` above. Pull them separately, keyed by the
+        # faculty's home department, regardless of whose block it is.
+        cross_dept_assignments = db.query(ScheduleAssignment).filter_by(
+            run_id=run.id, faculty_dept_code=dept).filter(
+            ScheduleAssignment.dept_code != dept).all()
         result.append({
             "run_id": run.id,
             "label": run.label,
@@ -984,11 +1039,11 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
                     "faculty": a.faculty_name,
                     "room": a.room_code or a.room_name,
                     "time": f"{a.time_day} {a.time_start}-{a.time_end}",
-                    "category": _assignment_category(a.subject_type, a.is_ge),
+                    "category": _assignment_category(a.subject_type, a.is_ge, a.subject_code),
                     "program": block_program_map.get(a.block_code) or a.block_code
                 } for a in assignments
             ],
-            "ge_assignments": [
+            "cross_dept_assignments": [
                 {
                     "block": a.block_code,
                     "subject": a.subject_code,
@@ -996,9 +1051,9 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
                     "room": a.room_code or a.room_name,
                     "time": f"{a.time_day} {a.time_start}-{a.time_end}",
                     "dept": a.dept_code,
-                    "category": _assignment_category(a.subject_type, a.is_ge),
+                    "category": _assignment_category(a.subject_type, a.is_ge, a.subject_code),
                     "program": block_program_map.get(a.block_code) or a.block_code
-                } for a in ge_assignments
+                } for a in cross_dept_assignments
             ],
             "conflicts": [
                 {
@@ -1084,10 +1139,19 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
     if not conflict:
         raise HTTPException(status_code=404, detail="Conflict not found")
 
-    # Already generated — return the cached result instead of spending
-    # another LLM call on the same conflict.
-    if conflict.resolutions:
-        return conflict.resolutions
+    # Already generated — reuse the cached STRATEGY text (title/description/
+    # trade_offs/confidence/action_type) instead of spending another LLM
+    # call on the same conflict. The concrete (faculty, room, time) attached
+    # to each option is a different matter: it was only ever a snapshot of
+    # what was free at generation time, and the schedule underneath it keeps
+    # moving (new runs, other conflicts getting Accepted, faculty/room edits)
+    # — returning that snapshot forever is exactly what let a secretary see
+    # a confidently-worded "Will assign" for a slot someone else already
+    # took. Every call below re-derives `candidate` fresh via the cheap,
+    # deterministic find_candidate_slot search (no LLM involved), so the
+    # expensive part stays cached while the part that actually goes stale
+    # never does.
+    result = conflict.resolutions
 
     subject_obj = schedule_apply.load_subject(db, dept, conflict.subject_code)
 
@@ -1103,21 +1167,21 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
             students=block_size if isinstance(block_size, int) else 0
         )
 
-    faculty_row = db.query(FacultyData).filter_by(dept_code=dept, pool="own").first()
-    ge_faculty_row = db.query(FacultyData).filter_by(dept_code=dept, pool="ge").first()
+    faculty_row = db.query(FacultyData).filter_by(dept_code=dept).first()
     rooms_row = db.query(RoomData).filter_by(dept_code=dept).first()
-    own_faculty_pool = rebuild_faculty(faculty_row.data if faculty_row else []) + \
-                        rebuild_faculty(ge_faculty_row.data if ge_faculty_row else [])
+    own_faculty_pool = rebuild_faculty(faculty_row.data if faculty_row else [])
     own_room_pool = rebuild_rooms(rooms_row.data if rooms_row else [])
-    faculty_by_dept = {dept: own_faculty_pool}
-    rooms_by_dept = {dept: own_room_pool}
 
-    resolver = ConflictResolutionAgent()
-    result = resolver.resolve(
-        {"block": conflict.block_code, "subject": conflict.subject_code, "reason": conflict.reason},
-        subject=subject_obj, block=block_obj,
-        faculty_by_dept=faculty_by_dept, rooms_by_dept=rooms_by_dept
-    )
+    if not result:
+        faculty_by_dept = {dept: own_faculty_pool}
+        rooms_by_dept = {dept: own_room_pool}
+
+        resolver = ConflictResolutionAgent()
+        result = resolver.resolve(
+            {"block": conflict.block_code, "subject": conflict.subject_code, "reason": conflict.reason},
+            subject=subject_obj, block=block_obj,
+            faculty_by_dept=faculty_by_dept, rooms_by_dept=rooms_by_dept
+        )
 
     # Each strategic option ("relax specialization", "try a cross-department
     # room", ...) is just text from the LLM/fallback — it never names a real
@@ -1127,6 +1191,13 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
     # just recording a note. Options where nothing fits are left without a
     # candidate — the UI disables Accept for those and points at Manual
     # Overdrive instead.
+    #
+    # Run unconditionally — even when `result`'s strategy text came from
+    # the cache above — against a freshly built `state` of what's actually
+    # busy right now. A candidate cached from an earlier call is only ever
+    # a snapshot of that moment; re-deriving it fresh on every call (cheap,
+    # deterministic, no LLM) means a slot someone else took in the
+    # meantime correctly disappears instead of being offered forever.
     if subject_obj and block_obj:
         state, _ = schedule_apply.build_state_from_run(db, conflict.run_id)
         all_rooms_pool = list(own_room_pool)
@@ -1146,10 +1217,10 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
             else:
                 faculty, room, t = None, None, None
 
-            if faculty and room and t:
-                opt["candidate"] = {
-                    "faculty": faculty.name, "room": room.name, "time": schedule_apply.format_time(t)
-                }
+            opt["candidate"] = (
+                {"faculty": faculty.name, "room": room.name, "time": schedule_apply.format_time(t)}
+                if (faculty and room and t) else None
+            )
 
     conflict.resolutions = result
     db.commit()

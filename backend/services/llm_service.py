@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # FOR AI CLASSIFICATION AND ENRICHMENT
-# client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+#client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
 # For Deterministic way, testing
 client = None

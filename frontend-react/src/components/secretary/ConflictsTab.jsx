@@ -103,10 +103,10 @@ export default function ConflictsTab({ dept }) {
   const conflicts = latestRun?.conflicts || []
 
   // The selected conflict's block, across both its own department's
-  // assignments and (if relevant) this dept's GE-pool assignments for
-  // other departments' blocks — whichever list actually has that block.
+  // assignments and (if relevant) this dept's faculty teaching for other
+  // departments' blocks — whichever list actually has that block.
   const blockSchedule = selectedConflict?.block
-    ? [...(latestRun?.assignments || []), ...(latestRun?.ge_assignments || [])]
+    ? [...(latestRun?.assignments || []), ...(latestRun?.cross_dept_assignments || [])]
         .filter(a => a.block === selectedConflict.block)
     : []
 

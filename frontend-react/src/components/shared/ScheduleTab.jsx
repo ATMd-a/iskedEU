@@ -7,7 +7,7 @@ import ScheduleReportView from './ScheduleReportView'
 // hands the data to the shared ScheduleReportView. The admin side (Reports
 // > Schedule in AdminDashboard.jsx) renders the same ScheduleReportView
 // directly, fed from its own all-departments data plus a department filter.
-function ScheduleTab({ dept, isGEProvider }) {
+function ScheduleTab({ dept }) {
   const [runs, setRuns] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -53,8 +53,7 @@ function ScheduleTab({ dept, isGEProvider }) {
     <ScheduleReportView
       subtitle={`${latestRun.semester} (Generated ${new Date(latestRun.created_at).toLocaleDateString()})`}
       assignments={latestRun.assignments || []}
-      geAssignments={latestRun.ge_assignments || []}
-      isGEProvider={isGEProvider}
+      crossDeptAssignments={latestRun.cross_dept_assignments || []}
       dept={dept}
       runId={latestRun.run_id}
     />

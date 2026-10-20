@@ -3,7 +3,7 @@ import API from '../../api'
 import { Plus, Download, Trash2, Search, X, Upload, Pencil } from 'lucide-react'
 import { exportToCsv } from '../../utils/exportCsv'
 
-export default function FacultyTab({ dept, isGEProvider }) {
+export default function FacultyTab({ dept }) {
   const [faculty, setFaculty] = useState([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
@@ -11,7 +11,6 @@ export default function FacultyTab({ dept, isGEProvider }) {
   const [showImportModal, setShowImportModal] = useState(false)
   const [showEditModal, setShowEditModal] = useState(false)
   const [editingFaculty, setEditingFaculty] = useState(null)
-  const [facultyView, setFacultyView] = useState('own') // 'own' | 'ge' — two separate rosters, never merged
   const fileInputRef = useRef(null)
 
   const emptyFacultyForm = { faculty_code: '', name: '', specialization: '', type: 'fulltime', max_load: '', assigned_subjects: '' }
@@ -35,7 +34,7 @@ export default function FacultyTab({ dept, isGEProvider }) {
   const fetchFaculty = async () => {
     try {
       setLoading(true)
-      const res = await API.get(`/dept/${dept}/faculty`, { params: { pool: facultyView } })
+      const res = await API.get(`/dept/${dept}/faculty`)
       setFaculty(res.data)
     } catch (err) {
       console.error("Failed to fetch faculty:", err)
@@ -46,7 +45,7 @@ export default function FacultyTab({ dept, isGEProvider }) {
 
   useEffect(() => {
     fetchFaculty()
-  }, [dept, facultyView])
+  }, [dept])
 
   const handleImportExcel = async (e) => {
     const file = e.target.files?.[0]
@@ -54,7 +53,6 @@ export default function FacultyTab({ dept, isGEProvider }) {
 
     const formDataUpload = new FormData()
     formDataUpload.append("file", file)
-    formDataUpload.append("pool", facultyView)
 
     try {
       await API.post(`/dept/${dept}/upload/faculty`, formDataUpload)
@@ -68,10 +66,9 @@ export default function FacultyTab({ dept, isGEProvider }) {
   }
 
   const handleDeleteAll = async () => {
-    const label = facultyView === 'ge' ? 'GE faculty' : 'department faculty'
-    if (!window.confirm(`Are you sure you want to delete all uploaded ${label}? This action cannot be undone.`)) return;
+    if (!window.confirm(`Are you sure you want to delete all uploaded department faculty? This action cannot be undone.`)) return;
     try {
-      await API.delete(`/dept/${dept}/faculty`, { params: { pool: facultyView } })
+      await API.delete(`/dept/${dept}/faculty`)
       fetchFaculty()
     } catch (err) {
       console.error("Failed to delete faculty:", err)
@@ -89,7 +86,7 @@ export default function FacultyTab({ dept, isGEProvider }) {
         type: formData.type,
         max_load: formData.max_load ? parseInt(formData.max_load, 10) : null,
         assigned_subjects: formData.assigned_subjects.split(',').map(s => s.trim()).filter(Boolean)
-      }, { params: { pool: facultyView } })
+      })
       setShowAddModal(false)
       setFormData(emptyFacultyForm)
       fetchFaculty()
@@ -120,7 +117,7 @@ export default function FacultyTab({ dept, isGEProvider }) {
         type: editFormData.type,
         max_load: editFormData.max_load ? parseInt(editFormData.max_load, 10) : null,
         assigned_subjects: editFormData.assigned_subjects.split(',').map(s => s.trim()).filter(Boolean)
-      }, { params: { pool: facultyView } })
+      })
       setShowEditModal(false)
       setEditingFaculty(null)
       fetchFaculty()
@@ -133,7 +130,7 @@ export default function FacultyTab({ dept, isGEProvider }) {
   const handleDeleteFaculty = async (f) => {
     if (!window.confirm(`Delete faculty "${f.name}"? This cannot be undone.`)) return;
     try {
-      await API.delete(`/dept/${dept}/faculty/${f.faculty_code}`, { params: { pool: facultyView } })
+      await API.delete(`/dept/${dept}/faculty/${f.faculty_code}`)
       fetchFaculty()
     } catch (err) {
       console.error("Failed to delete faculty:", err)
@@ -172,26 +169,10 @@ export default function FacultyTab({ dept, isGEProvider }) {
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-            {facultyView === 'ge' ? 'GE Faculty' : 'Department Faculty'}
-          </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            {facultyView === 'ge'
-              ? 'Faculty who teach GE/minor subjects across every department — kept separate from your own department faculty.'
-              : 'Manage your faculty here.'}
-          </p>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Department Faculty</h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your faculty here.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
-          {isGEProvider && (
-            <select
-              value={facultyView}
-              onChange={e => setFacultyView(e.target.value)}
-              className="text-sm font-medium border border-gray-300 dark:border-[#444] rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#1a1a1a] dark:text-gray-200"
-            >
-              <option value="own">My Department Faculty</option>
-              <option value="ge">GE Faculty</option>
-            </select>
-          )}
           <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
             <Download className="w-4 h-4" />
             Export
@@ -247,19 +228,21 @@ export default function FacultyTab({ dept, isGEProvider }) {
                 <th className="px-6 py-4 font-semibold tracking-wider">Specialization</th>
                 <th className="px-6 py-4 font-semibold tracking-wider">Status</th>
                 <th className="px-6 py-4 font-semibold tracking-wider">Type</th>
+                <th className="px-6 py-4 font-semibold tracking-wider">Cross-Department</th>
+                <th className="px-6 py-4 font-semibold tracking-wider">Load Status</th>
                 <th className="px-6 py-4 font-semibold tracking-wider text-center">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-[#333]">
               {loading ? (
                 <tr>
-                  <td colSpan="6" className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                  <td colSpan="8" className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
                     Loading faculty...
                   </td>
                 </tr>
               ) : filteredFaculty.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="px-6 py-12 text-center text-gray-500 dark:text-gray-400 bg-gray-50/50 dark:bg-[#1a1a1a]">
+                  <td colSpan="8" className="px-6 py-12 text-center text-gray-500 dark:text-gray-400 bg-gray-50/50 dark:bg-[#1a1a1a]">
                     No data found
                   </td>
                 </tr>
@@ -271,6 +254,30 @@ export default function FacultyTab({ dept, isGEProvider }) {
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{(d.specialization || []).join(', ')}</td>
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">Active</td>
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.type}</td>
+                    <td className="px-6 py-4">
+                      {d.cross_department ? (
+                        <span
+                          title={d.cross_department_with?.length ? `Also matches: ${d.cross_department_with.join(', ')}` : undefined}
+                          className="inline-flex items-center px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-full border text-indigo-600 bg-indigo-50 border-indigo-200 dark:bg-indigo-900/20 dark:border-indigo-800 dark:text-indigo-400"
+                        >
+                          Cross-Department
+                        </span>
+                      ) : (
+                        <span className="text-gray-300 dark:text-gray-600 text-xs">—</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-4">
+                      {d.type === 'Full-time' && d.current_load < 18 ? (
+                        <span
+                          title="Full-time faculty should carry at least 18 units"
+                          className="inline-flex items-center px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-full border text-amber-600 bg-amber-50 border-amber-200 dark:bg-amber-900/20 dark:border-amber-800 dark:text-amber-400"
+                        >
+                          Under 18 Units
+                        </span>
+                      ) : (
+                        <span className="text-gray-300 dark:text-gray-600 text-xs">—</span>
+                      )}
+                    </td>
                     <td className="px-6 py-4 flex justify-center gap-3">
                       <button onClick={() => openEditModal(d)} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition">
                         <Pencil className="w-4 h-4" />

@@ -97,7 +97,7 @@ class OrchestratorAgent:
             return {"brief": self._build_brief(subjects, faculty, rooms, blocks, curricula, semester)}
 
         def reflection_node(state):
-            return {"reflection": self.reflection_agent.review(result, conflicts, metrics)}
+            return {"reflection": self.reflection_agent.review(result, conflicts, metrics, faculty)}
 
         graph = StateGraph(_InsightState)
         graph.add_node("brief", brief_node)

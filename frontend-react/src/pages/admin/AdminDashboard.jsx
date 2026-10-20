@@ -11,7 +11,7 @@ import RoomTab from '../../components/secretary/RoomTab'
 import {
   RefreshCw, Play, Plus, Trash2, Users, Calendar,
   Home, Building, BookOpen, Layers, Clock, Settings, Moon, Sun, LogOut,
-  MessageSquare, ChevronRight, Menu, CheckCircle2, AlertCircle, Download, Search, Loader2, Sparkles
+  MessageSquare, ChevronRight, Menu, CheckCircle2, AlertCircle, Download, Search, Loader2
 } from 'lucide-react'
 
 // Plain-language translation of the scheduler's internal conflict reason
@@ -162,14 +162,6 @@ export default function AdminDashboard() {
       setMsg(`Pattern saved for ${dept}`)
       loadStatus()
     } catch { setMsg('Failed to save pattern') }
-  }
-
-  const saveGEProvider = async (dept, isGEProvider) => {
-    try {
-      await API.post(`/admin/dept/${dept}/ge_provider`, { is_ge_provider: isGEProvider })
-      setMsg(`${dept} ${isGEProvider ? 'is now' : 'is no longer'} a GE Faculty Provider`)
-      loadStatus()
-    } catch { setMsg('Failed to save GE Faculty Provider setting') }
   }
 
   const runSchedule = async (semester) => {
@@ -834,14 +826,6 @@ export default function AdminDashboard() {
                         </div>
                       </div>
 
-                      {d.ge_provider && (
-                        <div className="px-5 mb-4">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 px-2.5 py-1 rounded-full">
-                            <Sparkles className="w-3 h-3" /> Shares {d.ge_faculty ?? 0} faculty with every other department for shared subjects (English, Math, NSTP, etc.)
-                          </span>
-                        </div>
-                      )}
-
                       {/* Settings */}
                       <div className="mt-auto p-5 pt-4 border-t border-gray-100 dark:border-[#333] space-y-4 bg-gray-50/50 dark:bg-[#161616]">
                         <div>
@@ -855,26 +839,6 @@ export default function AdminDashboard() {
                             <option value="lecture_lab_split">Lecture/Lab Split — lecture and lab on separate days</option>
                           </select>
                         </div>
-
-                        <label className="flex items-start justify-between gap-3 cursor-pointer group">
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-gray-700 dark:text-gray-300">Provide shared GE faculty</div>
-                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-snug">
-                              Turn this on only for the one department whose teachers also cover shared subjects
-                              like English, Math, and NSTP for every other department's students.
-                            </p>
-                          </div>
-                          <span className="relative inline-flex items-center shrink-0 mt-0.5">
-                            <input
-                              type="checkbox"
-                              defaultChecked={d.ge_provider || false}
-                              onChange={e => saveGEProvider(dept, e.target.checked)}
-                              className="sr-only peer"
-                            />
-                            <span className="w-9 h-5 rounded-full bg-gray-300 dark:bg-[#444] peer-checked:bg-maroon-600 dark:peer-checked:bg-red-600 transition-colors" />
-                            <span className="absolute left-0.5 top-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-4" />
-                          </span>
-                        </label>
                       </div>
                     </div>
                   ))}
@@ -921,8 +885,6 @@ export default function AdminDashboard() {
                         <ScheduleReportView
                           subtitle={`${scheduleData.label} · ${filteredAssignments.length} assignments · ${filteredConflicts.length} conflicts`}
                           assignments={filteredAssignments}
-                          geAssignments={[]}
-                          isGEProvider={false}
                           dept={scheduleDeptFilter === 'ALL' ? null : scheduleDeptFilter}
                           runId={scheduleData.run_id}
                           extraFilter={deptDropdown}

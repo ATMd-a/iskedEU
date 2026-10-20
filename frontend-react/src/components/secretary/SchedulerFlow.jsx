@@ -20,7 +20,7 @@ const STEPS = [
   { id: 4, label: 'Review', icon: CheckCircle },
 ]
 
-export default function SchedulerFlow({ dept, isGEProvider }) {
+export default function SchedulerFlow({ dept }) {
   const [currentStep, setCurrentStep] = useState(0)
 
   // --- Ready / waiting-for-admin state ---
@@ -63,7 +63,6 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
   const [facultyLoading, setFacultyLoading] = useState(false)
   const [selectedFacultyType, setSelectedFacultyType] = useState('All')
   const [showFacultyUpload, setShowFacultyUpload] = useState(false)
-  const [facultyUploadPool, setFacultyUploadPool] = useState('own') // 'own' | 'ge' — which tab is active in the Load modal
   const facultyFileRef = useRef(null)
   const [facultyPage, setFacultyPage] = useState(1)
   const facultyRowsPerPage = 8
@@ -274,11 +273,10 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
     if (!file) return
     const form = new FormData()
     form.append('file', file)
-    form.append('pool', facultyUploadPool)
     try {
       await API.post(`/dept/${dept}/upload/faculty`, form)
       setShowFacultyUpload(false)
-      if (facultyUploadPool === 'own') fetchFaculty()
+      fetchFaculty()
     } catch { alert('Failed to upload faculty') }
     if (facultyFileRef.current) facultyFileRef.current.value = ''
   }
@@ -917,7 +915,7 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
 
                 <div className="flex gap-2 mb-6">
                   <button
-                    onClick={() => { setFacultyUploadPool('own'); setShowFacultyUpload(true) }}
+                    onClick={() => setShowFacultyUpload(true)}
                     className="flex-1 flex items-center justify-center gap-2 bg-maroon-800 hover:bg-maroon-900 text-white py-3 rounded-lg font-bold transition-colors"
                   >
                     <UploadCloud className="w-4 h-4" /> Load Data
@@ -1342,32 +1340,10 @@ export default function SchedulerFlow({ dept, isGEProvider }) {
               <button onClick={() => setShowFacultyUpload(false)} className="px-5 py-2 border border-red-200 text-maroon-800 dark:border-red-900 dark:text-red-400 rounded-lg font-bold hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-sm">Close</button>
             </div>
             <div className="p-6">
-              {isGEProvider && (
-                <div className="flex gap-1 mb-5 bg-gray-100 dark:bg-[#222] p-1 rounded-lg w-fit">
-                  <button
-                    onClick={() => setFacultyUploadPool('own')}
-                    className={`px-4 py-2 rounded-md text-sm font-bold transition ${
-                      facultyUploadPool === 'own' ? 'bg-white dark:bg-[#1a1a1a] text-maroon-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-                    }`}
-                  >
-                    Default
-                  </button>
-                  <button
-                    onClick={() => setFacultyUploadPool('ge')}
-                    className={`px-4 py-2 rounded-md text-sm font-bold transition ${
-                      facultyUploadPool === 'ge' ? 'bg-white dark:bg-[#1a1a1a] text-maroon-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-                    }`}
-                  >
-                    GE Faculty
-                  </button>
-                </div>
-              )}
               <div className="border-2 border-dashed border-red-300 dark:border-red-900/50 rounded-2xl p-10 flex flex-col items-center bg-red-50/50 dark:bg-red-900/5 mb-6">
                 <UploadCloud className="w-10 h-10 text-maroon-800 mb-3" />
                 <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1">Click to Upload</h3>
-                <p className="text-sm text-gray-500 mb-4">
-                  {isGEProvider && facultyUploadPool === 'ge' ? 'GE Faculty — Excel file (.xlsx)' : 'Excel file (.xlsx)'}
-                </p>
+                <p className="text-sm text-gray-500 mb-4">Excel file (.xlsx)</p>
                 <input type="file" accept=".xlsx" className="hidden" ref={facultyFileRef} onChange={handleFacultyUpload} />
                 <button onClick={() => facultyFileRef.current?.click()}
                   className="bg-maroon-800 hover:bg-maroon-900 text-white px-6 py-2.5 rounded-lg font-bold shadow-sm transition">

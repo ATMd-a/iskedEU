@@ -133,9 +133,17 @@ class CSP:
                     if DEBUG: print("FAIL: specialization")
                     return False, "faculty-subject mismatch"
 
-        # 2. faculty availability (range check)
-        if f.availability and not _avail_covers_slot(f.availability, t):
-            return False, "faculty unavailable"
+        # 2. faculty availability (range check) -- skipped for NROTC/NSTP,
+        # same reasoning as the double-booking bypasses below: the real
+        # faculty data in this system was entered as Monday-Friday teaching
+        # availability, which was never meant to describe a mandated
+        # Saturday ROTC/NSTP formation. Treated as a separate institutional
+        # commitment a qualified specialist is drafted for regardless of
+        # their declared weekday calendar, not a slot they need to have
+        # personally cleared.
+        if s.code not in ROTC_NSTP_CODES:
+            if f.availability and not _avail_covers_slot(f.availability, t):
+                return False, "faculty unavailable"
 
         # 3. overload
         if f.current_load + s.units > f.max_load:

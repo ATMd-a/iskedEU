@@ -56,4 +56,49 @@ git add .
 git commit -m "describe what you changed"
 git push
 
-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
+
+
+
+A) Local dev (what's already running — no change)
+Nothing new here, this still just works:
+
+
+docker compose up -d
+Live reload, bind-mounted backend, all ports open on your machine. This is what you've been using all session.
+
+B) Running the production setup for real
+Step 1 — Where will this actually run?
+Production should run on a separate machine (a university-provided server/VM), not your personal dev machine — that's what makes this simple: that server gets its own fresh .env, with no conflict with your local dev .env at all.
+
+Step 2 — On that server, clone/copy the repo, then create its .env (copy your current .env as a starting point, then change these specific values):
+
+
+SECRET_KEY=<generate a real random one — see command below>
+DATABASE_URL=postgresql://iskedeu:<a-real-password>@db:5432/iskedeu_db
+FRONTEND_ORIGIN=https://<the real domain this will be served from>
+Generate a strong random secret:
+
+
+python3 -c "import secrets; print(secrets.token_hex(32))"
+Also update docker-compose.yml's db and pgadmin service passwords (POSTGRES_PASSWORD, PGADMIN_DEFAULT_PASSWORD) to match — these aren't read from .env currently, they're set directly in the compose file.
+
+⚠️ Do this before the first up on that server — Postgres only applies POSTGRES_PASSWORD the first time it initializes an empty data volume. If you start it once with the placeholder password and change it after, the database won't accept the new password without extra steps.
+
+Step 3 — Build and start the production stack:
+
+
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+That's the whole command — it layers the prod overlay (no --reload, 4 workers, db/pgadmin/backend bound to localhost-only) on top of the base file.
+
+Step 4 — Verify it's actually up correctly:
+
+
+docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
+docker compose -f docker-compose.yml -f docker-compose.prod.yml logs backend --tail 30
+Look for Application startup complete with no --reload/watcher lines, and confirm 4 worker processes started (you'll see multiple Started server process [pid] lines).
+
+Step 5 — The one thing still unresolved: HTTPS.
+This is the actual blocker to calling it fully done — and it depends on where that server sits:
+
+If the university puts this behind their own reverse proxy/load balancer that already handles HTTPS → you're done, the frontend container can keep speaking plain HTTP to it.
+If this runs on a VM with its own public IP and no proxy in front of it → it still needs a real certificate (e.g., Certbot) added in front of the frontend container's port 80.

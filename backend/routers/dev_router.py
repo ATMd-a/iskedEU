@@ -34,8 +34,6 @@ File naming rule inside each department folder:
     "Upload Subjects" file)
 """
 
-import re
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from pathlib import Path
@@ -109,17 +107,6 @@ def _replace_block_rows(db: Session, dept_code: str, rows):
     else:
         db.add(BlockData(dept_code=dept_code, data=rows))
     db.commit()
-
-
-def _faculty_pool_for_filename(name_upper: str) -> str:
-    """
-    A *FACULTY*.xlsx file whose name also has a standalone "GE" token (e.g.
-    "CAS-GE-FACULTY.xlsx") is that department's separate GE/minor-subject
-    roster, kept apart from their regular "own" roster ("CAS-FACULTY.xlsx").
-    Token-based so this doesn't false-match "GE" inside words like COLLEGE.
-    """
-    tokens = re.split(r"[^A-Z0-9]+", name_upper)
-    return "ge" if "GE" in tokens else "own"
 
 
 @router.get("/scan")
@@ -239,29 +226,28 @@ def seed_faculty_rooms(db: Session = Depends(get_db), current_user: User = Depen
             results[code] = {"status": "skipped", "reason": "no folder found"}
             continue
 
-        dept_result = {"faculty_count": None, "ge_faculty_count": None, "room_count": None}
+        dept_result = {"faculty_count": None, "room_count": None}
         changed = False
 
         for f in sorted(folder.glob("*.xlsx")):
             name_upper = f.name.upper()
 
             if "FACULTY" in name_upper:
-                pool = _faculty_pool_for_filename(name_upper)
                 faculty = load_faculty_from_excel(str(f))
                 faculty_json = [asdict(x) for x in faculty]
-                row = db.query(FacultyData).filter_by(dept_code=code, pool=pool).first()
+                row = db.query(FacultyData).filter_by(dept_code=code).first()
                 if row:
                     row.data = faculty_json
                 else:
-                    row = FacultyData(dept_code=code, pool=pool, data=faculty_json)
+                    row = FacultyData(dept_code=code, data=faculty_json)
                     db.add(row)
                 # Flush (not commit) so a second FACULTY file for the same
-                # dept+pool in this same loop sees the row just added above
+                # dept in this same loop sees the row just added above
                 # instead of racing it into a duplicate-key insert — with
                 # autoflush=False (database.py) the query above wouldn't
                 # otherwise see this uncommitted row.
                 db.flush()
-                dept_result["ge_faculty_count" if pool == "ge" else "faculty_count"] = len(faculty)
+                dept_result["faculty_count"] = len(faculty)
                 changed = True
 
             elif "ROOM" in name_upper:
@@ -336,24 +322,20 @@ def seed_ccms_blocks(db: Session = Depends(get_db), current_user: User = Depends
             programs_loaded.append(program)
     db.commit()
 
-    faculty_count, ge_faculty_count, room_count = None, None, None
+    faculty_count, room_count = None, None
     for f in sorted(folder.glob("*.xlsx")):
         name_upper = f.name.upper()
 
         if "FACULTY" in name_upper:
-            pool = _faculty_pool_for_filename(name_upper)
             faculty = load_faculty_from_excel(str(f))
             faculty_json = [asdict(x) for x in faculty]
-            row = db.query(FacultyData).filter_by(dept_code=code, pool=pool).first()
+            row = db.query(FacultyData).filter_by(dept_code=code).first()
             if row:
                 row.data = faculty_json
             else:
-                db.add(FacultyData(dept_code=code, pool=pool, data=faculty_json))
+                db.add(FacultyData(dept_code=code, data=faculty_json))
             db.flush()  # see comment in seed_faculty_rooms — avoids a duplicate-key race within this same loop
-            if pool == "ge":
-                ge_faculty_count = len(faculty)
-            else:
-                faculty_count = len(faculty)
+            faculty_count = len(faculty)
 
         elif "ROOM" in name_upper:
             rooms = load_rooms_from_excel(str(f))
@@ -387,11 +369,10 @@ def seed_ccms_blocks(db: Session = Depends(get_db), current_user: User = Depends
             block_summary.setdefault(p.program_code, {})[y] = count
     _replace_block_rows(db, code, _default_block_rows(program_year_counts, SEMESTER))
 
-    # Don't mark Ready if CCMS still has no OWN faculty at all (no file in
-    # this run AND none already in the DB) — that's exactly what produces a
-    # wall of NO_BIDS conflicts with no obvious cause. A GE-only roster
-    # doesn't count — CCMS needs its own major-subject faculty to be ready.
-    existing_faculty = db.query(FacultyData).filter_by(dept_code=code, pool="own").first()
+    # Don't mark Ready if CCMS still has no faculty at all (no file in this
+    # run AND none already in the DB) — that's exactly what produces a wall
+    # of NO_BIDS conflicts with no obvious cause.
+    existing_faculty = db.query(FacultyData).filter_by(dept_code=code).first()
     if not existing_faculty or not existing_faculty.data:
         raise HTTPException(
             status_code=400,
@@ -412,7 +393,6 @@ def seed_ccms_blocks(db: Session = Depends(get_db), current_user: User = Depends
         "programs_loaded": programs_loaded,
         "subject_count": total_subjects,
         "faculty_count": faculty_count,
-        "ge_faculty_count": ge_faculty_count,
         "room_count": room_count,
         "target_total_blocks": TOTAL_BLOCKS,
         "actual_total_blocks": sum(v for counts in block_summary.values() for v in counts.values()),
@@ -437,7 +417,7 @@ def mark_all_ready(db: Session = Depends(get_db), current_user: User = Depends(r
             results[code] = {"status": "skipped", "reason": "no programs uploaded yet"}
             continue
 
-        faculty_row = db.query(FacultyData).filter_by(dept_code=code, pool="own").first()
+        faculty_row = db.query(FacultyData).filter_by(dept_code=code).first()
         if not faculty_row or not faculty_row.data:
             results[code] = {"status": "skipped", "reason": "no faculty uploaded yet"}
             continue
