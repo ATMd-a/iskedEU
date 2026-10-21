@@ -1172,6 +1172,15 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
     own_faculty_pool = rebuild_faculty(faculty_row.data if faculty_row else [])
     own_room_pool = rebuild_rooms(rooms_row.data if rooms_row else [])
 
+    # Every OTHER department's faculty pool, kept separate from own_faculty_pool
+    # -- this is what lets the agent's list_cross_dept_faculty tool (and the
+    # candidate-attachment step below) propose a specific named faculty
+    # member from a different department, for the "room free, no own
+    # faculty" case.
+    other_depts_faculty_pool = []
+    for f_row in db.query(FacultyData).filter(FacultyData.dept_code != dept).all():
+        other_depts_faculty_pool.extend(rebuild_faculty(f_row.data or []))
+
     if not result:
         faculty_by_dept = {dept: own_faculty_pool}
         rooms_by_dept = {dept: own_room_pool}
@@ -1180,7 +1189,8 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
         result = resolver.resolve(
             {"block": conflict.block_code, "subject": conflict.subject_code, "reason": conflict.reason},
             subject=subject_obj, block=block_obj,
-            faculty_by_dept=faculty_by_dept, rooms_by_dept=rooms_by_dept
+            faculty_by_dept=faculty_by_dept, rooms_by_dept=rooms_by_dept,
+            other_depts_faculty_pool=other_depts_faculty_pool
         )
 
     # Each strategic option ("relax specialization", "try a cross-department
@@ -1214,6 +1224,10 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
                 faculty, room, t = schedule_apply.find_candidate_slot(
                     subject_obj, block_obj, own_faculty_pool, all_rooms_pool, state, relax_specialization=False
                 )
+            elif action == "cross_dept_faculty":
+                faculty, room, t = schedule_apply.find_candidate_slot(
+                    subject_obj, block_obj, other_depts_faculty_pool, own_room_pool, state, relax_specialization=False
+                )
             else:
                 faculty, room, t = None, None, None
 
@@ -1221,6 +1235,12 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
                 {"faculty": faculty.name, "room": room.name, "time": schedule_apply.format_time(t)}
                 if (faculty and room and t) else None
             )
+            # The one explicit, mechanical safeguard behind "borrowing a
+            # faculty member from another department always needs a
+            # secretary's sign-off" — Auto-Resolve checks this flag rather
+            # than relying solely on the agent remembering to never put
+            # this option in a position it would get auto-applied from.
+            opt["requires_secretary_approval"] = (action == "cross_dept_faculty")
 
     conflict.resolutions = result
     db.commit()

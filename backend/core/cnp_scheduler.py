@@ -107,6 +107,33 @@ def is_ge_subject(subject):
     return (subject.priority or "").strip().lower() == "ge"
 
 
+# OJT/internship/practicum/apprenticeship-style subjects happen off-campus
+# (a workplace, a ship, a field site), never in a department's own
+# classrooms -- requires_scheduling=False is supposed to be set per-subject
+# for exactly these, but that's a per-row Excel flag a real upload can get
+# wrong (confirmed this session: AACE1A1/AACE1B1 "Art Apprenticeship",
+# SBT412 "Apprenticeship/Shipboard Training" all had it left True, and kept
+# generating permanent, unfixable conflicts run after run). Rather than
+# trust the flag alone, also recognize the real-world keyword patterns
+# this project's actual subject data uses for this category, so a future
+# row with the same mistake is caught automatically instead of silently
+# scheduling something that was never supposed to need a room at all.
+_OFF_CAMPUS_NAME_KEYWORDS = (
+    "ojt", "on-the-job", "on the job", "on-job-training",
+    "internship", "intern ", "apprenticeship", "practicum",
+    "field study", "fieldwork", "shipboard training",
+)
+
+
+def _is_off_campus_by_name(name):
+    lowered = (name or "").strip().lower()
+    return any(kw in lowered for kw in _OFF_CAMPUS_NAME_KEYWORDS)
+
+
+def _subject_requires_scheduling(subject):
+    return subject.requires_scheduling and not _is_off_campus_by_name(subject.name)
+
+
 # Subjects with their own hardcoded day rule (ROTC/NSTP's fixed Saturday
 # slot, PE's once-a-week weekday rule, any 1-unit subject's once-a-week
 # weekday rule) don't participate in the GE-day/Major-day split below --
@@ -123,7 +150,7 @@ def _block_day_preference(block_subjects):
     only one of the two categories (all-GE, or no GE at all) gets no
     preference here, i.e. full freedom across MW/TTH/F as before.
     """
-    clusterable = [s for s in block_subjects if s.requires_scheduling and not _is_day_cluster_exempt(s)]
+    clusterable = [s for s in block_subjects if _subject_requires_scheduling(s) and not _is_day_cluster_exempt(s)]
     has_ge = any(is_ge_subject(s) for s in clusterable)
     has_major = any(not is_ge_subject(s) for s in clusterable)
     if has_ge and has_major:
@@ -608,7 +635,7 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
         ordered_faculty, ordered_rooms = ctx["ordered_faculty"], ctx["ordered_rooms"]
         subject_dept, dept_cfg, pattern = ctx["subject_dept"], ctx["dept_cfg"], ctx["pattern"]
 
-        if not subject.requires_scheduling:
+        if not _subject_requires_scheduling(subject):
             # OJT, internships, practicums, field study — these don't
             # happen in a department's own classrooms, so there's
             # nothing to search a room/faculty/timeslot for. Skipped

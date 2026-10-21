@@ -36,6 +36,16 @@ def _tool_list_rooms(action_input, ctx):
     return matches[:10] if matches else ["No rooms in this department's pool match those tags/capacity."]
 
 
+def _tool_list_cross_dept_faculty(action_input, ctx):
+    tags = set(t.strip().lower() for t in action_input.get("specialization_tags", []) or [])
+    matches = []
+    for f in ctx["other_depts_faculty_pool"]:
+        f_set = set(x.lower() for x in to_tag_list(f.specialization))
+        if not tags or f_set & tags:
+            matches.append(f"{f.name} [dept={f.dept_code}] [{','.join(f.specialization)}] load={f.current_load}/{f.max_load}")
+    return matches[:10] if matches else ["No faculty in any OTHER department match those specialization tags."]
+
+
 def _tool_check_faculty_load(action_input, ctx):
     name = (action_input.get("faculty_name") or "").strip().lower()
     for f in ctx["faculty_pool"]:
@@ -65,6 +75,11 @@ TOOLS = {
         "schema": '{"room_tags": [str, ...], "min_capacity": int}',
         "description": "Search this department's real room pool for rooms matching the given tags and minimum capacity.",
     },
+    "list_cross_dept_faculty": {
+        "fn": _tool_list_cross_dept_faculty,
+        "schema": '{"specialization_tags": [str, ...]}',
+        "description": "Search every OTHER department's real faculty pool (not this one) for anyone matching the given specialization tags — use this specifically when this department has a free room but no qualified faculty of its own.",
+    },
     "check_faculty_load": {
         "fn": _tool_check_faculty_load,
         "schema": '{"faculty_name": str}',
@@ -84,6 +99,7 @@ class ReactState(TypedDict):
     block: Any
     faculty_pool: list
     room_pool: list
+    other_depts_faculty_pool: list
     scratchpad: List[Dict[str, Any]]
     steps_taken: int
     result: Optional[dict]
@@ -104,30 +120,50 @@ class ReactState(TypedDict):
 # while making the machine-actionable field something the rest of the
 # system can actually execute.
 _ACTION_TYPE_GUIDANCE = (
-    "Every option's action_type MUST be exactly one of these three values — never invent "
+    "Every option's action_type MUST be exactly one of these four values — never invent "
     "your own:\n"
     '- "relax_specialization": propose allowing a partially-matching faculty member to bid, '
     "searched only within this department's own rooms.\n"
     '- "cross_dept_room": propose keeping the normal specialization requirement but searching '
     "every other department's rooms too.\n"
+    '- "cross_dept_faculty": propose a specific named faculty member from a DIFFERENT department '
+    "(found via the list_cross_dept_faculty tool — never invent one), keeping this department's "
+    "own rooms. Use this specifically when this department has a free room but no qualified "
+    "faculty of its own. IMPORTANT: this option is never auto-applied by Auto-Resolve no matter "
+    "where it appears in your list — it always waits for a secretary to manually review and "
+    "approve it, since it means borrowing a person from another department. That is exactly why "
+    "it should still be your clearest, most complete option (named faculty, real room) rather "
+    "than hedging with a vaguer manual_review — a secretary reviewing it benefits from your full "
+    "reasoning, even though the system itself won't apply it automatically.\n"
     '- "manual_review": no automatic fix applies — escalate to the secretary.\n'
     "Name the specific real faculty/room you found via a tool in the option's title or "
     "description text (e.g. \"Schedule with Prof CBA8\") — action_type only tells the system "
     "which search strategy to re-run to find a guaranteed-valid slot; it is not applied verbatim.\n\n"
+    "Order matters: Auto-Resolve takes your FIRST option and applies it automatically if it has "
+    "a real candidate and isn't cross_dept_faculty. Put whichever option is genuinely your best, "
+    "most-intended fix first — don't bury a working relax_specialization/cross_dept_room behind a "
+    "weaker one, and don't let an untested idea outrank one you actually verified via a tool.\n\n"
     "Only propose an action_type that can STRUCTURALLY fix THIS conflict's own reason "
     "(given above as 'reason=...') — picking one that cannot is a wasted, misleading option:\n"
     '- reason=NO_VALID_SLOT (every room/timeslot already taken in this department): only '
     '"cross_dept_room" can help, since it searches a DIFFERENT room pool (other departments). '
-    '"relax_specialization" searches the exact same already-exhausted rooms and will never '
-    "find anything here, no matter which faculty you name — do not propose it for this reason.\n"
-    '- reason=NO_BIDS (nobody anywhere has a matching specialization): only '
-    '"relax_specialization" can help, since it is the one that drops the specialization '
-    'requirement; "cross_dept_room" still requires a normal specialization match and will '
-    "find nobody either — do not propose it for this reason.\n"
+    'Both "relax_specialization" AND "cross_dept_faculty" search this exact same '
+    "already-exhausted room pool and will never find anything here, no matter which faculty "
+    "you name — do not propose either of them for this reason, even if the room_tags look "
+    "like a plausible fit. list_cross_dept_faculty is a TOOL you can call, never a value to "
+    'put in "action" directly.\n'
+    '- reason=NO_BIDS (nobody anywhere in THIS department has a matching specialization): if the '
+    "subject's priority is Major and this department has a free room, check "
+    '"list_cross_dept_faculty" and propose "cross_dept_faculty" if it finds someone. Otherwise '
+    '"relax_specialization" is the one that can still help, since it drops the specialization '
+    'requirement; "cross_dept_room" still requires a normal specialization match within this '
+    "department's own faculty and will find nobody either — do not propose it for this reason.\n"
     '- reason=NO_FACULTY_AVAILABLE (a qualified faculty exists but none were free at any valid '
     'slot): either "relax_specialization" (bring in a different, currently-free faculty member) '
     'or "cross_dept_room" (a different room can open a different valid timeslot) may genuinely '
-    "help — use whichever your tool lookups actually support.\n"
+    "help — use whichever your tool lookups actually support. If this department has a free room "
+    "but truly no faculty of its own at all, and the subject is Major, consider "
+    '"cross_dept_faculty" too.\n'
     "If nothing you found via a tool actually resolves the conflict, say so honestly and use "
     '"manual_review" instead of forcing a strategy you already know cannot work.'
 )
@@ -231,7 +267,10 @@ def _reason_node(state: ReactState) -> ReactState:
     if not spec:
         observation = f"Unknown tool '{action}' — choose one of: {', '.join(TOOLS)}"
     else:
-        ctx = {"faculty_pool": state["faculty_pool"], "room_pool": state["room_pool"], "conflict": conflict}
+        ctx = {
+            "faculty_pool": state["faculty_pool"], "room_pool": state["room_pool"],
+            "other_depts_faculty_pool": state["other_depts_faculty_pool"], "conflict": conflict
+        }
         observation = "; ".join(spec["fn"](action_input, ctx))
 
     state["scratchpad"].append({
@@ -293,7 +332,8 @@ class ConflictResolutionAgent:
     dept_router.py's resolve_ai endpoint.
     """
 
-    def resolve(self, conflict, subject=None, block=None, faculty_by_dept=None, rooms_by_dept=None):
+    def resolve(self, conflict, subject=None, block=None, faculty_by_dept=None, rooms_by_dept=None,
+                other_depts_faculty_pool=None):
         dept = block.dept_code if block else None
         faculty_pool = (faculty_by_dept or {}).get(dept, [])
         room_pool = (rooms_by_dept or {}).get(dept, [])
@@ -304,6 +344,7 @@ class ConflictResolutionAgent:
             "block": block,
             "faculty_pool": faculty_pool,
             "room_pool": room_pool,
+            "other_depts_faculty_pool": other_depts_faculty_pool or [],
             "scratchpad": [],
             "steps_taken": 0,
             "result": None,

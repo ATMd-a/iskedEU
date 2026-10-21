@@ -462,5 +462,257 @@
     "resolved_by": "cihtm",
     "outcome": "rejected",
     "timestamp": 1792483003.5432744
+  },
+  {
+    "block_code": "BSTM-3A",
+    "subject_code": "ITM104",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for ITM104",
+      "faculty": "Prof CIHTM1",
+      "room": "CIHTM Room 101",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "cihtm",
+    "outcome": "rejected",
+    "timestamp": 1792484011.070569
+  },
+  {
+    "block_code": "BSTM-3A",
+    "subject_code": "ITM106",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department Room Search",
+      "faculty": "Prof CIHTM1",
+      "room": "CIHTM Room 101",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "cihtm",
+    "outcome": "rejected",
+    "timestamp": 1792484011.2155895
+  },
+  {
+    "block_code": "BSTM-4A",
+    "subject_code": "ITM113",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for ITM113",
+      "faculty": "Prof CIHTM1",
+      "room": "CIHTM Room 101",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "cihtm",
+    "outcome": "rejected",
+    "timestamp": 1792484011.4635012
+  },
+  {
+    "block_code": "BSIT-WMA-3A",
+    "subject_code": "CSDB101",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for CSDB101",
+      "faculty": "Prof CCMS3",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1792484386.116799
+  },
+  {
+    "block_code": "BSIT-WMA-3A",
+    "subject_code": "CSIAS101",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Schedule in Cisco and Huawei Lab",
+      "faculty": "Prof CCMS3",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 09:00-10:30"
+    },
+    "resolved_by": "ccms",
+    "outcome": "rejected",
+    "timestamp": 1792484394.5072806
+  },
+  {
+    "block_code": "BSIT-WMA-3A",
+    "subject_code": "ITELE101",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for ITELE101",
+      "faculty": "Prof CCMS1",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 09:00-10:30"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1792484399.6837385
+  },
+  {
+    "block_code": "BSIT-WMA-3A",
+    "subject_code": "ITELE102",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for ITELE102",
+      "faculty": "Prof CCMS3",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 10:30-12:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "rejected",
+    "timestamp": 1792484404.1678782
+  },
+  {
+    "block_code": "BSIT-WMA-3A",
+    "subject_code": "ITWM101",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Use Digital Animation & Game Development Lab",
+      "faculty": "Prof CCMS3",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 10:30-12:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "rejected",
+    "timestamp": 1792484413.3837316
+  },
+  {
+    "block_code": "BSIT-WMA-4A",
+    "subject_code": "CSCAP102",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for CSCAP102",
+      "faculty": "Prof CCMS4",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 07:30-09:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1792484420.8126614
+  },
+  {
+    "block_code": "BSIT-WMA-4A",
+    "subject_code": "ITWM105",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Schedule in Digital Animation & Game Development Lab",
+      "faculty": "Prof CCMS1",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 09:00-10:30"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1792484436.881943
+  },
+  {
+    "block_code": "BSIT-WMA-4A",
+    "subject_code": "ITWM106",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Schedule in Digital Animation & Game Development Lab",
+      "faculty": "Prof CCMS1",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 10:30-12:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "rejected",
+    "timestamp": 1792484441.230637
+  },
+  {
+    "block_code": "BSIT-WMA-4A",
+    "subject_code": "ITWM104",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for ITWM104",
+      "faculty": "Prof CCMS1",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 10:30-12:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "rejected",
+    "timestamp": 1792484448.6292868
+  },
+  {
+    "block_code": "BSIT-WMA-3A",
+    "subject_code": "CSIAS101",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Schedule in Cisco and Huawei Lab",
+      "faculty": "Prof CCMS3",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 10:30-12:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "rejected",
+    "timestamp": 1792484527.6834178
+  },
+  {
+    "block_code": "BSIT-WMA-3A",
+    "subject_code": "ITELE102",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for ITELE102",
+      "faculty": "Prof CCMS3",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 10:30-12:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "rejected",
+    "timestamp": 1792484528.1347644
+  },
+  {
+    "block_code": "BSIT-WMA-3A",
+    "subject_code": "ITWM101",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Use Digital Animation & Game Development Lab",
+      "faculty": "Prof CCMS3",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 10:30-12:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "rejected",
+    "timestamp": 1792484528.883676
+  },
+  {
+    "block_code": "BSIT-WMA-4A",
+    "subject_code": "ITWM106",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Schedule in Digital Animation & Game Development Lab",
+      "faculty": "Prof CCMS1",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 10:30-12:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "rejected",
+    "timestamp": 1792484529.471301
+  },
+  {
+    "block_code": "BSIT-WMA-4A",
+    "subject_code": "ITWM104",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Cross-department room search for ITWM104",
+      "faculty": "Prof CCMS1",
+      "room": "Digital Animation & Game Development Lab",
+      "time": "MW 10:30-12:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "rejected",
+    "timestamp": 1792484529.733303
+  },
+  {
+    "block_code": "BSED-EN-3A",
+    "subject_code": "EN13",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Allow cross-department room",
+      "faculty": "Prof CED1",
+      "room": "CAFA-Rm103",
+      "time": "MW 18:00-19:30"
+    },
+    "resolved_by": "admin",
+    "outcome": "applied",
+    "timestamp": 1792548948.8804293
   }
 ]

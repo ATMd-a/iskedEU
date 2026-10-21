@@ -2,26 +2,33 @@ import { useState, useEffect, useRef } from 'react'
 import API from '../../api'
 import { AlertTriangle, ChevronRight, MessageSquare, Check, RotateCw, AlertCircle, Ban } from 'lucide-react'
 
-// Only options with a non-null candidate are mechanically appliable at all —
-// action_type/confidence say nothing about that by themselves (a fallback
-// "manual_review" option can carry confidence: "high" with no candidate).
-// Among candidate-bearing options, confidence is the only real ranking
-// signal the LLM gives us, so that's what picks the "best" one to auto-apply.
-const CONFIDENCE_RANK = { high: 3, medium: 2, low: 1 }
-
+// Auto-Resolve trusts the agent's own ordering rather than re-ranking across
+// every option itself — the agent already reasons about which fix actually
+// applies to this specific conflict (see conflict_resolution_agent.py's
+// _ACTION_TYPE_GUIDANCE, which explicitly tells it to put its best, most-
+// intended fix first since this is exactly what reads it). So: take
+// options[0]. The one thing never trusted to the agent's ordering alone is
+// requires_secretary_approval (set server-side, not by the LLM) — a
+// cross_dept_faculty option means borrowing a person from another
+// department, which always needs a secretary's sign-off no matter where it
+// lands in the list, so it's never returned here even if it's first.
 function pickBestCandidateOption(options) {
-  let best = null
-  let bestRank = -1
-  for (const opt of options || []) {
-    const c = opt.candidate
-    if (!c || !c.faculty || !c.room || !c.time) continue
-    const rank = CONFIDENCE_RANK[opt.confidence] ?? 0
-    if (rank > bestRank) {
-      best = opt
-      bestRank = rank
-    }
-  }
-  return best
+  const first = (options || [])[0]
+  if (!first) return null
+  const c = first.candidate
+  if (!c || !c.faculty || !c.room || !c.time) return null
+  if (first.requires_secretary_approval) return null
+  return first
+}
+
+// A requires_secretary_approval option sitting in options[0] with a real
+// candidate is a genuine answer, just gated — distinct from "the agent
+// found nothing," so Auto-Resolve's log should say which happened.
+function pendingApprovalOption(options) {
+  const first = (options || [])[0]
+  if (!first || !first.requires_secretary_approval) return null
+  const c = first.candidate
+  return (c && c.faculty && c.room && c.time) ? first : null
 }
 
 // Same fixed weekly pattern the scheduler itself uses (core/cnp_scheduler.py's
@@ -169,13 +176,22 @@ export default function ConflictsTab({ dept }) {
   }
 
   // AI suggestions are generated on demand, not eagerly for every conflict
-  // during scheduling (that would mean hundreds of LLM calls up front) — the
-  // first time a secretary opens a given conflict, this fetches and caches
-  // its suggestions; reopening it afterward just shows the cached result.
+  // during scheduling (that would mean hundreds of LLM calls up front).
+  // Every open re-calls resolve_ai rather than trusting a locally-cached
+  // `conflict.resolutions` forever — the backend reuses its own cached
+  // strategy text (no repeat LLM cost) but always re-derives the concrete
+  // candidate against the CURRENT schedule state, so a slot that became
+  // stale (another conflict's Accept took it, a new run happened, data
+  // changed) gets corrected instead of being shown forever. Skipping this
+  // call client-side whenever `conflict.resolutions` already existed was
+  // exactly what made the Conflicts tab look permanently stuck on an old
+  // answer even after reopening or refreshing.
   const handleSelectConflict = async (conflict) => {
     setSelectedConflict(conflict)
     setResolveResult(null)
-    if (conflict.resolutions || !conflict.id) return
+    // An already-resolved conflict is done — its candidate no longer
+    // matters, so there's nothing worth re-deriving.
+    if (!conflict.id || conflict.resolved) return
 
     setGeneratingAI(true)
     try {
@@ -218,17 +234,22 @@ export default function ConflictsTab({ dept }) {
       setAutoResolveProgress({ total: targets.length, index: i + 1, currentLabel: label })
 
       try {
-        let resolutions = conflict.resolutions
-        if (!resolutions) {
-          const res = await API.post(`/dept/${dept}/schedule/conflicts/${conflict.id}/resolve_ai`)
-          resolutions = res.data
-        }
+        // Always re-call resolve_ai rather than trusting a stale cached
+        // `conflict.resolutions` — see handleSelectConflict's comment.
+        // This matters even more here: each earlier conflict in THIS
+        // same auto-resolve pass may have just taken the exact slot a
+        // later conflict's stale candidate was pointing at.
+        const res = await API.post(`/dept/${dept}/schedule/conflicts/${conflict.id}/resolve_ai`)
+        const resolutions = res.data
 
         const chosen = pickBestCandidateOption(resolutions?.options)
         if (!chosen) {
+          const pending = pendingApprovalOption(resolutions?.options)
           setAutoResolveLog(prev => [...prev, {
             conflictId: conflict.id, label, outcome: 'skipped',
-            detail: 'No option had an auto-appliable candidate — needs manual review.'
+            detail: pending
+              ? `Found a candidate using ${pending.candidate.faculty} from another department — needs your review and approval. Open this conflict to Accept it.`
+              : 'No option had an auto-appliable candidate — needs manual review.'
           }])
           continue
         }

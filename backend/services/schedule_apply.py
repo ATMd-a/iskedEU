@@ -121,21 +121,32 @@ def load_block(db, dept, block_code):
 
 
 def load_faculty_by_name(db, dept, name):
-    from routers.admin_router import rebuild_faculty
-    for pool in ("own", "ge"):
-        row = db.query(FacultyData).filter_by(dept_code=dept, pool=pool).first()
-        for f in rebuild_faculty(row.data if row else []):
-            if f.name == name:
-                return f
+    from routers.admin_router import rebuild_faculty, get_all_dept_codes
+    # A cross-department AI suggestion (cross_dept_room, cross_dept_faculty)
+    # can name a faculty member who belongs to a DIFFERENT department than
+    # the conflict itself -- searching only `dept` made Accept fail with
+    # "not found" for exactly those suggestions. Own department first (the
+    # common case), then every other department.
+    depts = [dept] + [d for d in get_all_dept_codes(db) if d != dept]
+    for d in depts:
+        for pool in ("own", "ge"):
+            row = db.query(FacultyData).filter_by(dept_code=d, pool=pool).first()
+            for f in rebuild_faculty(row.data if row else []):
+                if f.name == name:
+                    return f
     return None
 
 
 def load_room_by_name(db, dept, name):
-    from routers.admin_router import rebuild_rooms
-    row = db.query(RoomData).filter_by(dept_code=dept).first()
-    for r in rebuild_rooms(row.data if row else []):
-        if r.name == name:
-            return r
+    from routers.admin_router import rebuild_rooms, get_all_dept_codes
+    # Same cross-department reasoning as load_faculty_by_name above --
+    # cross_dept_room's whole point is naming a room from another dept.
+    depts = [dept] + [d for d in get_all_dept_codes(db) if d != dept]
+    for d in depts:
+        row = db.query(RoomData).filter_by(dept_code=d).first()
+        for r in rebuild_rooms(row.data if row else []):
+            if r.name == name:
+                return r
     return None
 
 
