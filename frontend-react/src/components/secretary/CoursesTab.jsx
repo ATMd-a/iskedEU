@@ -2,10 +2,15 @@ import { useState, useEffect, useRef } from "react";
 import API from "../../api";
 import { Download, Pencil, Trash2, ChevronDown, Search, X, Upload, Plus } from "lucide-react";
 import { exportToCsv } from "../../utils/exportCsv";
+import { getErrorMessage } from "../../utils/errorMessage";
+import Toast from "../shared/Toast";
+import ConfirmDialog from "../shared/ConfirmDialog";
 
 export default function CoursesTab({ dept }) {
   const [courses, setCourses] = useState([])
   const [loading, setLoading] = useState(true)
+  const [toast, setToast] = useState(null)
+  const [confirmState, setConfirmState] = useState(null)
 
   // Real specialization/room tag values already used across this
   // department's own curriculum, so the Add/Edit forms can suggest a real,
@@ -125,9 +130,10 @@ export default function CoursesTab({ dept }) {
         requires_scheduling: true
       })
       fetchCourses()
+      setToast({ type: 'success', message: `Subject "${formData.code}" added.` })
     } catch (err) {
       console.error("Failed to add subject:", err)
-      alert("Failed to add subject.")
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to add subject.') })
     }
   }
 
@@ -137,27 +143,37 @@ export default function CoursesTab({ dept }) {
 
     const formDataUpload = new FormData()
     formDataUpload.append("file", file)
-    
+
     try {
       await API.post(`/dept/${dept}/upload/subjects`, formDataUpload)
       setShowImportModal(false)
       fetchCourses()
+      setToast({ type: 'success', message: 'Subjects uploaded.' })
     } catch (err) {
       console.error("Failed to upload excel:", err)
-      alert("Failed to upload Excel file.")
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to upload Excel file.') })
     }
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
-  const handleDeleteAll = async () => {
-    if (!window.confirm("Are you sure you want to delete all uploaded subjects? This action cannot be undone.")) return;
-    try {
-      await API.delete(`/dept/${dept}/subjects`)
-      fetchCourses()
-    } catch (err) {
-      console.error("Failed to delete subjects:", err)
-      alert("Failed to delete subjects.")
-    }
+  const handleDeleteAll = () => {
+    setConfirmState({
+      title: `Delete ALL subjects for ${dept}?`,
+      message: 'This cannot be undone.',
+      requireText: dept,
+      confirmLabel: 'Delete All',
+      onConfirm: async (typed) => {
+        setConfirmState(null)
+        try {
+          await API.delete(`/dept/${dept}/subjects`, { data: { confirm: typed } })
+          fetchCourses()
+          setToast({ type: 'success', message: 'All subjects deleted.' })
+        } catch (err) {
+          console.error("Failed to delete subjects:", err)
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to delete subjects.') })
+        }
+      }
+    })
   }
 
   const openEditModal = (subject) => {
@@ -186,21 +202,29 @@ export default function CoursesTab({ dept }) {
       setEditingSubject(null)
       setEditFormData(null)
       fetchCourses()
+      setToast({ type: 'success', message: 'Subject updated.' })
     } catch (err) {
       console.error("Failed to update subject:", err)
-      alert(err?.response?.data?.detail || "Failed to update subject.")
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to update subject.') })
     }
   }
 
-  const handleDeleteSubject = async (subject) => {
-    if (!window.confirm(`Delete subject "${subject.code}" from ${subject.program}? This cannot be undone.`)) return;
-    try {
-      await API.delete(`/dept/${dept}/subjects/${subject.program}/${subject.code}`)
-      fetchCourses()
-    } catch (err) {
-      console.error("Failed to delete subject:", err)
-      alert(err?.response?.data?.detail || "Failed to delete subject.")
-    }
+  const handleDeleteSubject = (subject) => {
+    setConfirmState({
+      title: `Delete subject "${subject.code}"?`,
+      message: `From ${subject.program}. This cannot be undone.`,
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          await API.delete(`/dept/${dept}/subjects/${subject.program}/${subject.code}`)
+          fetchCourses()
+          setToast({ type: 'success', message: `Subject "${subject.code}" deleted.` })
+        } catch (err) {
+          console.error("Failed to delete subject:", err)
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to delete subject.') })
+        }
+      }
+    })
   }
 
   const filteredCourses = courses.filter(c => {
@@ -252,6 +276,8 @@ export default function CoursesTab({ dept }) {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
+      <Toast toast={toast} onClose={() => setToast(null)} />
+      <ConfirmDialog open={!!confirmState} {...confirmState} onCancel={() => setConfirmState(null)} />
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>

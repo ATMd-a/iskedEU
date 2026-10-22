@@ -401,25 +401,26 @@ def seed_ccms_blocks(db: Session = Depends(get_db), current_user: User = Depends
     }
 
 
-@router.post("/mark_all_ready")
-def mark_all_ready(db: Session = Depends(get_db), current_user: User = Depends(require_admin_dev)):
+@router.post("/seed_default_blocks")
+def seed_default_blocks(db: Session = Depends(get_db), current_user: User = Depends(require_admin_dev)):
     """
-    Button 4 — marks every department that has at least one uploaded
-    program as Ready, defaulting block counts to 1 block per year level
-    for any program that doesn't already have block counts set. Skips
-    departments with no programs uploaded yet instead of marking them
-    ready with nothing to schedule.
+    Button 4 — creates 1 default block per year level, for all 3
+    semesters, for every uploaded program that doesn't already have
+    blocks of its own. Previously this happened silently as a side effect
+    of mark_all_ready; separated out into its own explicit step so block
+    creation is something you can see happen (and re-run on its own if a
+    new program gets uploaded later) rather than a hidden part of marking
+    departments Ready. Real per-block enrollment/parent-linking is still
+    expected to be entered manually afterward via the Blocks screen -- a
+    zero-student default block doesn't count as real (see
+    core/builder.py's build_blocks), this just gets a department past the
+    "no blocks at all" state fast enough to test with.
     """
     results = {}
     for code, _ in DEPARTMENTS:
         programs = db.query(Program).filter_by(dept_code=code).all()
         if not programs:
             results[code] = {"status": "skipped", "reason": "no programs uploaded yet"}
-            continue
-
-        faculty_row = db.query(FacultyData).filter_by(dept_code=code).first()
-        if not faculty_row or not faculty_row.data:
-            results[code] = {"status": "skipped", "reason": "no faculty uploaded yet"}
             continue
 
         block_row = db.query(BlockData).filter_by(dept_code=code).first()
@@ -436,6 +437,36 @@ def mark_all_ready(db: Session = Depends(get_db), current_user: User = Depends(r
                 ))
         if new_rows:
             _replace_block_rows(db, code, existing_rows + new_rows)
+            db.commit()
+            results[code] = {"status": "created", "new_blocks": len(new_rows)}
+        else:
+            results[code] = {"status": "skipped", "reason": "every uploaded program already has blocks"}
+
+    return results
+
+
+@router.post("/mark_all_ready")
+def mark_all_ready(db: Session = Depends(get_db), current_user: User = Depends(require_admin_dev)):
+    """
+    Button 5 — marks every department that has at least one uploaded
+    program as Ready. No longer creates blocks itself (see
+    seed_default_blocks above) -- a department with real subjects and no
+    real blocks yet still gets marked Ready here, but run_schedule's own
+    "no blocks have been added for it yet" check (admin_router.py) is what
+    actually catches that before a run, same as it always did for a
+    program nobody ever ran seed_default_blocks or the Blocks screen for.
+    """
+    results = {}
+    for code, _ in DEPARTMENTS:
+        programs = db.query(Program).filter_by(dept_code=code).all()
+        if not programs:
+            results[code] = {"status": "skipped", "reason": "no programs uploaded yet"}
+            continue
+
+        faculty_row = db.query(FacultyData).filter_by(dept_code=code).first()
+        if not faculty_row or not faculty_row.data:
+            results[code] = {"status": "skipped", "reason": "no faculty uploaded yet"}
+            continue
 
         ready_row = db.query(DeptReady).filter_by(dept_code=code).first()
         if ready_row:

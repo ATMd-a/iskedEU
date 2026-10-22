@@ -195,18 +195,33 @@ def load_subjects_from_excel(file_path):
             specializations = str(data.get("specializations") or "").split(",")
             room_tags = str(data.get("room_tags") or "").split(",")
 
+            units = int(data.get("units") or 0)
+            year = int(data.get("year") or 0)
+            sem = int(data.get("sem") or 0)
+            # A blank/zero units, year, or sem cell doesn't just mean "this
+            # row is incomplete" — units<=0 silently becomes a fabricated
+            # 3-hour slot (see cnp_scheduler.py's _subject_requires_scheduling),
+            # and an invalid year/sem makes the subject land in a curriculum
+            # bucket no real block will ever reference, so it just vanishes
+            # with no error anywhere. Loud and skipped, not silently kept.
+            if units <= 0 or year <= 0 or sem not in (1, 2, 3):
+                print(f"[load_subjects_from_excel] SKIPPED '{sheet_name}' subject "
+                      f"'{data.get('code')}': units={units}, year={year}, sem={sem} "
+                      f"— units must be >0, year must be >0, sem must be 1/2/3.")
+                continue
+
             subjects.append(Subject(
                 code=str(data["code"]).strip(),
                 name=str(data.get("name") or "").strip(),
                 specializations=[s.strip().lower() for s in specializations if s.strip()],
                 room_tags=[t.strip().lower() for t in room_tags if t.strip()],
-                units=int(data.get("units") or 0),
+                units=units,
                 additional_units=int(data.get("addl_units") or data.get("additional_units") or 0),
                 priority=str(data.get("priority") or ""),
                 allow_cross_dept=bool(data.get("allow_cross-dept") or data.get("allow_cross_dept") or 0),
                 subject_type=str(data.get("subject_type") or ""),
-                year=int(data.get("year") or 0),
-                sem=int(data.get("sem") or 0),
+                year=year,
+                sem=sem,
                 requires_scheduling=not bool(data.get("no_scheduling") or data.get("off_campus") or 0),
             ))
 
@@ -263,6 +278,15 @@ def load_faculty_from_excel(file_path):
         norm_type, max_load, availability = apply_type_rules(
             str(data.get("type") or ""), int(data.get("max_load") or 0), availability
         )
+        if norm_type not in ("Full-time", "Part-time") and max_load <= 0:
+            # Full-time/Part-time always get a real max_load from
+            # apply_type_rules regardless of this cell -- only the other
+            # types (e.g. Contractual) use the sheet's value as-is, so a
+            # blank/zero cell here would silently bench that person from
+            # ever receiving a real teaching load.
+            print(f"[load_faculty_from_excel] SKIPPED faculty '{data.get('faculty_code')}': "
+                  f"max_load is {max_load} for type '{norm_type}', must be greater than 0.")
+            continue
 
         assigned_subjects = [s.strip() for s in str(data.get("assigned_subjects") or "").split(",") if s.strip()]
 
@@ -305,12 +329,24 @@ def load_rooms_from_excel(file_path):
         is_available = True if avail_raw is None or str(avail_raw).strip() == "" else \
             str(avail_raw).strip() in ("1", "True", "true", "TRUE", "1.0", "Yes", "yes", "YES")
 
+        capacity = int(data.get("capacity") or 0)
+        if capacity <= 0:
+            # A blank/zero capacity cell would otherwise silently pass
+            # CSP.validate_room_time's `capacity < students` check for
+            # NOTHING (no real block has students<=0 anymore), making this
+            # room permanently unusable with no error raised anywhere --
+            # skip it and say so loudly instead, same as every other
+            # loader.py row this file already rejects with a print.
+            print(f"[load_rooms_from_excel] SKIPPED room '{data.get('room_code')}': "
+                  f"capacity is {capacity}, must be greater than 0.")
+            continue
+
         rooms.append(Room(
             room_code=str(data["room_code"]).strip(),
             name=str(data.get("name") or "").strip(),
             dept_code=str(data.get("dept_code") or "").strip(),
             building=str(data.get("building") or "").strip(),
-            capacity=int(data.get("capacity") or 0),
+            capacity=capacity,
             room_tag=room_tags,
             cross_dept_allowed=cross_dept_allowed,
             is_available=is_available,

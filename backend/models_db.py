@@ -78,6 +78,26 @@ class ScheduleRun(Base):
     scheduling_brief = Column(JSON, nullable=True)
 
 
+class ScheduleRunLock(Base):
+    """
+    Single-row table (id is always 1) marking whether a schedule run is
+    actively being generated/refined right now. Set at the start of
+    run_schedule/run_second_pass, cleared in a `finally` so a crash never
+    leaves it stuck locked. reset/schedule_data and reset/all check this
+    before deleting anything -- without it, a reset landing mid-run
+    deletes the very ScheduleRun/ScheduleAssignment/ScheduleConflict rows
+    that run is still building, and its deferred background insights task
+    (BackgroundTasks, see admin_router.py) then operates on a run_id that
+    no longer exists.
+    """
+    __tablename__ = "schedule_run_lock"
+
+    id = Column(Integer, primary_key=True)
+    is_running = Column(Boolean, default=False)
+    run_label = Column(String, nullable=True)
+    started_at = Column(DateTime, nullable=True)
+
+
 class ScheduleAssignment(Base):
     __tablename__ = "schedule_assignments"
 

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from database import get_db
 from models_db import Program, FacultyData, RoomData, DeptReady, BlockData, User, DeptScheduleConfig, AuditLog
 from auth import get_current_user, require_secretary
@@ -80,12 +80,31 @@ def get_programs(dept: str, db: Session = Depends(get_db), current_user: User = 
         } for p in programs
     ]
 
+class DeptResetConfirmRequest(BaseModel):
+    confirm: str
+
+
+def _require_dept_confirm(confirm: str, dept: str):
+    # Previously the only "confirmation" for wiping an entire department's
+    # subjects/faculty/rooms/blocks in one shot was a plain window.confirm()
+    # OK/Cancel dialog in the React component — weaker than even the typed-
+    # phrase pattern on the admin-level resets, and just as bypassable by
+    # calling the API directly. Requiring the department's own code closes
+    # that gap and doubles as a check that the caller means THIS department.
+    if (confirm or "").strip().upper() != dept.upper():
+        raise HTTPException(
+            status_code=400,
+            detail=f"Type the department code \"{dept.upper()}\" in the confirm field to proceed."
+        )
+
+
 @router.delete("/{dept}/subjects")
-def delete_all_subjects(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def delete_all_subjects(dept: str, req: DeptResetConfirmRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
 
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
+    _require_dept_confirm(req.confirm, dept)
 
     # Delete all programs/subjects for the department
     db.query(Program).filter_by(dept_code=dept).delete()
@@ -267,6 +286,17 @@ def create_faculty(dept: str, req: CreateFacultyRequest,
     norm_type, max_load, availability = apply_type_rules(
         req.type, req.max_load or 0, req.availability or []
     )
+    # Full-time/Part-time get max_load fully determined by apply_type_rules
+    # regardless of what was requested (always >0 — 24 or 14), so this can
+    # only ever reject the types that actually use the requested value
+    # as-is (e.g. Contractual) — a secretary omitting or zeroing max_load
+    # for one of those would otherwise store 0 silently, benching that
+    # person from ever receiving a real teaching load.
+    if norm_type not in ("Full-time", "Part-time") and max_load <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"max_load must be greater than 0 for a '{norm_type}' faculty member."
+        )
     availability = [asdict(a) if is_dataclass(a) else a for a in availability]
 
     new_faculty = {
@@ -294,7 +324,7 @@ def create_faculty(dept: str, req: CreateFacultyRequest,
 class EditFacultyRequest(BaseModel):
     specialization: list[str]
     type: str
-    max_load: int | None = None              # only used when type resolves to something other than Full-time/Part-time
+    max_load: int | None = None               # only used when type resolves to something other than Full-time/Part-time
     availability: list[dict] | None = None    # [{day, start, end}], same — ignored for Full-time/Part-time
     assigned_subjects: list[str] = []
 
@@ -318,6 +348,11 @@ def edit_faculty(dept: str, faculty_code: str, req: EditFacultyRequest,
     norm_type, max_load, availability = apply_type_rules(
         req.type, req.max_load or 0, req.availability or []
     )
+    if norm_type not in ("Full-time", "Part-time") and max_load <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"max_load must be greater than 0 for a '{norm_type}' faculty member."
+        )
     # apply_type_rules synthesizes TimeRange dataclass instances for the
     # Full-time/Part-time branches — the JSON column needs plain dicts.
     availability = [asdict(a) if is_dataclass(a) else a for a in availability]
@@ -356,10 +391,11 @@ def delete_one_faculty(dept: str, faculty_code: str,
 
 
 @router.delete("/{dept}/faculty")
-def delete_faculty(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def delete_faculty(dept: str, req: DeptResetConfirmRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
+    _require_dept_confirm(req.confirm, dept)
     db.query(FacultyData).filter_by(dept_code=dept).delete()
     ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
     if ready_row:
@@ -381,7 +417,7 @@ class CreateRoomRequest(BaseModel):
     room_code: str
     name: str
     building: str = ""
-    capacity: int = 0
+    capacity: int = Field(gt=0)
     room_tag: list[str] = []
     cross_dept_allowed: bool = False
     is_available: bool = True
@@ -430,7 +466,7 @@ def create_room(dept: str, req: CreateRoomRequest,
 class EditRoomRequest(BaseModel):
     name: str
     building: str = ""
-    capacity: int = 0
+    capacity: int = Field(gt=0)
     room_tag: list[str] = []
     cross_dept_allowed: bool = False
     is_available: bool = True
@@ -490,10 +526,11 @@ def delete_one_room(dept: str, room_code: str,
 
 
 @router.delete("/{dept}/rooms")
-def delete_rooms(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def delete_rooms(dept: str, req: DeptResetConfirmRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
+    _require_dept_confirm(req.confirm, dept)
     db.query(RoomData).filter_by(dept_code=dept).delete()
     ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
     if ready_row:
@@ -515,9 +552,9 @@ class ManualBlockData(BaseModel):
     block_code: str
     program: str
     track: str
-    year_level: int
-    semester: int
-    students: int
+    year_level: int = Field(ge=1, le=4)
+    semester: int = Field(ge=1, le=3)
+    students: int = Field(gt=0)
     parent_block: str
 
 
@@ -532,7 +569,22 @@ def add_block_manual(dept: str, req: ManualBlockData, db: Session = Depends(get_
         db.add(row)
         db.commit()
         db.refresh(row)
-    
+
+    # add_blocks_batch/add_blocks_auto already dedupe against existing
+    # codes before creating — this single-block path never did, letting a
+    # secretary create two blocks sharing a block_code (even in the same
+    # semester), which breaks update_block/delete_block's lookup-by-code
+    # logic (both assume block_code is effectively unique per semester).
+    existing_codes = {
+        (b.get("block_code", "").upper(), b.get("semester"))
+        for b in row.data
+    }
+    if (req.block_code.upper(), req.semester) in existing_codes:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Block '{req.block_code}' already exists for semester {req.semester}."
+        )
+
     new_data = list(row.data)
     new_data.append(req.dict())
 
@@ -546,10 +598,10 @@ def add_block_manual(dept: str, req: ManualBlockData, db: Session = Depends(get_
 class BatchBlockRequest(BaseModel):
     program: str
     track: str = ""
-    year_level: int
-    semester: int
+    year_level: int = Field(ge=1, le=4)
+    semester: int = Field(ge=1, le=3)
     count: int
-    students: int = 0
+    students: int = Field(gt=0)
 
 
 @router.post("/{dept}/blocks/batch")
@@ -609,8 +661,8 @@ MAX_STUDENTS_PER_BLOCK = 40
 class AutoBlockRequest(BaseModel):
     program: str
     track: str = ""
-    year_level: int
-    semester: int
+    year_level: int = Field(ge=1, le=4)
+    semester: int = Field(ge=1, le=3)
     total_students: int
 
 
@@ -677,7 +729,7 @@ def add_blocks_auto(dept: str, req: AutoBlockRequest, db: Session = Depends(get_
 
 
 class BlockUpdateRequest(BaseModel):
-    students: int
+    students: int = Field(gt=0)
     parent_block: str = ""
 
 
@@ -758,10 +810,11 @@ def delete_block(dept: str, block_code: str, semester: int | None = None,
 
 
 @router.delete("/{dept}/blocks")
-def delete_blocks(dept: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def delete_blocks(dept: str, req: DeptResetConfirmRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
+    _require_dept_confirm(req.confirm, dept)
     db.query(BlockData).filter_by(dept_code=dept).delete()
     ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
     if ready_row:
@@ -1313,7 +1366,7 @@ def resolve_conflict(dept: str, req: ConflictResolutionRequest, db: Session = De
 class ManualSubjectRequest(BaseModel):
     code: str
     name: str
-    units: int
+    units: int = Field(gt=0)
     additional_units: int = 0
     lab_hours: int = 0
     lec_hours: int = 0
@@ -1321,8 +1374,8 @@ class ManualSubjectRequest(BaseModel):
     room_tags: str = ""
     priority: str = ""
     program: str
-    year: int = 0
-    sem: int = 0
+    year: int = Field(ge=1, le=5)
+    sem: int = Field(ge=1, le=3)
     requires_scheduling: bool = True
 
 
@@ -1373,15 +1426,15 @@ def add_subject_manual(dept: str, req: ManualSubjectRequest, db: Session = Depen
 
 class SubjectUpdateRequest(BaseModel):
     name: str
-    units: int
+    units: int = Field(gt=0)
     additional_units: int = 0
     lab_hours: int = 0
     lec_hours: int = 0
     specializations: str = ""
     room_tags: str = ""
     priority: str = ""
-    year: int = 0
-    sem: int = 0
+    year: int = Field(ge=1, le=5)
+    sem: int = Field(ge=1, le=3)
     requires_scheduling: bool = True
 
 

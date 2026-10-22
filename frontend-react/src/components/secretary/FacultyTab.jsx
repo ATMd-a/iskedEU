@@ -2,10 +2,15 @@ import { useState, useEffect, useRef } from 'react'
 import API from '../../api'
 import { Plus, Download, Trash2, Search, X, Upload, Pencil } from 'lucide-react'
 import { exportToCsv } from '../../utils/exportCsv'
+import { getErrorMessage } from '../../utils/errorMessage'
+import Toast from '../shared/Toast'
+import ConfirmDialog from '../shared/ConfirmDialog'
 
 export default function FacultyTab({ dept }) {
   const [faculty, setFaculty] = useState([])
   const [loading, setLoading] = useState(true)
+  const [toast, setToast] = useState(null)
+  const [confirmState, setConfirmState] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
@@ -58,22 +63,32 @@ export default function FacultyTab({ dept }) {
       await API.post(`/dept/${dept}/upload/faculty`, formDataUpload)
       setShowImportModal(false)
       fetchFaculty()
+      setToast({ type: 'success', message: 'Faculty uploaded.' })
     } catch (err) {
       console.error("Failed to upload excel:", err)
-      alert("Failed to upload Excel file.")
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to upload Excel file.') })
     }
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
-  const handleDeleteAll = async () => {
-    if (!window.confirm(`Are you sure you want to delete all uploaded department faculty? This action cannot be undone.`)) return;
-    try {
-      await API.delete(`/dept/${dept}/faculty`)
-      fetchFaculty()
-    } catch (err) {
-      console.error("Failed to delete faculty:", err)
-      alert("Failed to delete faculty.")
-    }
+  const handleDeleteAll = () => {
+    setConfirmState({
+      title: `Delete ALL faculty for ${dept}?`,
+      message: 'This cannot be undone.',
+      requireText: dept,
+      confirmLabel: 'Delete All',
+      onConfirm: async (typed) => {
+        setConfirmState(null)
+        try {
+          await API.delete(`/dept/${dept}/faculty`, { data: { confirm: typed } })
+          fetchFaculty()
+          setToast({ type: 'success', message: 'All faculty deleted.' })
+        } catch (err) {
+          console.error("Failed to delete faculty:", err)
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to delete faculty.') })
+        }
+      }
+    })
   }
 
   const handleAddFaculty = async (e) => {
@@ -90,9 +105,10 @@ export default function FacultyTab({ dept }) {
       setShowAddModal(false)
       setFormData(emptyFacultyForm)
       fetchFaculty()
+      setToast({ type: 'success', message: `Faculty "${formData.name}" added.` })
     } catch (err) {
       console.error("Failed to add faculty:", err)
-      alert(err?.response?.data?.detail || "Failed to add faculty.")
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to add faculty.') })
     }
   }
 
@@ -121,21 +137,29 @@ export default function FacultyTab({ dept }) {
       setShowEditModal(false)
       setEditingFaculty(null)
       fetchFaculty()
+      setToast({ type: 'success', message: 'Faculty updated.' })
     } catch (err) {
       console.error("Failed to update faculty:", err)
-      alert(err?.response?.data?.detail || "Failed to update faculty.")
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to update faculty.') })
     }
   }
 
-  const handleDeleteFaculty = async (f) => {
-    if (!window.confirm(`Delete faculty "${f.name}"? This cannot be undone.`)) return;
-    try {
-      await API.delete(`/dept/${dept}/faculty/${f.faculty_code}`)
-      fetchFaculty()
-    } catch (err) {
-      console.error("Failed to delete faculty:", err)
-      alert(err?.response?.data?.detail || "Failed to delete faculty.")
-    }
+  const handleDeleteFaculty = (f) => {
+    setConfirmState({
+      title: `Delete faculty "${f.name}"?`,
+      message: 'This cannot be undone.',
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          await API.delete(`/dept/${dept}/faculty/${f.faculty_code}`)
+          fetchFaculty()
+          setToast({ type: 'success', message: `Faculty "${f.name}" deleted.` })
+        } catch (err) {
+          console.error("Failed to delete faculty:", err)
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to delete faculty.') })
+        }
+      }
+    })
   }
 
   const filteredFaculty = faculty.filter(f => {
@@ -166,6 +190,8 @@ export default function FacultyTab({ dept }) {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
+      <Toast toast={toast} onClose={() => setToast(null)} />
+      <ConfirmDialog open={!!confirmState} {...confirmState} onCancel={() => setConfirmState(null)} />
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>

@@ -8,6 +8,8 @@ import CoursesTab from '../../components/secretary/CoursesTab'
 import BlocksTab from '../../components/secretary/BlocksTab'
 import FacultyTab from '../../components/secretary/FacultyTab'
 import RoomTab from '../../components/secretary/RoomTab'
+import ConfirmDialog from '../../components/shared/ConfirmDialog'
+import { getErrorMessage } from '../../utils/errorMessage'
 import {
   RefreshCw, Play, Plus, Trash2, Users, Calendar,
   Home, Building, BookOpen, Layers, Clock, Settings, Moon, Sun, LogOut,
@@ -48,7 +50,7 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(false)
   const [runningSemester, setRunningSemester] = useState(null)
   const [msg, setMsg] = useState('')
-  const [resetConfirm, setResetConfirm] = useState('')
+  const [confirmState, setConfirmState] = useState(null)
   const [newUser, setNewUser] = useState({ username: '', password: '', role: 'secretary', dept_code: '' })
 
   const [sidebarOpen, setSidebarOpen] = useState(true)
@@ -246,12 +248,24 @@ export default function AdminDashboard() {
     } catch { setMsg('Failed to create user') }
   }
 
-  const deleteUser = async (id) => {
-    try {
-      await API.delete(`/admin/users/${id}`)
-      setMsg('🗑 User deleted')
-      loadUsers()
-    } catch { setMsg('Failed to delete user') }
+  const deleteUser = (user) => {
+    setConfirmState({
+      title: `Delete account "${user.username}"?`,
+      message: 'This cannot be undone.',
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          await API.delete(`/admin/users/${user.id}`)
+          setMsg('🗑 User deleted')
+          loadUsers()
+        } catch (err) {
+          // Surfaces the real reason (e.g. "You can't delete your own
+          // account" or "Can't delete the last remaining admin account")
+          // instead of a generic failure message.
+          setMsg(getErrorMessage(err, 'Failed to delete user'))
+        }
+      }
+    })
   }
 
   // Developer-only setup actions — see backend/routers/dev_router.py for
@@ -274,33 +288,44 @@ export default function AdminDashboard() {
     }
   }
 
-  const resetScheduleData = async () => {
-    if (resetConfirm !== 'RESET') {
-      setMsg('Type RESET in the confirmation box first')
-      return
-    }
-    try {
-      await API.delete('/admin/reset/schedule_data')
-      setMsg('🗑 All schedule runs cleared')
-      setScheduleData(null)
-      setRuns([])
-      setResetConfirm('')
-    } catch { setMsg('Reset failed') }
+  const resetScheduleData = () => {
+    setConfirmState({
+      title: 'Clear all schedule runs?',
+      message: 'Deletes all past schedule results for every department. Faculty, rooms, and subjects stay intact. This cannot be undone.',
+      requireText: 'RESET',
+      confirmLabel: 'Clear Runs',
+      onConfirm: async (typed) => {
+        setConfirmState(null)
+        try {
+          // The server enforces this same phrase itself (not just this
+          // dialog) — still sent here so a correct request passes on
+          // the first try instead of getting a 400 back.
+          await API.delete('/admin/reset/schedule_data', { data: { confirm: typed } })
+          setMsg('🗑 All schedule runs cleared')
+          setScheduleData(null)
+          setRuns([])
+        } catch (err) { setMsg(getErrorMessage(err, 'Reset failed')) }
+      }
+    })
   }
 
-  const resetAll = async () => {
-    if (resetConfirm !== 'RESET ALL') {
-      setMsg('Type RESET ALL in the confirmation box first')
-      return
-    }
-    try {
-      await API.delete('/admin/reset/all')
-      setMsg('🗑 All data cleared — departments must re-upload faculty, rooms, and blocks')
-      setScheduleData(null)
-      setRuns([])
-      setResetConfirm('')
-      loadStatus()
-    } catch { setMsg('Reset failed') }
+  const resetAll = () => {
+    setConfirmState({
+      title: 'New Semester Reset — clear EVERYTHING?',
+      message: 'Clears schedule runs, faculty, rooms, blocks, and ready status for every department. Each department must re-upload from scratch. This cannot be undone.',
+      requireText: 'RESET ALL',
+      confirmLabel: 'Reset Everything',
+      onConfirm: async (typed) => {
+        setConfirmState(null)
+        try {
+          await API.delete('/admin/reset/all', { data: { confirm: typed } })
+          setMsg('🗑 All data cleared — departments must re-upload faculty, rooms, and blocks')
+          setScheduleData(null)
+          setRuns([])
+          loadStatus()
+        } catch (err) { setMsg(getErrorMessage(err, 'Reset failed')) }
+      }
+    })
   }
 
   const handleTabChange = (newTab) => {
@@ -390,6 +415,7 @@ export default function AdminDashboard() {
 
           {/* Scrollable Content */}
           <main className="flex-1 overflow-y-auto p-6 md:p-8">
+            <ConfirmDialog open={!!confirmState} {...confirmState} onCancel={() => setConfirmState(null)} />
 
             {msg && (
               <div className="mb-4 bg-maroon-50 dark:bg-red-900/30 border border-maroon-200 dark:border-red-800 text-maroon-800 dark:text-red-400 rounded-lg px-4 py-2 text-sm flex items-center justify-between">
@@ -715,17 +741,6 @@ export default function AdminDashboard() {
                       </button>
                     </div>
 
-                    <div className="mt-4 p-4 bg-red-50 dark:bg-red-900/10 rounded-lg border border-red-100 dark:border-red-900/30">
-                      <label className="block text-sm text-gray-700 dark:text-gray-300 mb-2 font-medium">
-                        Type <code className="bg-white dark:bg-[#111] border border-red-200 dark:border-red-800 px-1.5 py-0.5 rounded text-red-600 dark:text-red-400 font-mono text-xs">RESET</code> or <code className="bg-white dark:bg-[#111] border border-red-200 dark:border-red-800 px-1.5 py-0.5 rounded text-red-600 dark:text-red-400 font-mono text-xs">RESET ALL</code> to confirm:
-                      </label>
-                      <input
-                        className="border border-red-200 dark:border-red-900/50 rounded-lg px-4 py-2 w-full max-w-sm focus:outline-none focus:ring-2 focus:ring-red-400 dark:focus:ring-red-600 bg-white dark:bg-[#111] dark:text-white transition-colors"
-                        placeholder="Type to confirm..."
-                        value={resetConfirm}
-                        onChange={e => setResetConfirm(e.target.value)}
-                      />
-                    </div>
                   </div>
                 </div>
               </div>
@@ -1049,7 +1064,7 @@ export default function AdminDashboard() {
                               <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{u.dept_code || '—'}</td>
                               <td className="px-4 py-3 text-right">
                                 <button
-                                  onClick={() => deleteUser(u.id)}
+                                  onClick={() => deleteUser(u)}
                                   className="text-gray-300 dark:text-gray-600 hover:text-red-500 dark:hover:text-red-400 transition opacity-0 group-hover:opacity-100"
                                   title="Delete user"
                                 >
@@ -1103,12 +1118,21 @@ export default function AdminDashboard() {
                       {devLoading === 'seed_faculty_rooms' && <div className="text-xs text-maroon-600 mt-2">Running…</div>}
                     </button>
                     <button
+                      onClick={() => runDevAction('seed_default_blocks', 'Creating default blocks')}
+                      disabled={devLoading !== null}
+                      className="text-left p-4 rounded-xl border border-gray-200 dark:border-[#333] hover:border-maroon-400 disabled:opacity-50 transition"
+                    >
+                      <div className="font-semibold text-sm text-gray-800 dark:text-white mb-1">4. Create Default Blocks</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400">Adds 1 default block per year level, all 3 semesters, for every uploaded program that doesn't already have blocks.</div>
+                      {devLoading === 'seed_default_blocks' && <div className="text-xs text-maroon-600 mt-2">Running…</div>}
+                    </button>
+                    <button
                       onClick={() => runDevAction('mark_all_ready', 'Marking all departments Ready')}
                       disabled={devLoading !== null}
                       className="text-left p-4 rounded-xl border border-gray-200 dark:border-[#333] hover:border-maroon-400 disabled:opacity-50 transition"
                     >
-                      <div className="font-semibold text-sm text-gray-800 dark:text-white mb-1">4. Mark All Departments Ready</div>
-                      <div className="text-xs text-gray-500 dark:text-gray-400">Ready-flags every department that has at least one uploaded program.</div>
+                      <div className="font-semibold text-sm text-gray-800 dark:text-white mb-1">5. Mark All Departments Ready</div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400">Ready-flags every department that has at least one uploaded program. Doesn't create blocks itself anymore — use step 4 first.</div>
                       {devLoading === 'mark_all_ready' && <div className="text-xs text-maroon-600 mt-2">Running…</div>}
                     </button>
                     <button
@@ -1116,7 +1140,7 @@ export default function AdminDashboard() {
                       disabled={devLoading !== null}
                       className="text-left p-4 rounded-xl border border-gray-200 dark:border-[#333] hover:border-maroon-400 disabled:opacity-50 transition"
                     >
-                      <div className="font-semibold text-sm text-gray-800 dark:text-white mb-1">5. Seed CCMS Only — 24 Blocks</div>
+                      <div className="font-semibold text-sm text-gray-800 dark:text-white mb-1">6. Seed CCMS Only — 24 Blocks</div>
                       <div className="text-xs text-gray-500 dark:text-gray-400">Loads only CCMS's curriculum/faculty/rooms, spreads a total of 24 blocks across its curriculum, and marks CCMS Ready — for a fast 1st-sem test run.</div>
                       {devLoading === 'seed_ccms_blocks' && <div className="text-xs text-maroon-600 mt-2">Running…</div>}
                     </button>

@@ -2,10 +2,15 @@ import { useState, useEffect } from 'react'
 import API from '../../api'
 import { Plus, Download, Trash2, Search, X, Pencil } from 'lucide-react'
 import { exportToCsv } from '../../utils/exportCsv'
+import { getErrorMessage } from '../../utils/errorMessage'
+import Toast from '../shared/Toast'
+import ConfirmDialog from '../shared/ConfirmDialog'
 
 export default function BlocksTab({ dept }) {
   const [blocks, setBlocks] = useState([])
   const [loading, setLoading] = useState(true)
+  const [toast, setToast] = useState(null)
+  const [confirmState, setConfirmState] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [semesterFilter, setSemesterFilter] = useState('all')
   const [showAddModal, setShowAddModal] = useState(false)
@@ -43,15 +48,27 @@ export default function BlocksTab({ dept }) {
     fetchBlocks()
   }, [dept])
 
-  const handleDeleteAll = async () => {
-    if (!window.confirm("Are you sure you want to delete all blocks? This action cannot be undone.")) return;
-    try {
-      await API.delete(`/dept/${dept}/blocks`)
-      fetchBlocks()
-    } catch (err) {
-      console.error("Failed to delete blocks:", err)
-      alert("Failed to delete blocks.")
-    }
+  const handleDeleteAll = () => {
+    // The server requires the department code itself as confirmation —
+    // the dialog's typed text is sent through verbatim so a correct
+    // request passes on the first try instead of bouncing off a 400.
+    setConfirmState({
+      title: `Delete ALL blocks for ${dept}?`,
+      message: 'This cannot be undone.',
+      requireText: dept,
+      confirmLabel: 'Delete All',
+      onConfirm: async (typed) => {
+        setConfirmState(null)
+        try {
+          await API.delete(`/dept/${dept}/blocks`, { data: { confirm: typed } })
+          fetchBlocks()
+          setToast({ type: 'success', message: 'All blocks deleted.' })
+        } catch (err) {
+          console.error("Failed to delete blocks:", err)
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to delete blocks.') })
+        }
+      }
+    })
   }
 
   const handleAddBlock = async (e) => {
@@ -69,9 +86,10 @@ export default function BlocksTab({ dept }) {
         students: '',
         parent_block: ''
       })
+      setToast({ type: 'success', message: `Block "${formData.block_code}" added.` })
     } catch (err) {
       console.error("Failed to add block:", err)
-      alert("Failed to add block.")
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to add block.') })
     }
   }
 
@@ -94,24 +112,31 @@ export default function BlocksTab({ dept }) {
       setShowEditModal(false)
       setEditingBlock(null)
       fetchBlocks()
+      setToast({ type: 'success', message: 'Block updated.' })
     } catch (err) {
       console.error("Failed to update block:", err)
-      alert(err?.response?.data?.detail || "Failed to update block.")
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to update block.') })
     }
   }
 
-  const handleDeleteBlock = async (block) => {
-    if (!window.confirm(`Delete block "${block.block_code}" (Semester ${block.semester})? This cannot be undone.`)) return;
-    try {
-      // Same reasoning as edit above — without the semester this would
-      // delete every row sharing that code, wiping both semesters' blocks
-      // at once.
-      await API.delete(`/dept/${dept}/blocks/${block.block_code}`, { params: { semester: block.semester } })
-      fetchBlocks()
-    } catch (err) {
-      console.error("Failed to delete block:", err)
-      alert(err?.response?.data?.detail || "Failed to delete block.")
-    }
+  const handleDeleteBlock = (block) => {
+    setConfirmState({
+      title: `Delete block "${block.block_code}"?`,
+      message: `Semester ${block.semester}. This cannot be undone.`,
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          // Without the semester this would delete every row sharing
+          // that code, wiping both semesters' blocks at once.
+          await API.delete(`/dept/${dept}/blocks/${block.block_code}`, { params: { semester: block.semester } })
+          fetchBlocks()
+          setToast({ type: 'success', message: `Block "${block.block_code}" deleted.` })
+        } catch (err) {
+          console.error("Failed to delete block:", err)
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to delete block.') })
+        }
+      }
+    })
   }
 
   const filteredBlocks = blocks.filter(b => {
@@ -144,6 +169,8 @@ export default function BlocksTab({ dept }) {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
+      <Toast toast={toast} onClose={() => setToast(null)} />
+      <ConfirmDialog open={!!confirmState} {...confirmState} onCancel={() => setConfirmState(null)} />
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>

@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from database import get_db
 from auth import require_admin, hash_password
 from models_db import (User, Program, FacultyData, RoomData, DeptReady, BlockData,
-                        ScheduleRun, ScheduleAssignment, ScheduleConflict, AuditLog)
+                        ScheduleRun, ScheduleAssignment, ScheduleConflict, AuditLog, ScheduleRunLock)
 from core.builder import build_curricula, build_blocks, ordered_faculty_for_subject, ordered_rooms_for_subject
 from core.cnp_scheduler import is_ge_subject, get_timeslots_for_subject, _schedule_one
 from core.heuristics import score_slot
@@ -232,6 +232,40 @@ def get_dept_pattern(dept: str, db: Session = Depends(get_db),
     return {"dept": dept, "pattern": row.pattern if row else "standard"}
 
 
+def _acquire_run_lock(db: Session, label: str):
+    """
+    Raises 409 if a schedule run is already in progress, otherwise marks
+    one as started. See ScheduleRunLock's docstring (models_db.py) for why
+    this exists — without it, reset/schedule_data or reset/all firing
+    mid-run deletes the rows run_schedule/run_second_pass is actively
+    building or refining.
+    """
+    lock = db.query(ScheduleRunLock).filter_by(id=1).first()
+    if not lock:
+        lock = ScheduleRunLock(id=1, is_running=False)
+        db.add(lock)
+        db.flush()
+    if lock.is_running:
+        raise HTTPException(
+            status_code=409,
+            detail=f"A schedule run ('{lock.run_label}') is already in progress. "
+                   f"Wait for it to finish before starting another or resetting data."
+        )
+    lock.is_running = True
+    lock.run_label = label
+    lock.started_at = datetime.utcnow()
+    db.commit()
+
+
+def _release_run_lock(db: Session):
+    lock = db.query(ScheduleRunLock).filter_by(id=1).first()
+    if lock:
+        lock.is_running = False
+        lock.run_label = None
+        lock.started_at = None
+        db.commit()
+
+
 def _persist_faculty_loads(db: Session, faculty_by_dept: dict):
     """
     Writes each faculty member's real load from the scheduling pass that
@@ -309,6 +343,23 @@ def _gather_scheduling_context(db: Session, semester: int, reset_load: bool = Fa
         programs = db.query(Program).filter_by(dept_code=dept).all()
         for prog in programs:
             subjects = rebuild_subjects(prog.subjects)
+            # A subject with an invalid year/sem (most plausibly a blank
+            # Excel cell coerced to 0 by the loader) lands in a
+            # build_curricula bucket no real block's curriculum_code will
+            # ever match -- it then just never appears in any schedule,
+            # with NO conflict logged anywhere (CURRICULUM_NOT_FOUND/
+            # SUBJECT_NOT_FOUND don't fire, since the subject genuinely
+            # exists, it's just unreachable). Printed here rather than
+            # added as a run conflict since this is a data problem to fix
+            # in the subject's own record, not a per-run scheduling
+            # outcome -- same diagnostic pattern as the ready_depts/
+            # subjects/blocks counts already printed below.
+            for s in subjects:
+                if s.year <= 0 or s.sem not in (1, 2, 3):
+                    print(f"[run_schedule] WARNING: {prog.program_code} ({dept}) subject "
+                          f"'{s.code}' has year={s.year} sem={s.sem} -- will never be "
+                          f"reachable by any block's curriculum and will silently never "
+                          f"be scheduled. Fix this subject's year/sem value.")
             dept_subjects = [s for s in subjects if s.sem == semester]
             all_subjects.extend(dept_subjects)
             all_curricula.extend(build_curricula(subjects, prog.program_code))
@@ -376,7 +427,18 @@ def _generate_insights_task(run_id: int, all_subjects, faculty_by_dept, rooms_by
 @router.post("/run_schedule")
 def run_schedule(req: AdminScheduleRequest, background_tasks: BackgroundTasks,
                  db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    # Lock held only for the synchronous generation below (through the
+    # final commit) -- the deferred background insights task already
+    # degrades safely if its run_id has vanished (every write there is
+    # guarded by `if run:`), so it doesn't need to be covered too.
+    _acquire_run_lock(db, f"1st pass — semester {req.semester}")
+    try:
+        return _run_schedule_impl(req, background_tasks, db, current_user)
+    finally:
+        _release_run_lock(db)
 
+
+def _run_schedule_impl(req, background_tasks, db, current_user):
     dept_codes = get_all_dept_codes(db)
     all_subjects, faculty_by_dept, rooms_by_dept, all_blocks, all_curricula, ready_depts = \
         _gather_scheduling_context(db, req.semester, reset_load=True)
@@ -656,6 +718,14 @@ def _refresh_reflection_task(run_id: int, live_assignments: list, conflicts: lis
 @router.post("/schedule/{run_id}/second_pass")
 def run_second_pass(run_id: int, background_tasks: BackgroundTasks,
                      db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    _acquire_run_lock(db, f"2nd pass — run {run_id}")
+    try:
+        return _run_second_pass_impl(run_id, background_tasks, db, current_user)
+    finally:
+        _release_run_lock(db)
+
+
+def _run_second_pass_impl(run_id, background_tasks, db, current_user):
     """
     Targeted refinement, not a full re-run: takes the Reflection Agent's
     flagged refinement_targets (subjects that DID get scheduled but landed
@@ -870,13 +940,50 @@ def delete_user(user_id: int, db: Session = Depends(get_db),
     user = db.query(User).filter_by(id=user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+
+    if user.id == current_user.id:
+        raise HTTPException(status_code=400, detail="You can't delete your own account while logged in as it.")
+
+    if user.role == "admin":
+        remaining_admins = db.query(User).filter_by(role="admin").count()
+        if remaining_admins <= 1:
+            raise HTTPException(status_code=400, detail="Can't delete the last remaining admin account — it would lock everyone out.")
+
+    db.add(AuditLog(
+        dept_code=user.dept_code,
+        actor=current_user.username,
+        action_type="User Deletion",
+        description=f"Deleted {user.role} account '{user.username}' (id={user.id})."
+    ))
     db.delete(user)
     db.commit()
     return {"status": "deleted"}
 
 
+class ResetConfirmRequest(BaseModel):
+    confirm: str
+
+
+def _require_exact_confirm(confirm: str, expected: str):
+    # The frontend already requires typing this exact phrase before it
+    # even sends the request -- but that check lived ONLY in the React
+    # component, so any direct API call (a stray script, a retried
+    # request, curl) could wipe this data with zero confirmation at all.
+    # Enforcing it server-side closes that gap; the frontend's own prompt
+    # is unchanged, it's just no longer the only thing stopping this.
+    if (confirm or "").strip() != expected:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Type exactly \"{expected}\" in the confirm field to proceed."
+        )
+
+
 @router.delete("/reset/schedule_data")
-def reset_schedule_data(db: Session = Depends(get_db), current_user=Depends(require_admin)):
+def reset_schedule_data(req: ResetConfirmRequest, db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    _require_exact_confirm(req.confirm, "RESET")
+    lock = db.query(ScheduleRunLock).filter_by(id=1).first()
+    if lock and lock.is_running:
+        raise HTTPException(status_code=409, detail=f"A schedule run ('{lock.run_label}') is in progress — wait for it to finish first.")
     db.query(ScheduleAssignment).delete()
     db.query(ScheduleConflict).delete()
     db.query(ScheduleRun).delete()
@@ -885,7 +992,11 @@ def reset_schedule_data(db: Session = Depends(get_db), current_user=Depends(requ
 
 
 @router.delete("/reset/all")
-def reset_all(db: Session = Depends(get_db), current_user=Depends(require_admin)):
+def reset_all(req: ResetConfirmRequest, db: Session = Depends(get_db), current_user=Depends(require_admin)):
+    _require_exact_confirm(req.confirm, "RESET ALL")
+    lock = db.query(ScheduleRunLock).filter_by(id=1).first()
+    if lock and lock.is_running:
+        raise HTTPException(status_code=409, detail=f"A schedule run ('{lock.run_label}') is in progress — wait for it to finish first.")
     db.query(ScheduleAssignment).delete()
     db.query(ScheduleConflict).delete()
     db.query(ScheduleRun).delete()

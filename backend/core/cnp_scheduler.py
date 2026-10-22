@@ -131,7 +131,16 @@ def _is_off_campus_by_name(name):
 
 
 def _subject_requires_scheduling(subject):
-    return subject.requires_scheduling and not _is_off_campus_by_name(subject.name)
+    # units<=0 belongs in this same gate, not treated as "missing" via
+    # generate_timeslots_for_day's `units or _DEFAULT_UNITS` fallback --
+    # that fallback only exists for a genuinely absent value, but Subject
+    # objects always carry a real int (loader.py/admin_router.py coerce a
+    # blank Excel cell to 0 already), so an explicit 0 silently became a
+    # fabricated 3-hour slot that consumed a real room/faculty but never
+    # counted against anyone's load (current_load += 0). Treated the same
+    # as an off-campus subject: skip it entirely rather than inventing a
+    # duration nobody actually assigned it.
+    return subject.requires_scheduling and not _is_off_campus_by_name(subject.name) and subject.units > 0
 
 
 # Subjects with their own hardcoded day rule (ROTC/NSTP's fixed Saturday

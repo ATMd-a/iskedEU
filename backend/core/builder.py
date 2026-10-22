@@ -32,6 +32,20 @@ def build_blocks(program_code, dept_code, block_rows, semester):
             continue
         if int(row.get("semester", semester) or semester) != int(semester):
             continue
+        students = int(row.get("students", 0) or 0)
+        if students <= 0:
+            # A block with no students isn't a real section to schedule --
+            # core/csp.py's room-capacity check (`room.capacity < students`)
+            # can never fail when students is 0, so one of these would
+            # otherwise schedule completely normally: a real faculty member,
+            # room, and timeslot consumed by a class nobody is actually in,
+            # silently blocking that slot from a block that does have real
+            # enrollment. Treated as if the block doesn't exist yet -- same
+            # as a program with zero blocks, this still surfaces as the
+            # existing "no blocks have been added for it yet" error (see
+            # admin_router.py's _gather_scheduling_context) if it's the
+            # ONLY block a program has, rather than failing silently.
+            continue
         year = int(row.get("year_level", 0) or 0)
         parent_code = row.get("parent_block") or ""
         blocks.append(Block(
@@ -40,7 +54,7 @@ def build_blocks(program_code, dept_code, block_rows, semester):
             program=program_code,        # program e.g. "BSBA-MM"
             year_level=year,
             curriculum_code=f"{program_code}-{year}-{semester}",
-            students=int(row.get("students", 0) or 0),
+            students=students,
             is_linked_child=bool(parent_code),
             parent_block_code=parent_code
         ))

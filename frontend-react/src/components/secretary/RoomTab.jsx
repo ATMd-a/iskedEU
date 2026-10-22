@@ -2,10 +2,15 @@ import { useState, useEffect, useRef } from 'react'
 import API from '../../api'
 import { Plus, Download, Trash2, Search, X, Upload, UploadCloud, Pencil } from 'lucide-react'
 import { exportToCsv } from '../../utils/exportCsv'
+import { getErrorMessage } from '../../utils/errorMessage'
+import Toast from '../shared/Toast'
+import ConfirmDialog from '../shared/ConfirmDialog'
 
 export default function RoomTab({ dept }) {
   const [rooms, setRooms] = useState([])
   const [loading, setLoading] = useState(true)
+  const [toast, setToast] = useState(null)
+  const [confirmState, setConfirmState] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
@@ -59,22 +64,32 @@ export default function RoomTab({ dept }) {
       await API.post(`/dept/${dept}/upload/rooms`, formDataUpload)
       setShowImportModal(false)
       fetchRooms()
+      setToast({ type: 'success', message: 'Rooms uploaded.' })
     } catch (err) {
       console.error("Failed to upload excel:", err)
-      alert("Failed to upload Excel file.")
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to upload Excel file.') })
     }
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
-  const handleDeleteAll = async () => {
-    if (!window.confirm("Are you sure you want to delete all uploaded rooms? This action cannot be undone.")) return;
-    try {
-      await API.delete(`/dept/${dept}/rooms`)
-      fetchRooms()
-    } catch (err) {
-      console.error("Failed to delete rooms:", err)
-      alert("Failed to delete rooms.")
-    }
+  const handleDeleteAll = () => {
+    setConfirmState({
+      title: `Delete ALL rooms for ${dept}?`,
+      message: 'This cannot be undone.',
+      requireText: dept,
+      confirmLabel: 'Delete All',
+      onConfirm: async (typed) => {
+        setConfirmState(null)
+        try {
+          await API.delete(`/dept/${dept}/rooms`, { data: { confirm: typed } })
+          fetchRooms()
+          setToast({ type: 'success', message: 'All rooms deleted.' })
+        } catch (err) {
+          console.error("Failed to delete rooms:", err)
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to delete rooms.') })
+        }
+      }
+    })
   }
 
   const handleAddRoom = async (e) => {
@@ -93,9 +108,10 @@ export default function RoomTab({ dept }) {
       setShowAddModal(false)
       setFormData(emptyRoomForm)
       fetchRooms()
+      setToast({ type: 'success', message: `Room "${formData.room_code}" added.` })
     } catch (err) {
       console.error("Failed to add room:", err)
-      alert(err?.response?.data?.detail || "Failed to add room.")
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to add room.') })
     }
   }
 
@@ -129,21 +145,29 @@ export default function RoomTab({ dept }) {
       setShowEditModal(false)
       setEditingRoom(null)
       fetchRooms()
+      setToast({ type: 'success', message: 'Room updated.' })
     } catch (err) {
       console.error("Failed to update room:", err)
-      alert(err?.response?.data?.detail || "Failed to update room.")
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to update room.') })
     }
   }
 
-  const handleDeleteRoom = async (r) => {
-    if (!window.confirm(`Delete room "${r.name || r.room_code}"? This cannot be undone.`)) return;
-    try {
-      await API.delete(`/dept/${dept}/rooms/${r.room_code}`)
-      fetchRooms()
-    } catch (err) {
-      console.error("Failed to delete room:", err)
-      alert(err?.response?.data?.detail || "Failed to delete room.")
-    }
+  const handleDeleteRoom = (r) => {
+    setConfirmState({
+      title: `Delete room "${r.name || r.room_code}"?`,
+      message: 'This cannot be undone.',
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          await API.delete(`/dept/${dept}/rooms/${r.room_code}`)
+          fetchRooms()
+          setToast({ type: 'success', message: `Room "${r.name || r.room_code}" deleted.` })
+        } catch (err) {
+          console.error("Failed to delete room:", err)
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to delete room.') })
+        }
+      }
+    })
   }
 
   // Real room tags vary a lot beyond a simple Lab/Lecture split (gym, court,
@@ -180,6 +204,8 @@ export default function RoomTab({ dept }) {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
+      <Toast toast={toast} onClose={() => setToast(null)} />
+      <ConfirmDialog open={!!confirmState} {...confirmState} onCancel={() => setConfirmState(null)} />
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>

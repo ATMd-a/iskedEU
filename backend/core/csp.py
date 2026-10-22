@@ -198,8 +198,18 @@ class CSP:
             if DEBUG: print("FAIL: room capacity")
             return False, "room too small"
 
-        # 3. lab rule
-        if s.subject_type == "lab" and "lab" not in r.room_tag:
+        # 3. lab rule -- real data only ever uses "lecture"/"laboratory" as
+        # subject_type (confirmed against every dev_data subject sheet),
+        # never the bare string "lab", and real room tags are "lab_room"/
+        # "lecture_room", never bare "lab" either -- so the old
+        # `s.subject_type == "lab" and "lab" not in r.room_tag` check here
+        # was dead code on BOTH sides, it could never fire against real
+        # data. cnp_scheduler.py's own get_timeslots_for_subject already
+        # gets the subject_type side right (`subject_type in ("laboratory",
+        # "lab")`) -- match that here, and check the real "lab_room" tag
+        # through to_tag_list like every other tag check in this function.
+        if (s.subject_type or "").strip().lower() in ("laboratory", "lab") \
+                and "lab_room" not in set(x.lower() for x in to_tag_list(r.room_tag)):
             if DEBUG: print("FAIL: invalid lab room")
             return False, "invalid lab room"
 

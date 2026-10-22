@@ -7,6 +7,9 @@ import API from '../../api'
 import EditCourseModal from './EditCourseModal'
 import EditFacultyModal from './EditFacultyModal'
 import EditRoomModal from './EditRoomModal'
+import { getErrorMessage } from '../../utils/errorMessage'
+import Toast from '../shared/Toast'
+import ConfirmDialog from '../shared/ConfirmDialog'
 
 // Setup order: Subjects (Curriculum) -> Blocks -> Rooms -> Faculty -> Review.
 // Faculty is deliberately second-to-last, right before Mark as Ready — the
@@ -22,6 +25,8 @@ const STEPS = [
 
 export default function SchedulerFlow({ dept }) {
   const [currentStep, setCurrentStep] = useState(0)
+  const [toast, setToast] = useState(null)
+  const [confirmState, setConfirmState] = useState(null)
 
   // --- Ready / waiting-for-admin state ---
   // Once marked Ready, the secretary sees a dedicated waiting screen
@@ -103,20 +108,28 @@ export default function SchedulerFlow({ dept }) {
       await API.put(`/dept/${dept}/faculty/${editingFaculty.faculty_code}`, updated)
       setEditingFaculty(null)
       fetchFaculty()
+      setToast({ type: 'success', message: 'Faculty updated.' })
     } catch (err) {
       console.error(err)
-      alert('Failed to save faculty changes.')
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to save faculty changes.') })
     }
   }
 
-  const handleDeleteFaculty = async (f) => {
-    if (!window.confirm(`Delete faculty "${f.name}"? This cannot be undone.`)) return
-    try {
-      await API.delete(`/dept/${dept}/faculty/${f.faculty_code}`)
-      fetchFaculty()
-    } catch (err) {
-      alert(err?.response?.data?.detail || 'Failed to delete faculty')
-    }
+  const handleDeleteFaculty = (f) => {
+    setConfirmState({
+      title: `Delete faculty "${f.name}"?`,
+      message: 'This cannot be undone.',
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          await API.delete(`/dept/${dept}/faculty/${f.faculty_code}`)
+          fetchFaculty()
+          setToast({ type: 'success', message: `Faculty "${f.name}" deleted.` })
+        } catch (err) {
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to delete faculty') })
+        }
+      }
+    })
   }
 
   const fetchRooms = async () => {
@@ -172,15 +185,22 @@ export default function SchedulerFlow({ dept }) {
   // ----------------------
   // CURRICULUM HANDLERS
   // ----------------------
-  const handleDeleteCourse = async (course) => {
-    if (!window.confirm(`Delete subject "${course.code}"? This cannot be undone.`)) return
-    try {
-      await API.delete(`/dept/${dept}/subjects/${course._sourceProgram}/${course.code}`)
-      await fetchCurricula()
-    } catch (err) {
-      console.error(err)
-      alert('Failed to delete subject.')
-    }
+  const handleDeleteCourse = (course) => {
+    setConfirmState({
+      title: `Delete subject "${course.code}"?`,
+      message: 'This cannot be undone.',
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          await API.delete(`/dept/${dept}/subjects/${course._sourceProgram}/${course.code}`)
+          await fetchCurricula()
+          setToast({ type: 'success', message: `Subject "${course.code}" deleted.` })
+        } catch (err) {
+          console.error(err)
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to delete subject.') })
+        }
+      }
+    })
   }
 
   const handleSaveEdit = async (updated) => {
@@ -207,9 +227,10 @@ export default function SchedulerFlow({ dept }) {
       })
       await fetchCurricula()
       setEditingCourse(null)
+      setToast({ type: 'success', message: 'Subject updated.' })
     } catch (err) {
       console.error(err)
-      alert('Failed to save subject changes.')
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to save subject changes.') })
     }
   }
 
@@ -228,25 +249,33 @@ export default function SchedulerFlow({ dept }) {
       setActiveCurriculaCodes(prev => [...new Set([...prev, ...uploadedCodes])])
       setModalSelectedCodes(prev => [...new Set([...prev, ...uploadedCodes])])
       setShowUploadModal(false)
-    } catch { alert('Failed to upload file') }
+      setToast({ type: 'success', message: 'Curriculum uploaded.' })
+    } catch (err) { setToast({ type: 'error', message: getErrorMessage(err, 'Failed to upload file') }) }
     finally {
       setUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
 
-  const handleDeleteCurriculum = async (programCode) => {
+  const handleDeleteCurriculum = (programCode) => {
     if (!programCode) return
-    if (!window.confirm(`Delete curriculum "${programCode}" and all its subjects? This cannot be undone.`)) return
-    try {
-      await API.delete(`/dept/${dept}/programs/${programCode}`)
-      setCurricula(prev => prev.filter(c => c.program_code !== programCode))
-      setActiveCurriculaCodes(prev => prev.filter(code => code !== programCode))
-      setModalSelectedCodes(prev => prev.filter(code => code !== programCode))
-    } catch (err) {
-      console.error(err)
-      alert('Failed to delete curriculum.')
-    }
+    setConfirmState({
+      title: `Delete curriculum "${programCode}"?`,
+      message: 'And all its subjects. This cannot be undone.',
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          await API.delete(`/dept/${dept}/programs/${programCode}`)
+          setCurricula(prev => prev.filter(c => c.program_code !== programCode))
+          setActiveCurriculaCodes(prev => prev.filter(code => code !== programCode))
+          setModalSelectedCodes(prev => prev.filter(code => code !== programCode))
+          setToast({ type: 'success', message: `Curriculum "${programCode}" deleted.` })
+        } catch (err) {
+          console.error(err)
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to delete curriculum.') })
+        }
+      }
+    })
   }
 
   // Only show a year-level button for a year this curriculum actually has
@@ -277,7 +306,8 @@ export default function SchedulerFlow({ dept }) {
       await API.post(`/dept/${dept}/upload/faculty`, form)
       setShowFacultyUpload(false)
       fetchFaculty()
-    } catch { alert('Failed to upload faculty') }
+      setToast({ type: 'success', message: 'Faculty uploaded.' })
+    } catch (err) { setToast({ type: 'error', message: getErrorMessage(err, 'Failed to upload faculty') }) }
     if (facultyFileRef.current) facultyFileRef.current.value = ''
   }
 
@@ -286,8 +316,9 @@ export default function SchedulerFlow({ dept }) {
       await API.post(`/dept/${dept}/faculty`, payload)
       setShowAddFaculty(false)
       fetchFaculty()
+      setToast({ type: 'success', message: `Faculty "${payload?.name || ''}" added.` })
     } catch (err) {
-      alert(err?.response?.data?.detail || 'Failed to add faculty')
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to add faculty') })
     }
   }
 
@@ -318,7 +349,8 @@ export default function SchedulerFlow({ dept }) {
       await API.post(`/dept/${dept}/upload/rooms`, form)
       setShowRoomsUpload(false)
       fetchRooms()
-    } catch { alert('Failed to upload rooms') }
+      setToast({ type: 'success', message: 'Rooms uploaded.' })
+    } catch (err) { setToast({ type: 'error', message: getErrorMessage(err, 'Failed to upload rooms') }) }
     if (roomsFileRef.current) roomsFileRef.current.value = ''
   }
 
@@ -327,8 +359,9 @@ export default function SchedulerFlow({ dept }) {
       await API.post(`/dept/${dept}/rooms`, payload)
       setShowAddRoom(false)
       fetchRooms()
+      setToast({ type: 'success', message: `Room "${payload?.room_code || ''}" added.` })
     } catch (err) {
-      alert(err?.response?.data?.detail || 'Failed to add room')
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to add room') })
     }
   }
 
@@ -337,19 +370,27 @@ export default function SchedulerFlow({ dept }) {
       await API.put(`/dept/${dept}/rooms/${editingRoom.room_code}`, payload)
       setEditingRoom(null)
       fetchRooms()
+      setToast({ type: 'success', message: 'Room updated.' })
     } catch (err) {
-      alert(err?.response?.data?.detail || 'Failed to save room changes')
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to save room changes') })
     }
   }
 
-  const handleDeleteRoom = async (room) => {
-    if (!window.confirm(`Delete room "${room.name || room.room_code}"? This cannot be undone.`)) return
-    try {
-      await API.delete(`/dept/${dept}/rooms/${room.room_code}`)
-      fetchRooms()
-    } catch (err) {
-      alert(err?.response?.data?.detail || 'Failed to delete room')
-    }
+  const handleDeleteRoom = (room) => {
+    setConfirmState({
+      title: `Delete room "${room.name || room.room_code}"?`,
+      message: 'This cannot be undone.',
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          await API.delete(`/dept/${dept}/rooms/${room.room_code}`)
+          fetchRooms()
+          setToast({ type: 'success', message: `Room "${room.name || room.room_code}" deleted.` })
+        } catch (err) {
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to delete room') })
+        }
+      }
+    })
   }
 
   const totalRoomPages = Math.max(1, Math.ceil(rooms.length / roomRowsPerPage))
@@ -422,8 +463,9 @@ export default function SchedulerFlow({ dept }) {
         }
       }))
       setTotalStudentsInput('')
+      setToast({ type: 'success', message: `${(res.data.blocks || []).length} block(s) generated.` })
     } catch (err) {
-      alert(err?.response?.data?.detail || 'Failed to generate blocks')
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to generate blocks') })
     } finally {
       setGeneratingBlocks(false)
     }
@@ -431,6 +473,33 @@ export default function SchedulerFlow({ dept }) {
 
   // --- Edit block (enrollment + optional parent link) ---
   const [editingBlock, setEditingBlock] = useState(null) // { progCode, year, code, students, parent_block }
+
+  const handleDeleteBlock = (progCode, year, block) => {
+    setConfirmState({
+      title: `Delete block "${block.code}"?`,
+      message: `Semester ${block.semester}. This cannot be undone.`,
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          // Pass the real semester — the same block code has one row
+          // per semester, and omitting it would delete every row
+          // sharing that code across all semesters at once (see
+          // BlocksTab.jsx's delete, which already does this correctly).
+          await API.delete(`/dept/${dept}/blocks/${encodeURIComponent(block.code)}`, { params: { semester: block.semester } })
+          setBlocksData(prev => ({
+            ...prev,
+            [progCode]: {
+              ...prev[progCode],
+              [year]: (prev[progCode]?.[year] || []).filter(b => b.code !== block.code)
+            }
+          }))
+          setToast({ type: 'success', message: `Block "${block.code}" deleted.` })
+        } catch (err) {
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to delete block') })
+        }
+      }
+    })
+  }
 
   const handleSaveBlockEdit = async () => {
     if (!editingBlock) return
@@ -450,8 +519,9 @@ export default function SchedulerFlow({ dept }) {
         }
       }))
       setEditingBlock(null)
+      setToast({ type: 'success', message: 'Block updated.' })
     } catch (err) {
-      alert(err?.response?.data?.detail || 'Failed to update block')
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to update block') })
     }
   }
 
@@ -463,20 +533,26 @@ export default function SchedulerFlow({ dept }) {
       await API.post(`/dept/${dept}/ready`, {})
       setIsReady(true)
     } catch (err) {
-      alert(err?.response?.data?.detail || 'Failed to mark ready')
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to mark ready') })
     }
   }
 
-  const handleUnready = async () => {
-    if (!window.confirm(
-      "Edit your data now? This will unmark your department as Ready — the admin will see it as not ready until you mark it Ready again."
-    )) return
-    try {
-      await API.post(`/dept/${dept}/unready`, {})
-      setIsReady(false)
-    } catch (err) {
-      alert(err?.response?.data?.detail || 'Failed to unmark ready')
-    }
+  const handleUnready = () => {
+    setConfirmState({
+      title: 'Edit your data now?',
+      message: 'This will unmark your department as Ready — the admin will see it as not ready until you mark it Ready again.',
+      confirmLabel: 'Edit Data',
+      danger: false,
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          await API.post(`/dept/${dept}/unready`, {})
+          setIsReady(false)
+        } catch (err) {
+          setToast({ type: 'error', message: getErrorMessage(err, 'Failed to unmark ready') })
+        }
+      }
+    })
   }
 
   // ----------------------
@@ -498,7 +574,7 @@ export default function SchedulerFlow({ dept }) {
     } catch (err) {
       console.error(err)
       setReadinessResult(null)
-      alert('Failed to run readiness check')
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to run readiness check') })
     } finally {
       setReadinessLoading(false)
     }
@@ -521,6 +597,8 @@ export default function SchedulerFlow({ dept }) {
   if (isReady) {
     return (
       <div className="flex flex-col h-full items-center justify-center bg-gray-50 dark:bg-[#111] p-8 text-center animate-in fade-in duration-300">
+        <Toast toast={toast} onClose={() => setToast(null)} />
+        <ConfirmDialog open={!!confirmState} {...confirmState} onCancel={() => setConfirmState(null)} />
         <div className="max-w-md w-full bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-2xl shadow-sm p-10 flex flex-col items-center">
           <div className="w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/20 flex items-center justify-center mb-5">
             <Clock className="w-8 h-8 text-green-600 dark:text-green-400" />
@@ -547,6 +625,8 @@ export default function SchedulerFlow({ dept }) {
 
   return (
     <div className="flex flex-col h-full bg-gray-50 dark:bg-[#111] animate-in fade-in duration-300">
+      <Toast toast={toast} onClose={() => setToast(null)} />
+      <ConfirmDialog open={!!confirmState} {...confirmState} onCancel={() => setConfirmState(null)} />
 
       {/* Stepper */}
       <div className="bg-white dark:bg-[#1a1a1a] border-b border-gray-200 dark:border-[#333] px-8 py-4 flex flex-col items-center shrink-0">
@@ -890,6 +970,13 @@ export default function SchedulerFlow({ dept }) {
                                     title="Edit enrollment / link"
                                   >
                                     <Edit3 className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteBlock(activeProgCode, selectedBlockYear, block)}
+                                    className="text-gray-400 hover:text-red-500 transition-colors"
+                                    title="Delete block"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
                                   </button>
                                 </div>
                               </div>
