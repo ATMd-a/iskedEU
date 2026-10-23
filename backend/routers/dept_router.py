@@ -1127,19 +1127,29 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
 
 
 @router.get("/{dept}/schedule/export/{run_id}/posters")
-def export_schedule_posters(dept: str, run_id: int, poster_type: str = "block",
+def export_schedule_posters(dept: str, run_id: int, poster_type: str = "block", target: str | None = None,
                             db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """
-    Printable, one-page-per-block (or per-room) PDF meant to be posted on a
-    classroom wall or room door — large type, day-by-day, not a spreadsheet.
-    poster_type: "block" (default) or "room".
+    Printable landscape PDF(s) meant to be posted on a classroom wall or
+    room door — a real weekly timetable grid, not a spreadsheet.
+
+    poster_type:
+      - "block" (default): one page per block, or (with `target` set to a
+        block_code) just that one block, one page.
+      - "room": same, but one page per room / one target room.
+      - "overall": a different shape entirely — the WHOLE department's
+        timetable (every block/room/faculty at once) as a 4-page landscape
+        tile meant to be printed and taped together into one big board.
+        `target` is ignored for this type.
     """
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
 
     from models_db import ScheduleRun, ScheduleAssignment
-    from services.export_service import generate_block_posters_pdf, generate_room_posters_pdf
+    from services.export_service import (
+        generate_block_posters_pdf, generate_room_posters_pdf, generate_overall_schedule_poster
+    )
 
     run = db.query(ScheduleRun).filter_by(id=run_id).first()
     if not run:
@@ -1152,12 +1162,19 @@ def export_schedule_posters(dept: str, run_id: int, poster_type: str = "block",
     semester_label = f"Semester {run.semester}"
     generated_label = str(run.created_at)[:10]
 
-    if poster_type == "room":
-        pdf_buffer = generate_room_posters_pdf(assignments, dept, semester_label, generated_label)
-        filename = f"{dept}_Room_Schedules_Run{run_id}.pdf"
+    if poster_type == "overall":
+        pdf_buffer = generate_overall_schedule_poster(assignments, dept, semester_label, generated_label)
+        filename = f"{dept}_Overall_Schedule_Run{run_id}.pdf"
+    elif poster_type == "room":
+        if target and not any(a.room_name == target for a in assignments):
+            raise HTTPException(status_code=404, detail=f"Room '{target}' has no classes in this run.")
+        pdf_buffer = generate_room_posters_pdf(assignments, dept, semester_label, generated_label, target_room=target)
+        filename = f"{dept}_Room_Schedule_{target}_Run{run_id}.pdf" if target else f"{dept}_Room_Schedules_Run{run_id}.pdf"
     else:
-        pdf_buffer = generate_block_posters_pdf(assignments, dept, semester_label, generated_label)
-        filename = f"{dept}_Block_Schedules_Run{run_id}.pdf"
+        if target and not any(a.block_code == target for a in assignments):
+            raise HTTPException(status_code=404, detail=f"Block '{target}' has no classes in this run.")
+        pdf_buffer = generate_block_posters_pdf(assignments, dept, semester_label, generated_label, target_block=target)
+        filename = f"{dept}_Block_Schedule_{target}_Run{run_id}.pdf" if target else f"{dept}_Block_Schedules_Run{run_id}.pdf"
 
     return StreamingResponse(
         pdf_buffer, media_type="application/pdf",

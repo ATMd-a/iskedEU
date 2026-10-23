@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, memo, useRef } from 'react'
 import API from '../../api'
-import { Download, Calendar, Layers, Users, Building, DoorOpen, ChevronDown } from 'lucide-react'
+import { Download, Calendar, Layers, Users, Building, DoorOpen, ChevronDown, LayoutGrid } from 'lucide-react'
 
 const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']
 
@@ -102,24 +102,40 @@ function ScheduleReportView({
   const [exporting, setExporting] = useState(false)
   const exportMenuRef = useRef(null)
 
+  // '' = every block/room, one page each. A specific code = just that one
+  // page. Defaults to whatever's currently selected on screen (if the
+  // secretary is already looking at one block/room) so the common case —
+  // "export the thing I'm looking at" — needs no extra picking, but "All"
+  // is always one click away too.
+  const [exportBlockTarget, setExportBlockTarget] = useState('')
+  const [exportRoomTarget, setExportRoomTarget] = useState('')
+  useEffect(() => {
+    if (activeTab === 'Block' && filterValue) setExportBlockTarget(filterValue)
+    if (activeTab === 'Room' && filterValue) setExportRoomTarget(filterValue)
+  }, [activeTab, filterValue])
+
   const isOverall = activeTab === 'Overall'
   const tabs = TABS
 
-  // Downloads a printable PDF — one page per block or per room, meant to be
-  // printed and posted on a classroom wall or a room door, not a spreadsheet.
-  const handleExportPosters = async (posterType) => {
+  // Downloads a printable PDF. posterType "block"/"room" + target="" means
+  // every block/room, one landscape page each; target=a specific code means
+  // just that one page. posterType "overall" ignores target entirely — it's
+  // always the whole department, tiled across 4 pages.
+  const handleExportPosters = async (posterType, target = '') => {
     if (!dept || !runId) return
     setShowExportMenu(false)
     setExporting(true)
     try {
+      const params = { poster_type: posterType }
+      if (target) params.target = target
       const res = await API.get(`/dept/${dept}/schedule/export/${runId}/posters`, {
-        params: { poster_type: posterType },
-        responseType: 'blob'
+        params, responseType: 'blob'
       })
       const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
       const link = document.createElement('a')
       link.href = url
-      link.download = `${dept}_${posterType === 'room' ? 'Room' : 'Block'}_Schedules.pdf`
+      const kind = posterType === 'overall' ? 'Overall_Schedule' : (posterType === 'room' ? 'Room' : 'Block')
+      link.download = target ? `${dept}_${kind}_${target}.pdf` : `${dept}_${kind}_Schedules.pdf`
       document.body.appendChild(link)
       link.click()
       link.remove()
@@ -458,25 +474,73 @@ function ScheduleReportView({
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
           {showExportMenu && (
-            <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-xl shadow-lg z-20 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150">
+            <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-xl shadow-lg z-20 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150">
+              {/* Block Schedules — All, or one specific block */}
+              <div className="px-4 py-3 border-b border-gray-100 dark:border-[#333]">
+                <div className="flex items-start gap-3 mb-2">
+                  <Layers className="w-4 h-4 mt-0.5 text-maroon-800 dark:text-red-400 shrink-0" />
+                  <div>
+                    <div className="text-sm font-semibold text-gray-800 dark:text-gray-200">Block Schedules (PDF)</div>
+                    <div className="text-xs text-gray-500 mt-0.5">Landscape timetable grid — one page per block, or just one</div>
+                  </div>
+                </div>
+                <div className="flex gap-2 pl-7">
+                  <select
+                    value={exportBlockTarget}
+                    onChange={(e) => setExportBlockTarget(e.target.value)}
+                    className="flex-1 min-w-0 px-2 py-1.5 text-xs border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-gray-200"
+                  >
+                    <option value="">All blocks (one page each)</option>
+                    {blocks.map(b => <option key={b} value={b}>Just {b}</option>)}
+                  </select>
+                  <button
+                    onClick={() => handleExportPosters('block', exportBlockTarget)}
+                    className="px-3 py-1.5 text-xs font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors shrink-0"
+                  >
+                    Download
+                  </button>
+                </div>
+              </div>
+
+              {/* Room Schedules — All, or one specific room */}
+              <div className="px-4 py-3 border-b border-gray-100 dark:border-[#333]">
+                <div className="flex items-start gap-3 mb-2">
+                  <DoorOpen className="w-4 h-4 mt-0.5 text-maroon-800 dark:text-red-400 shrink-0" />
+                  <div>
+                    <div className="text-sm font-semibold text-gray-800 dark:text-gray-200">Room Schedules (PDF)</div>
+                    <div className="text-xs text-gray-500 mt-0.5">Landscape timetable grid — one page per room, or just one</div>
+                  </div>
+                </div>
+                <div className="flex gap-2 pl-7">
+                  <select
+                    value={exportRoomTarget}
+                    onChange={(e) => setExportRoomTarget(e.target.value)}
+                    className="flex-1 min-w-0 px-2 py-1.5 text-xs border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-gray-200"
+                  >
+                    <option value="">All rooms (one page each)</option>
+                    {rooms.map(r => <option key={r} value={r}>Just {r}</option>)}
+                  </select>
+                  <button
+                    onClick={() => handleExportPosters('room', exportRoomTarget)}
+                    className="px-3 py-1.5 text-xs font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors shrink-0"
+                  >
+                    Download
+                  </button>
+                </div>
+              </div>
+
+              {/* Overall Schedule — a different concept: not one page per
+                  block/room, the WHOLE department at once, tiled across 4
+                  pages meant to be printed and taped together into one
+                  big wall board. No target picker — always everything. */}
               <button
-                onClick={() => handleExportPosters('block')}
+                onClick={() => handleExportPosters('overall')}
                 className="w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-[#222] transition"
               >
-                <Layers className="w-4 h-4 mt-0.5 text-maroon-800 dark:text-red-400 shrink-0" />
+                <LayoutGrid className="w-4 h-4 mt-0.5 text-maroon-800 dark:text-red-400 shrink-0" />
                 <div>
-                  <div className="text-sm font-semibold text-gray-800 dark:text-gray-200">Block Schedules (PDF)</div>
-                  <div className="text-xs text-gray-500 mt-0.5">One page per block — for posting on classroom walls</div>
-                </div>
-              </button>
-              <button
-                onClick={() => handleExportPosters('room')}
-                className="w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-[#222] transition border-t border-gray-100 dark:border-[#333]"
-              >
-                <DoorOpen className="w-4 h-4 mt-0.5 text-maroon-800 dark:text-red-400 shrink-0" />
-                <div>
-                  <div className="text-sm font-semibold text-gray-800 dark:text-gray-200">Room Schedules (PDF)</div>
-                  <div className="text-xs text-gray-500 mt-0.5">One page per room — for posting on room doors</div>
+                  <div className="text-sm font-semibold text-gray-800 dark:text-gray-200">Overall Schedule — Big Poster</div>
+                  <div className="text-xs text-gray-500 mt-0.5">Whole department, 4 landscape pages to tape together into one board</div>
                 </div>
               </button>
             </div>
