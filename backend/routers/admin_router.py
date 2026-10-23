@@ -110,9 +110,9 @@ def rebuild_faculty(faculty_json):
             if not a or not a.get("day") or not a.get("start") or not a.get("end"):
                 continue
             avail.append(TimeRange(day=a["day"], start=a["start"], end=a["end"]))
-        # Re-applied on every scheduling run so the type-driven rule holds
-        # even for records stored before this rule existed — self-healing,
-        # no migration needed.
+        # apply_type_rules() now only normalizes the type label -- max_load/
+        # availability come through as stored (every type is secretary/
+        # Excel controlled, not type-driven).
         norm_type, max_load, avail = apply_type_rules(f.get("type") or "", f.get("max_load") or 0, avail)
         result.append(Faculty(
             faculty_code=f["faculty_code"], name=f["name"],

@@ -18,15 +18,35 @@ export default function BlocksTab({ dept }) {
   const [editingBlock, setEditingBlock] = useState(null)
   const [editFormData, setEditFormData] = useState({ students: '', parent_block: '' })
 
+  // Blocks only make sense against a real curriculum (a block's subjects
+  // come entirely from its program's uploaded curriculum) -- so "Add
+  // Block" is driven by picking one of THIS department's actual uploaded
+  // programs, not free-typing a program code that might not exist. Same
+  // auto-generation flow as the Scheduler setup wizard's Blocks step
+  // (pick curriculum + year, enter total students, the right number of
+  // 40-capped blocks get created automatically) rather than hand-typing
+  // one block code at a time.
+  const [curricula, setCurricula] = useState([])
+  const [curriculaLoading, setCurriculaLoading] = useState(true)
   const [formData, setFormData] = useState({
-    block_code: '',
     program: '',
     track: '',
     year_level: '',
-    semester: '',
-    students: '',
-    parent_block: ''
+    semester: 1,
+    total_students: ''
   })
+
+  const fetchCurricula = async () => {
+    try {
+      setCurriculaLoading(true)
+      const res = await API.get(`/dept/${dept}/programs`)
+      setCurricula(res.data || [])
+    } catch (err) {
+      console.error("Failed to fetch curricula:", err)
+    } finally {
+      setCurriculaLoading(false)
+    }
+  }
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1)
@@ -46,6 +66,7 @@ export default function BlocksTab({ dept }) {
 
   useEffect(() => {
     fetchBlocks()
+    fetchCurricula()
   }, [dept])
 
   const handleDeleteAll = () => {
@@ -74,22 +95,21 @@ export default function BlocksTab({ dept }) {
   const handleAddBlock = async (e) => {
     e.preventDefault()
     try {
-      await API.post(`/dept/${dept}/blocks/manual`, formData)
+      const res = await API.post(`/dept/${dept}/blocks/auto`, {
+        program: formData.program,
+        track: formData.track,
+        year_level: parseInt(formData.year_level, 10),
+        semester: parseInt(formData.semester, 10),
+        total_students: parseInt(formData.total_students, 10)
+      })
       setShowAddModal(false)
       fetchBlocks()
-      setFormData({
-        block_code: '',
-        program: '',
-        track: '',
-        year_level: '',
-        semester: '',
-        students: '',
-        parent_block: ''
-      })
-      setToast({ type: 'success', message: `Block "${formData.block_code}" added.` })
+      const createdCount = res.data?.blocks?.length ?? res.data?.created ?? ''
+      setFormData({ program: '', track: '', year_level: '', semester: 1, total_students: '' })
+      setToast({ type: 'success', message: `Blocks generated for ${formData.program}${createdCount ? ` (${createdCount} created)` : ''}.` })
     } catch (err) {
       console.error("Failed to add block:", err)
-      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to add block.') })
+      setToast({ type: 'error', message: getErrorMessage(err, 'Failed to generate blocks.') })
     }
   }
 
@@ -190,8 +210,17 @@ export default function BlocksTab({ dept }) {
             Clear Data
           </button>
           <button
-            onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm"
+            onClick={() => {
+              if (curricula.length === 0) {
+                setToast({ type: 'error', message: 'Upload a curriculum first — blocks are generated from an uploaded program, not entered freely.' })
+                return
+              }
+              setFormData({ program: curricula[0].program_code, track: '', year_level: '', semester: 1, total_students: '' })
+              setShowAddModal(true)
+            }}
+            disabled={curriculaLoading || curricula.length === 0}
+            title={curricula.length === 0 ? 'Upload a curriculum first' : undefined}
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus className="w-4 h-4" />
             Add Block
@@ -327,34 +356,60 @@ export default function BlocksTab({ dept }) {
             </div>
 
             <form onSubmit={handleAddBlock} className="p-8">
+              <p className="text-xs text-gray-400 mb-6 -mt-2">
+                Enter how many students are enrolled for this program/year — blocks are created automatically, capped at 40 students each.
+              </p>
               <div className="grid grid-cols-2 gap-6">
-                <div>
-                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Block Code</label>
-                  <input required type="text" placeholder="e.g. CSSTSE01" value={formData.block_code} onChange={e => setFormData({ ...formData, block_code: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
-                </div>
-                <div>
-                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Number of Students</label>
-                  <input required type="number" placeholder="40" value={formData.students} onChange={e => setFormData({ ...formData, students: parseInt(e.target.value) })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
-                </div>
-                <div>
-                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Program</label>
-                  <input required type="text" placeholder="e.g. BSCS" value={formData.program} onChange={e => setFormData({ ...formData, program: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
-                </div>
-                <div>
-                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Track</label>
-                  <input type="text" placeholder="e.g. SE" value={formData.track} onChange={e => setFormData({ ...formData, track: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
+                <div className="col-span-2">
+                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Curriculum</label>
+                  <select
+                    required
+                    value={formData.program}
+                    onChange={e => setFormData({ ...formData, program: e.target.value, year_level: '' })}
+                    className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white"
+                  >
+                    {curricula.map(c => (
+                      <option key={c.program_code} value={c.program_code}>{c.program_code}</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Year Level</label>
-                  <input required type="number" placeholder="1" value={formData.year_level} onChange={e => setFormData({ ...formData, year_level: parseInt(e.target.value) })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
+                  <select
+                    required
+                    value={formData.year_level}
+                    onChange={e => setFormData({ ...formData, year_level: e.target.value })}
+                    className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white"
+                  >
+                    <option value="" disabled>Select year</option>
+                    {(() => {
+                      const prog = curricula.find(c => c.program_code === formData.program)
+                      const years = [1, 2, 3, 4, 5].filter(y => (prog?.subjects || []).some(s => s.year === y))
+                      return years.map(y => (
+                        <option key={y} value={y}>{y}{y === 1 ? 'st' : y === 2 ? 'nd' : y === 3 ? 'rd' : 'th'} year</option>
+                      ))
+                    })()}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Semester</label>
-                  <input required type="number" placeholder="1" value={formData.semester} onChange={e => setFormData({ ...formData, semester: parseInt(e.target.value) })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
+                  <select
+                    required
+                    value={formData.semester}
+                    onChange={e => setFormData({ ...formData, semester: e.target.value })}
+                    className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white"
+                  >
+                    <option value={1}>Semester 1</option>
+                    <option value={2}>Semester 2</option>
+                  </select>
                 </div>
-                <div className="col-span-2">
-                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Parent Block</label>
-                  <input type="text" placeholder="Optional" value={formData.parent_block} onChange={e => setFormData({ ...formData, parent_block: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
+                <div>
+                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Track</label>
+                  <input type="text" placeholder="Optional, e.g. SE" value={formData.track} onChange={e => setFormData({ ...formData, track: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Total Students</label>
+                  <input required type="number" min="1" placeholder="e.g. 120" value={formData.total_students} onChange={e => setFormData({ ...formData, total_students: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
                 </div>
               </div>
             </form>

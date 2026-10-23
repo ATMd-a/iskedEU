@@ -68,6 +68,17 @@ export default function CoursesTab({ dept }) {
   const [showEditModal, setShowEditModal] = useState(false)
   const [editingSubject, setEditingSubject] = useState(null)
   const [editFormData, setEditFormData] = useState(null)
+  // Collapsed by default, same as the Schedule tab's curriculum editor --
+  // scheduling exclusion is rarely toggled, so it's tucked behind this
+  // instead of always taking up space.
+  const [showEditAdvance, setShowEditAdvance] = useState(false)
+
+  // The scheduler only ever sorts by these three exact values
+  // (core/cnp_scheduler.py's PRIORITY_MAP: major/ge/elective) -- any other
+  // typed-in category silently falls through to "unranked" at schedule
+  // time with zero warning, so Edit offers only these instead of a free
+  // text box a secretary could mistype.
+  const CATEGORY_OPTIONS = ['Major', 'GE', 'Elective']
 
   // File upload
   const fileInputRef = useRef(null)
@@ -176,8 +187,18 @@ export default function CoursesTab({ dept }) {
     })
   }
 
+  // Matches whatever category is already on file to one of the dropdown's
+  // exact options, case-insensitively, so opening Edit shows the subject's
+  // real category pre-selected instead of defaulting to "-Select-" just
+  // because the stored casing ("major" vs "Major") doesn't match exactly.
+  const detectCategory = (cat) => {
+    const found = CATEGORY_OPTIONS.find(opt => opt.toLowerCase() === (cat || '').trim().toLowerCase())
+    return found || ''
+  }
+
   const openEditModal = (subject) => {
     setEditingSubject(subject)
+    setShowEditAdvance(false)
     setEditFormData({
       name: subject.name || '',
       units: subject.units ?? '',
@@ -186,7 +207,7 @@ export default function CoursesTab({ dept }) {
       lec_hours: subject.lec ?? '',
       specializations: tagsToText(subject.spec) === '—' ? '' : tagsToText(subject.spec),
       room_tags: tagsToText(subject.tags) === '—' ? '' : tagsToText(subject.tags),
-      priority: subject.cat || '',
+      priority: detectCategory(subject.cat),
       year: subject.year || '',
       sem: subject.sem || '',
       requires_scheduling: subject.requires_scheduling !== false
@@ -562,52 +583,103 @@ export default function CoursesTab({ dept }) {
         </div>
       )}
 
-      {/* Edit Subject Modal */}
+      {/* Edit Subject Modal — mirrors the Schedule tab's curriculum editor
+          (EditCourseModal.jsx): Cancel/Save in the header, a Category
+          select up top, a 12-col Code/Name/Units row, then Specialization
+          and Room Tag chip editors side by side, with rarely-needed
+          settings tucked behind an "Advance" toggle. */}
       {showEditModal && editFormData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-xl w-full max-w-2xl border border-gray-200 dark:border-[#333]">
-            <div className="flex justify-between items-center p-6 border-b border-gray-200 dark:border-[#333]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-2xl w-full max-w-4xl overflow-hidden flex flex-col max-h-[90vh]">
+
+            {/* Header */}
+            <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
               <h2 className="text-xl font-bold text-gray-900 dark:text-white">Edit Subject — {editingSubject?.code}</h2>
-              <button onClick={() => { setShowEditModal(false); setEditingSubject(null); setEditFormData(null) }} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => { setShowEditModal(false); setEditingSubject(null); setEditFormData(null) }}
+                  className="px-6 py-2 border border-gray-300 dark:border-[#444] rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222]"
+                >
+                  Cancel
+                </button>
+                <button onClick={handleEditSubject} className="bg-maroon-800 hover:bg-maroon-900 text-white px-6 py-2 rounded-lg font-bold">
+                  Save
+                </button>
+              </div>
             </div>
-            <form onSubmit={handleEditSubject} className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+
+            {/* Body */}
+            <form onSubmit={handleEditSubject} className="p-6 overflow-y-auto space-y-6">
+
+              {/* Category — auto-detected from the subject's existing
+                  priority value (case-insensitive match against the
+                  scheduler's real Major/GE/Elective buckets) so this opens
+                  already showing what the subject actually is, instead of
+                  a blank "-Select-" the secretary has to re-figure out. */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Category</label>
+                <div className="relative w-48">
+                  <select
+                    value={editFormData.priority}
+                    onChange={e => setEditFormData({ ...editFormData, priority: e.target.value })}
+                    className="w-full appearance-none px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white font-semibold"
+                  >
+                    <option value="">-Select-</option>
+                    {CATEGORY_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                  </select>
+                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                </div>
+              </div>
+
+              {/* Code & Name & Units */}
+              <div className="grid grid-cols-12 gap-4">
                 <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Name</label>
-                  <input required type="text" value={editFormData.name} onChange={e => setEditFormData({...editFormData, name: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1" title="The subject code is fixed — delete and re-add the subject to change it.">Code</label>
+                  <input type="text" disabled value={editingSubject?.code || ''} className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-gray-100 dark:bg-[#222] text-gray-500 dark:text-gray-400 font-semibold cursor-not-allowed" />
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Units</label>
-                  <input required type="number" min="0" value={editFormData.units} onChange={e => setEditFormData({...editFormData, units: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                <div className="col-span-5">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Course Name</label>
+                  <input required type="text" value={editFormData.name} onChange={e => setEditFormData({ ...editFormData, name: e.target.value })} className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold" />
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1" title="Additional units">ADD'L</label>
-                  <input type="number" min="0" value={editFormData.additional_units} onChange={e => setEditFormData({...editFormData, additional_units: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                <div className="col-span-1">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Units</label>
+                  <input required type="number" min="0" value={editFormData.units} onChange={e => setEditFormData({ ...editFormData, units: e.target.value })} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Lab Hours</label>
-                  <input type="number" min="0" value={editFormData.lab_hours} onChange={e => setEditFormData({...editFormData, lab_hours: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
+                <div className="col-span-1">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1" title="Additional units">ADD'L</label>
+                  <input type="number" min="0" value={editFormData.additional_units} onChange={e => setEditFormData({ ...editFormData, additional_units: e.target.value })} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Lec Hours</label>
-                  <input type="number" min="0" value={editFormData.lec_hours} onChange={e => setEditFormData({...editFormData, lec_hours: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Year</label>
-                  <input type="number" min="1" max="5" value={editFormData.year} onChange={e => setEditFormData({...editFormData, year: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Semester</label>
-                  <input type="number" min="1" max="3" value={editFormData.sem} onChange={e => setEditFormData({...editFormData, sem: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Category / Priority</label>
-                  <input type="text" value={editFormData.priority} onChange={e => setEditFormData({...editFormData, priority: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. Core, GE" />
+                <div className="col-span-1">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Lab hrs</label>
+                  <input type="number" min="0" value={editFormData.lab_hours} onChange={e => setEditFormData({ ...editFormData, lab_hours: e.target.value })} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Specialization</label>
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Lec hrs</label>
+                  <input type="number" min="0" value={editFormData.lec_hours} onChange={e => setEditFormData({ ...editFormData, lec_hours: e.target.value })} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
+                </div>
+              </div>
+
+              {/* Year & Semester — this subject's actual curriculum bucket.
+                  The Schedule-tab version of this modal doesn't expose
+                  these (a subject there is already nested under one fixed
+                  year/sem step); here in Records a subject can move
+                  between buckets, so it has to stay editable. */}
+              <div className="grid grid-cols-12 gap-4">
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Year</label>
+                  <input type="number" min="1" max="5" value={editFormData.year} onChange={e => setEditFormData({ ...editFormData, year: e.target.value })} className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Semester</label>
+                  <input type="number" min="1" max="3" value={editFormData.sem} onChange={e => setEditFormData({ ...editFormData, sem: e.target.value })} className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
+                </div>
+              </div>
+
+              {/* Specialization & Room Tag */}
+              <div className="grid grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Specialization</label>
                   <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
                     {renderTagChips(editFormData, setEditFormData, 'specializations')}
                     <input type="text" list="edit-subject-spec-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onKeyDown={e => {
@@ -618,8 +690,9 @@ export default function CoursesTab({ dept }) {
                     </datalist>
                   </div>
                 </div>
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room Tags</label>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Room Tag</label>
                   <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
                     {renderTagChips(editFormData, setEditFormData, 'room_tags')}
                     <input type="text" list="edit-subject-roomtag-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onKeyDown={e => {
@@ -630,24 +703,38 @@ export default function CoursesTab({ dept }) {
                     </datalist>
                   </div>
                 </div>
-                <div className="col-span-2 flex items-start gap-2 pt-2">
-                  <input
-                    type="checkbox"
-                    id="edit_requires_scheduling"
-                    checked={!editFormData.requires_scheduling}
-                    onChange={e => setEditFormData({...editFormData, requires_scheduling: !e.target.checked})}
-                    className="mt-1 w-4 h-4 accent-red-700"
-                  />
-                  <label htmlFor="edit_requires_scheduling" className="text-sm text-gray-700 dark:text-gray-300">
-                    No room/faculty scheduling needed
-                    <span className="block text-xs text-gray-500 dark:text-gray-400">e.g. OJT, internship, practicum — the scheduler will skip this subject entirely</span>
-                  </label>
+              </div>
+
+              <div className="border-t border-gray-200 dark:border-[#333] pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowEditAdvance(!showEditAdvance)}
+                  className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 text-sm font-semibold hover:text-gray-700 dark:hover:text-gray-200 transition"
+                >
+                  <ChevronDown className={`w-4 h-4 transition-transform ${showEditAdvance ? 'rotate-180' : ''}`} />
+                  Advance
+                </button>
+              </div>
+
+              {/* Advance */}
+              {showEditAdvance && (
+                <div className="animate-in fade-in duration-150">
+                  <div className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      id="edit_requires_scheduling"
+                      checked={!editFormData.requires_scheduling}
+                      onChange={e => setEditFormData({ ...editFormData, requires_scheduling: !e.target.checked })}
+                      className="mt-1 w-4 h-4 accent-red-700"
+                    />
+                    <label htmlFor="edit_requires_scheduling" className="text-sm text-gray-700 dark:text-gray-300">
+                      No room/faculty scheduling needed
+                      <span className="block text-xs text-gray-500 dark:text-gray-400">e.g. OJT, internship, practicum — the scheduler will skip this subject entirely</span>
+                    </label>
+                  </div>
                 </div>
-              </div>
-              <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-[#333]">
-                <button type="button" onClick={() => { setShowEditModal(false); setEditingSubject(null); setEditFormData(null) }} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#222] rounded-lg transition">Cancel</button>
-                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm">Save Changes</button>
-              </div>
+              )}
+
             </form>
           </div>
         </div>

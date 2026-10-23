@@ -3,7 +3,6 @@ import { X, ChevronDown } from 'lucide-react'
 import API from '../../api'
 
 const TYPE_OPTIONS = ['Full-time', 'Part-time', 'Contractual']
-const FIXED_LOAD = { 'Full-time': 24, 'Part-time': 14 }
 const DAYS = [
   { code: 'M', label: 'Monday' },
   { code: 'T', label: 'Tuesday' },
@@ -36,7 +35,7 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
     (faculty.assigned_subjects || []).join(', ')
   )
   const [type, setType] = useState(initialType)
-  const [maxLoad, setMaxLoad] = useState(faculty.max_load ?? (FIXED_LOAD[initialType] || ''))
+  const [maxLoad, setMaxLoad] = useState(faculty.max_load ?? '')
   const [showSpecDropdown, setShowSpecDropdown] = useState(false)
 
   const initialAvailByDay = {}
@@ -44,14 +43,6 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
     if (a?.day) initialAvailByDay[a.day] = { start: a.start || '', end: a.end || '' }
   }
   const [availByDay, setAvailByDay] = useState(initialAvailByDay)
-
-  const isLocked = type === 'Full-time' || type === 'Part-time'
-
-  const handleTypeChange = (e) => {
-    const next = e.target.value
-    setType(next)
-    if (FIXED_LOAD[next]) setMaxLoad(FIXED_LOAD[next])
-  }
 
   const handleAddTag = (tag) => {
     const current = specialization ? specialization.split(',').map(s => s.trim()).filter(Boolean) : []
@@ -106,14 +97,10 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
 
   const handleSave = () => {
     const specList = specialization ? specialization.split(',').map(s => s.trim()).filter(Boolean) : []
-    let availability = null
-    let loadToSend = null
-    if (!isLocked) {
-      loadToSend = maxLoad === '' ? 0 : parseInt(maxLoad, 10)
-      availability = DAYS
-        .map(d => ({ day: d.code, ...(availByDay[d.code] || {}) }))
-        .filter(a => a.start && a.end)
-    }
+    const loadToSend = maxLoad === '' ? 0 : parseInt(maxLoad, 10)
+    const availability = DAYS
+      .map(d => ({ day: d.code, ...(availByDay[d.code] || {}) }))
+      .filter(a => a.start && a.end)
     const assignedList = assignedSubjects ? assignedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
     const payload = { specialization: specList, type, max_load: loadToSend, availability, assigned_subjects: assignedList }
     if (isCreate) {
@@ -218,14 +205,15 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
             </p>
           </div>
 
-          {/* Type & Load */}
+          {/* Type & Load — type is just a label now; load and availability
+              are always secretary-set, the same for every type. */}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Type</label>
               <div className="relative">
                 <select
                   value={type}
-                  onChange={handleTypeChange}
+                  onChange={(e) => setType(e.target.value)}
                   className="w-full appearance-none px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white font-semibold"
                 >
                   {TYPE_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
@@ -234,48 +222,39 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
               </div>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">
-                Load (units) {isLocked && <span className="text-gray-400 font-normal">— fixed by policy</span>}
-              </label>
+              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Units</label>
               <input
                 type="number"
                 value={maxLoad}
                 onChange={(e) => setMaxLoad(e.target.value)}
-                disabled={isLocked}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold"
               />
             </div>
           </div>
 
-          {isLocked ? (
-            <p className="text-xs text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-lg p-3">
-              {type} faculty are available the full day{type === 'Full-time' ? ' (7:30 AM–8:30 PM)' : ' up to 5:00 PM'} — no manual time setup needed.
-            </p>
-          ) : (
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-2">Availability</label>
-              <div className="border border-gray-200 dark:border-[#333] rounded-lg overflow-hidden">
-                {DAYS.map(d => (
-                  <div key={d.code} className="flex items-center gap-3 px-3 py-2 border-b last:border-b-0 border-gray-100 dark:border-[#333]">
-                    <span className="w-24 text-sm font-medium text-gray-700 dark:text-gray-300">{d.label}</span>
-                    <input
-                      type="time"
-                      value={availByDay[d.code]?.start || ''}
-                      onChange={(e) => handleDayTimeChange(d.code, 'start', e.target.value)}
-                      className="px-2 py-1 border border-gray-300 dark:border-[#444] rounded bg-white dark:bg-[#111] dark:text-white text-sm"
-                    />
-                    <span className="text-gray-400 text-sm">to</span>
-                    <input
-                      type="time"
-                      value={availByDay[d.code]?.end || ''}
-                      onChange={(e) => handleDayTimeChange(d.code, 'end', e.target.value)}
-                      className="px-2 py-1 border border-gray-300 dark:border-[#444] rounded bg-white dark:bg-[#111] dark:text-white text-sm"
-                    />
-                  </div>
-                ))}
-              </div>
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-2">Availability</label>
+            <div className="border border-gray-200 dark:border-[#333] rounded-lg overflow-hidden">
+              {DAYS.map(d => (
+                <div key={d.code} className="flex items-center gap-3 px-3 py-2 border-b last:border-b-0 border-gray-100 dark:border-[#333]">
+                  <span className="w-24 text-sm font-medium text-gray-700 dark:text-gray-300">{d.label}</span>
+                  <input
+                    type="time"
+                    value={availByDay[d.code]?.start || ''}
+                    onChange={(e) => handleDayTimeChange(d.code, 'start', e.target.value)}
+                    className="px-2 py-1 border border-gray-300 dark:border-[#444] rounded bg-white dark:bg-[#111] dark:text-white text-sm"
+                  />
+                  <span className="text-gray-400 text-sm">to</span>
+                  <input
+                    type="time"
+                    value={availByDay[d.code]?.end || ''}
+                    onChange={(e) => handleDayTimeChange(d.code, 'end', e.target.value)}
+                    className="px-2 py-1 border border-gray-300 dark:border-[#444] rounded bg-white dark:bg-[#111] dark:text-white text-sm"
+                  />
+                </div>
+              ))}
             </div>
-          )}
+          </div>
 
         </div>
       </div>

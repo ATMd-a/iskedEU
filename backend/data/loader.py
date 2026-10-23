@@ -1,7 +1,7 @@
 import csv
 import json
 from core.models import Faculty, Subject, Room, TimeRange, Block, Curriculum
-from data.faculty_rules import apply_type_rules
+from data.faculty_rules import apply_type_rules, min_load_for
 #from services.llm_service import classify_subject
 from services.enrichment_service import enrich_subject
 import openpyxl
@@ -278,14 +278,13 @@ def load_faculty_from_excel(file_path):
         norm_type, max_load, availability = apply_type_rules(
             str(data.get("type") or ""), int(data.get("max_load") or 0), availability
         )
-        if norm_type not in ("Full-time", "Part-time") and max_load <= 0:
-            # Full-time/Part-time always get a real max_load from
-            # apply_type_rules regardless of this cell -- only the other
-            # types (e.g. Contractual) use the sheet's value as-is, so a
-            # blank/zero cell here would silently bench that person from
-            # ever receiving a real teaching load.
+        min_required = min_load_for(norm_type)
+        if max_load < min_required:
+            # max_load is no longer type-driven -- every type's sheet value
+            # is used as-is -- but Full-time/Part-time still have a real
+            # minimum unit load (18/12), not just a scheduling convenience.
             print(f"[load_faculty_from_excel] SKIPPED faculty '{data.get('faculty_code')}': "
-                  f"max_load is {max_load} for type '{norm_type}', must be greater than 0.")
+                  f"max_load is {max_load} for type '{norm_type}', must be at least {min_required}.")
             continue
 
         assigned_subjects = [s.strip() for s in str(data.get("assigned_subjects") or "").split(",") if s.strip()]

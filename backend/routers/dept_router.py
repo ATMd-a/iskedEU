@@ -10,7 +10,7 @@ from agents.departmental_assistant_agent import DepartmentalAssistantAgent
 import os, shutil
 
 from dataclasses import asdict, is_dataclass
-from data.faculty_rules import apply_type_rules
+from data.faculty_rules import apply_type_rules, min_load_for
 from core.models import to_tag_list
 from core.csp import PE_CODES, ROTC_NSTP_CODES
 
@@ -286,16 +286,16 @@ def create_faculty(dept: str, req: CreateFacultyRequest,
     norm_type, max_load, availability = apply_type_rules(
         req.type, req.max_load or 0, req.availability or []
     )
-    # Full-time/Part-time get max_load fully determined by apply_type_rules
-    # regardless of what was requested (always >0 — 24 or 14), so this can
-    # only ever reject the types that actually use the requested value
-    # as-is (e.g. Contractual) — a secretary omitting or zeroing max_load
-    # for one of those would otherwise store 0 silently, benching that
-    # person from ever receiving a real teaching load.
-    if norm_type not in ("Full-time", "Part-time") and max_load <= 0:
+    # max_load is no longer type-driven -- every type (including Full-time
+    # /Part-time now) uses whatever the secretary actually entered -- but
+    # Full-time/Part-time are real employment statuses with a real minimum
+    # unit load (18/12), not just a scheduling convenience, so that floor
+    # is still enforced; every other type just needs >0.
+    min_required = min_load_for(norm_type)
+    if max_load < min_required:
         raise HTTPException(
             status_code=400,
-            detail=f"max_load must be greater than 0 for a '{norm_type}' faculty member."
+            detail=f"'{norm_type}' faculty must have at least {min_required} units."
         )
     availability = [asdict(a) if is_dataclass(a) else a for a in availability]
 
@@ -324,8 +324,8 @@ def create_faculty(dept: str, req: CreateFacultyRequest,
 class EditFacultyRequest(BaseModel):
     specialization: list[str]
     type: str
-    max_load: int | None = None               # only used when type resolves to something other than Full-time/Part-time
-    availability: list[dict] | None = None    # [{day, start, end}], same — ignored for Full-time/Part-time
+    max_load: int | None = None
+    availability: list[dict] | None = None    # [{day, start, end}]
     assigned_subjects: list[str] = []
 
 
@@ -348,13 +348,12 @@ def edit_faculty(dept: str, faculty_code: str, req: EditFacultyRequest,
     norm_type, max_load, availability = apply_type_rules(
         req.type, req.max_load or 0, req.availability or []
     )
-    if norm_type not in ("Full-time", "Part-time") and max_load <= 0:
+    min_required = min_load_for(norm_type)
+    if max_load < min_required:
         raise HTTPException(
             status_code=400,
-            detail=f"max_load must be greater than 0 for a '{norm_type}' faculty member."
+            detail=f"'{norm_type}' faculty must have at least {min_required} units."
         )
-    # apply_type_rules synthesizes TimeRange dataclass instances for the
-    # Full-time/Part-time branches — the JSON column needs plain dicts.
     availability = [asdict(a) if is_dataclass(a) else a for a in availability]
     roster[idx] = {
         **roster[idx],

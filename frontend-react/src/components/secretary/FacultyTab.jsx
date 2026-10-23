@@ -5,6 +5,7 @@ import { exportToCsv } from '../../utils/exportCsv'
 import { getErrorMessage } from '../../utils/errorMessage'
 import Toast from '../shared/Toast'
 import ConfirmDialog from '../shared/ConfirmDialog'
+import EditFacultyModal from './EditFacultyModal'
 
 export default function FacultyTab({ dept }) {
   const [faculty, setFaculty] = useState([])
@@ -14,13 +15,15 @@ export default function FacultyTab({ dept }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
-  const [showEditModal, setShowEditModal] = useState(false)
+  // The Edit modal itself is the Schedule tab's shared EditFacultyModal
+  // (same component used in SchedulerFlow.jsx) -- it reads straight off
+  // the raw faculty record, so no separate editFormData transform is
+  // needed here, just which record is being edited.
   const [editingFaculty, setEditingFaculty] = useState(null)
   const fileInputRef = useRef(null)
 
   const emptyFacultyForm = { faculty_code: '', name: '', specialization: '', type: 'fulltime', max_load: '', assigned_subjects: '' }
   const [formData, setFormData] = useState(emptyFacultyForm)
-  const [editFormData, setEditFormData] = useState(emptyFacultyForm)
 
   // Real subject codes from this department's own uploaded curriculum, so
   // typing into Assigned Subjects can suggest a real code instead of the
@@ -114,27 +117,11 @@ export default function FacultyTab({ dept }) {
 
   const openEditModal = (f) => {
     setEditingFaculty(f)
-    setEditFormData({
-      faculty_code: f.faculty_code,
-      name: f.name,
-      specialization: (f.specialization || []).join(', '),
-      type: f.type || 'fulltime',
-      max_load: f.max_load ?? '',
-      assigned_subjects: (f.assigned_subjects || []).join(', ')
-    })
-    setShowEditModal(true)
   }
 
-  const handleEditFaculty = async (e) => {
-    e.preventDefault()
+  const handleEditFaculty = async (updated) => {
     try {
-      await API.put(`/dept/${dept}/faculty/${editingFaculty.faculty_code}`, {
-        specialization: editFormData.specialization.split(',').map(s => s.trim()).filter(Boolean),
-        type: editFormData.type,
-        max_load: editFormData.max_load ? parseInt(editFormData.max_load, 10) : null,
-        assigned_subjects: editFormData.assigned_subjects.split(',').map(s => s.trim()).filter(Boolean)
-      })
-      setShowEditModal(false)
+      await API.put(`/dept/${dept}/faculty/${editingFaculty.faculty_code}`, updated)
       setEditingFaculty(null)
       fetchFaculty()
       setToast({ type: 'success', message: 'Faculty updated.' })
@@ -182,7 +169,7 @@ export default function FacultyTab({ dept }) {
       { key: 'faculty_code', label: 'Code' },
       { key: 'name', label: 'Name' },
       { key: 'current_load', label: 'Current Load' },
-      { key: 'max_load', label: 'Max Load' },
+      { key: 'max_load', label: 'Units' },
       { key: 'specialization', label: 'Specialization' },
       { key: 'type', label: 'Type' },
     ], filteredFaculty)
@@ -413,8 +400,8 @@ export default function FacultyTab({ dept }) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Max Load</label>
-                  <input type="number" min="0" value={formData.max_load} onChange={e => setFormData({ ...formData, max_load: e.target.value })} disabled={formData.type === 'fulltime' || formData.type === 'parttime'} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white disabled:opacity-50" placeholder={formData.type === 'fulltime' || formData.type === 'parttime' ? 'Set automatically' : 'e.g. 24'} />
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Units</label>
+                  <input type="number" min="0" value={formData.max_load} onChange={e => setFormData({ ...formData, max_load: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. 18" />
                 </div>
               </div>
               <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-[#333]">
@@ -426,48 +413,17 @@ export default function FacultyTab({ dept }) {
         </div>
       )}
 
-      {/* Edit Faculty Modal */}
-      {showEditModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-xl w-full max-w-lg border border-gray-200 dark:border-[#333]">
-            <div className="flex justify-between items-center p-6 border-b border-gray-200 dark:border-[#333]">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Edit Faculty — {editingFaculty?.name}</h2>
-              <button onClick={() => { setShowEditModal(false); setEditingFaculty(null) }} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleEditFaculty} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Specialization</label>
-                <input type="text" value={editFormData.specialization} onChange={e => setEditFormData({ ...editFormData, specialization: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. python, programming" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Assigned Subjects <span className="text-gray-400 font-normal">— must teach (priority, not exclusive)</span>
-                </label>
-                <input type="text" list="faculty-subject-codes" value={editFormData.assigned_subjects} onChange={e => setEditFormData({ ...editFormData, assigned_subjects: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. CP101" />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Type</label>
-                  <select value={editFormData.type} onChange={e => setEditFormData({ ...editFormData, type: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white">
-                    <option value="fulltime">Full-time</option>
-                    <option value="parttime">Part-time</option>
-                    <option value="Contractual">Contractual</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Max Load</label>
-                  <input type="number" min="0" value={editFormData.max_load} onChange={e => setEditFormData({ ...editFormData, max_load: e.target.value })} disabled={editFormData.type === 'fulltime' || editFormData.type === 'parttime'} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white disabled:opacity-50" placeholder={editFormData.type === 'fulltime' || editFormData.type === 'parttime' ? 'Set automatically' : 'e.g. 24'} />
-                </div>
-              </div>
-              <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-[#333]">
-                <button type="button" onClick={() => { setShowEditModal(false); setEditingFaculty(null) }} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#222] rounded-lg transition">Cancel</button>
-                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm">Save Changes</button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {/* Edit Faculty Modal — the Schedule tab's shared EditFacultyModal,
+          same component SchedulerFlow.jsx uses, so Specialization/Assigned
+          Subjects/Type/Load/Availability editing is identical in both
+          places instead of this tab having its own thinner copy. */}
+      {editingFaculty && (
+        <EditFacultyModal
+          faculty={editingFaculty}
+          onClose={() => setEditingFaculty(null)}
+          onSave={handleEditFaculty}
+          dept={dept}
+        />
       )}
 
       <datalist id="faculty-subject-codes">
