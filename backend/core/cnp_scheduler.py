@@ -631,12 +631,18 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
             # left with no clustering at all in that fallback path.
             state["block_day_pref"][child.block_code] = day_pref
 
+        # Looked up once per block (not per subject below) so checking
+        # whether a given subject is shared with the child is a cheap
+        # membership test instead of a dict lookup on every single
+        # (block, subject) pair this block has.
+        child_curriculum = curriculum_map.get(child.curriculum_code) if child else None
+
         block_contexts.append({
             "block": block, "block_subjects": block_subjects,
             "lecture_lab_pairs": lecture_lab_pairs, "subject_dept": subject_dept,
             "dept_cfg": dept_cfg, "pattern": pattern,
             "ordered_rooms": ordered_rooms, "ordered_faculty": ordered_faculty,
-            "child": child
+            "child": child, "child_curriculum": child_curriculum
         })
 
     def _process_subject(ctx, subject):
@@ -668,8 +674,17 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
         # get allowed timeslots for this subject
         timeslots = get_timeslots_for_subject(subject, dept_cfg, pattern)
 
-        if child and is_ge_subject(subject):
-            # GE: try one shared section covering both groups' combined
+        # Merge eligibility used to be "GE only" (GE subjects are common
+        # to every curriculum by nature, so no explicit check was needed).
+        # Opened up to ANY subject now, GE or Major — the one thing that
+        # must still hold is that the CHILD's own curriculum actually
+        # requires this subject too, not just the parent's. Without that
+        # check, two linked blocks from different programs would get
+        # merged into the same room for a major subject the child block
+        # never signed up to learn.
+        child_needs_subject = ctx["child_curriculum"] and subject.code in ctx["child_curriculum"].subject_codes
+        if child and child_needs_subject:
+            # Try one shared section covering both groups' combined
             # enrollment before falling back to scheduling them apart.
             merged_block = dataclasses.replace(block, students=block.students + child.students)
             merged_candidate = _schedule_one(
