@@ -56,6 +56,7 @@ export default function SchedulerFlow({ dept }) {
   const [currPage, setCurrPage] = useState(1)
   const itemsPerPage = 5
   const [uploading, setUploading] = useState(false)
+  const [uploadingRooms, setUploadingRooms] = useState(false)
   const fileInputRef = useRef(null)
 
   // --- Blocks Step ---
@@ -205,12 +206,11 @@ export default function SchedulerFlow({ dept }) {
 
   const handleSaveEdit = async (updated) => {
     try {
-      await API.put(`/dept/${dept}/subjects/${editingCourse._sourceProgram}/${editingCourse.code}`, {
+      const res = await API.put(`/dept/${dept}/subjects/${editingCourse._sourceProgram}/${editingCourse.code}`, {
         name: updated.name,
         units: Number(updated.units) || 0,
         additional_units: Number(updated.additional_units) || 0,
-        lab_hours: Number(updated.lab_hours) || 0,
-        lec_hours: Number(updated.lec_hours) || 0,
+        subject_type: updated.subject_type === 'Laboratory' ? 'Laboratory' : 'Lecture',
         // The modal's fields are named singular (specialization/room_tag) and
         // store a plain comma-joined string -- the backend's request model
         // already accepts specializations/room_tags as a plain string too
@@ -227,7 +227,17 @@ export default function SchedulerFlow({ dept }) {
       })
       await fetchCurricula()
       setEditingCourse(null)
-      setToast({ type: 'success', message: 'Subject updated.' })
+      // The same subject code often appears in more than one of this
+      // department's curricula (shared GEs, cross-listed courses) -- the
+      // backend keeps every copy's shared fields in sync, so say so when
+      // that actually happened instead of looking like only one changed.
+      const others = res.data?.also_updated_in || []
+      setToast({
+        type: 'success',
+        message: others.length
+          ? `Subject updated — also synced to ${others.join(', ')}.`
+          : 'Subject updated.'
+      })
     } catch (err) {
       console.error(err)
       setToast({ type: 'error', message: getErrorMessage(err, 'Failed to save subject changes.') })
@@ -343,6 +353,7 @@ export default function SchedulerFlow({ dept }) {
   const handleRoomsUpload = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
+    setUploadingRooms(true)
     const form = new FormData()
     form.append('file', file)
     try {
@@ -351,6 +362,7 @@ export default function SchedulerFlow({ dept }) {
       fetchRooms()
       setToast({ type: 'success', message: 'Rooms uploaded.' })
     } catch (err) { setToast({ type: 'error', message: getErrorMessage(err, 'Failed to upload rooms') }) }
+    finally { setUploadingRooms(false) }
     if (roomsFileRef.current) roomsFileRef.current.value = ''
   }
 
@@ -1460,19 +1472,49 @@ export default function SchedulerFlow({ dept }) {
         </div>
       )}
 
-      {/* Upload Rooms Modal */}
+      {/* Upload Rooms Modal — matches the Curriculum/Faculty upload modals'
+          look (dashed drop zone + sample-columns table) instead of the
+          old cramped single-line-of-column-names version. The old hint
+          text also listed a "can_share" column that the backend loader
+          (data/loader.py's load_rooms_from_excel) has never actually read
+          — the real field is cross_dept_allowed, and is_available was
+          missing entirely; both are corrected here. */}
       {showRoomsUpload && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-md p-6">
-            <div className="flex justify-between items-center mb-5">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Upload Rooms Excel</h2>
-              <button onClick={() => setShowRoomsUpload(false)} className="text-gray-400 hover:text-gray-700"><X className="w-5 h-5" /></button>
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden">
+            <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Upload Rooms File</h2>
+              <button onClick={() => setShowRoomsUpload(false)} className="px-5 py-2 border border-red-200 text-maroon-800 dark:border-red-900 dark:text-red-400 rounded-lg font-bold hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-sm">Close</button>
             </div>
-            <div className="border-2 border-dashed border-red-300 dark:border-red-900/50 rounded-xl p-8 flex flex-col items-center bg-red-50/50 mb-2">
-              <UploadCloud className="w-10 h-10 text-maroon-800 mb-3" />
-              <p className="text-xs text-gray-500 mb-4 text-center">room_code, name, dept_code, building, capacity, room_tags, can_share, authorized_subjects, cross_dept_allowed</p>
-              <input type="file" accept=".xlsx" className="hidden" ref={roomsFileRef} onChange={handleRoomsUpload} />
-              <button onClick={() => roomsFileRef.current?.click()} className="bg-maroon-800 hover:bg-maroon-900 text-white px-5 py-2 rounded-lg font-bold transition">Browse Files</button>
+            <div className="p-6">
+              <div className="border-2 border-dashed border-red-300 dark:border-red-900/50 rounded-2xl p-10 flex flex-col items-center bg-red-50/50 dark:bg-red-900/5 mb-6">
+                <UploadCloud className="w-10 h-10 text-maroon-800 mb-3" />
+                <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1">Click to Upload</h3>
+                <p className="text-sm text-gray-500 mb-4">Excel file (.xlsx)</p>
+                <input type="file" accept=".xlsx" className="hidden" ref={roomsFileRef} onChange={handleRoomsUpload} />
+                <button onClick={() => roomsFileRef.current?.click()} disabled={uploadingRooms}
+                  className="bg-maroon-800 hover:bg-maroon-900 text-white px-6 py-2.5 rounded-lg font-bold shadow-sm transition">
+                  {uploadingRooms ? 'Uploading...' : 'Browse Files'}
+                </button>
+              </div>
+              <div className="border border-gray-200 dark:border-[#333] rounded-lg overflow-x-auto bg-gray-50 dark:bg-[#222]">
+                <table className="w-full text-left text-xs whitespace-nowrap">
+                  <thead className="bg-gray-100 dark:bg-[#333] text-gray-600 dark:text-gray-300">
+                    <tr>
+                      {['room_code', 'name', 'dept_code', 'building', 'capacity', 'room_tags', 'authorized_subjects', 'cross_dept_allowed', 'is_available'].map(h => (
+                        <th key={h} className="p-2 border-r dark:border-[#444] last:border-r-0">{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="text-gray-500">
+                    <tr>
+                      {['R101', 'Room 101', dept, 'Main Building', '45', 'lecture, computer_lab', '', '0', '1'].map((v, i) => (
+                        <td key={i} className="p-2 border-r dark:border-[#444] border-t last:border-r-0">{v}</td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>

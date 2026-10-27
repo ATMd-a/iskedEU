@@ -22,19 +22,6 @@ export default function FacultyTab({ dept }) {
   const [editingFaculty, setEditingFaculty] = useState(null)
   const fileInputRef = useRef(null)
 
-  const emptyFacultyForm = { faculty_code: '', name: '', specialization: '', type: 'fulltime', max_load: '', assigned_subjects: '' }
-  const [formData, setFormData] = useState(emptyFacultyForm)
-
-  // Real subject codes from this department's own uploaded curriculum, so
-  // typing into Assigned Subjects can suggest a real code instead of the
-  // secretary having to remember or re-type one exactly.
-  const [subjectCodes, setSubjectCodes] = useState([])
-  useEffect(() => {
-    API.get(`/dept/${dept}/subjects`)
-      .then(res => setSubjectCodes([...new Set((res.data || []).map(s => s.code))].sort()))
-      .catch(() => {})
-  }, [dept])
-
   // Pagination
   const [currentPage, setCurrentPage] = useState(1)
   const rowsPerPage = 10
@@ -94,21 +81,12 @@ export default function FacultyTab({ dept }) {
     })
   }
 
-  const handleAddFaculty = async (e) => {
-    e.preventDefault()
+  const handleAddFaculty = async (payload) => {
     try {
-      await API.post(`/dept/${dept}/faculty`, {
-        faculty_code: formData.faculty_code,
-        name: formData.name,
-        specialization: formData.specialization.split(',').map(s => s.trim()).filter(Boolean),
-        type: formData.type,
-        max_load: formData.max_load ? parseInt(formData.max_load, 10) : null,
-        assigned_subjects: formData.assigned_subjects.split(',').map(s => s.trim()).filter(Boolean)
-      })
+      await API.post(`/dept/${dept}/faculty`, payload)
       setShowAddModal(false)
-      setFormData(emptyFacultyForm)
       fetchFaculty()
-      setToast({ type: 'success', message: `Faculty "${formData.name}" added.` })
+      setToast({ type: 'success', message: `Faculty "${payload?.name || ''}" added.` })
     } catch (err) {
       console.error("Failed to add faculty:", err)
       setToast({ type: 'error', message: getErrorMessage(err, 'Failed to add faculty.') })
@@ -271,7 +249,7 @@ export default function FacultyTab({ dept }) {
                       {d.cross_department ? (
                         <span
                           title={d.cross_department_with?.length ? `Also matches: ${d.cross_department_with.join(', ')}` : undefined}
-                          className="inline-flex items-center px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-full border text-indigo-600 bg-indigo-50 border-indigo-200 dark:bg-indigo-900/20 dark:border-indigo-800 dark:text-indigo-400"
+                          className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-400"
                         >
                           Cross-Department
                         </span>
@@ -283,7 +261,7 @@ export default function FacultyTab({ dept }) {
                       {d.type === 'Full-time' && d.current_load < 18 ? (
                         <span
                           title="Full-time faculty should carry at least 18 units"
-                          className="inline-flex items-center px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-full border text-amber-600 bg-amber-50 border-amber-200 dark:bg-amber-900/20 dark:border-amber-800 dark:text-amber-400"
+                          className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
                         >
                           Under 18 Units
                         </span>
@@ -361,56 +339,18 @@ export default function FacultyTab({ dept }) {
         </div>
       )}
 
-      {/* Add Faculty Modal */}
+      {/* Add Faculty Modal — the Schedule tab's shared EditFacultyModal in
+          create mode, same component SchedulerFlow.jsx uses for its own
+          Add Faculty, so this tab's Add and Edit popouts are identical
+          instead of Add having its own thinner, separate form. */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-xl w-full max-w-lg border border-gray-200 dark:border-[#333]">
-            <div className="flex justify-between items-center p-6 border-b border-gray-200 dark:border-[#333]">
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white">Add Faculty</h2>
-              <button onClick={() => { setShowAddModal(false); setFormData(emptyFacultyForm) }} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleAddFaculty} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Faculty Code</label>
-                <input required type="text" value={formData.faculty_code} onChange={e => setFormData({ ...formData, faculty_code: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. F001" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Name</label>
-                <input required type="text" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. Prof Juan Dela Cruz" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Specialization</label>
-                <input type="text" value={formData.specialization} onChange={e => setFormData({ ...formData, specialization: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. python, programming" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  Assigned Subjects <span className="text-gray-400 font-normal">— must teach (priority, not exclusive)</span>
-                </label>
-                <input type="text" list="faculty-subject-codes" value={formData.assigned_subjects} onChange={e => setFormData({ ...formData, assigned_subjects: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. CP101" />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Type</label>
-                  <select value={formData.type} onChange={e => setFormData({ ...formData, type: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white">
-                    <option value="fulltime">Full-time</option>
-                    <option value="parttime">Part-time</option>
-                    <option value="Contractual">Contractual</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Units</label>
-                  <input type="number" min="0" value={formData.max_load} onChange={e => setFormData({ ...formData, max_load: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. 18" />
-                </div>
-              </div>
-              <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-[#333]">
-                <button type="button" onClick={() => { setShowAddModal(false); setFormData(emptyFacultyForm) }} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#222] rounded-lg transition">Cancel</button>
-                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm">Save Faculty</button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <EditFacultyModal
+          mode="create"
+          faculty={{ faculty_code: '', name: '', specialization: [], type: 'Full-time', max_load: 24, availability: [] }}
+          onClose={() => setShowAddModal(false)}
+          onSave={handleAddFaculty}
+          dept={dept}
+        />
       )}
 
       {/* Edit Faculty Modal — the Schedule tab's shared EditFacultyModal,
@@ -425,10 +365,6 @@ export default function FacultyTab({ dept }) {
           dept={dept}
         />
       )}
-
-      <datalist id="faculty-subject-codes">
-        {subjectCodes.map(code => <option key={code} value={code} />)}
-      </datalist>
     </div>
   )
 }

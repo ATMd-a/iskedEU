@@ -14,14 +14,24 @@ const DAYS = [
 export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edit', dept }) {
   const isCreate = mode === 'create'
 
-  // Real subject codes from this department's own uploaded curriculum, so
-  // typing into Assigned Subjects can suggest a real code instead of the
-  // secretary having to remember or re-type one exactly.
+  // Real subject codes and specialization tags from this department's own
+  // uploaded curriculum, so Assigned Subjects and Specialization can
+  // suggest real values instead of the secretary having to remember or
+  // re-type one exactly -- a specialization that doesn't match any real
+  // subject tag can never actually get this faculty matched to a class.
   const [subjectCodes, setSubjectCodes] = useState([])
+  const [specSuggestions, setSpecSuggestions] = useState([])
   useEffect(() => {
     if (!dept) return
     API.get(`/dept/${dept}/subjects`)
-      .then(res => setSubjectCodes([...new Set((res.data || []).map(s => s.code))].sort()))
+      .then(res => {
+        setSubjectCodes([...new Set((res.data || []).map(s => s.code))].sort())
+        const specs = new Set()
+        for (const s of (res.data || [])) {
+          for (const v of (s.spec || [])) specs.add(v)
+        }
+        setSpecSuggestions([...specs].sort())
+      })
       .catch(() => {})
   }, [dept])
   const initialType = TYPE_OPTIONS.includes(faculty.type) ? faculty.type : 'Full-time'
@@ -36,7 +46,6 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
   )
   const [type, setType] = useState(initialType)
   const [maxLoad, setMaxLoad] = useState(faculty.max_load ?? '')
-  const [showSpecDropdown, setShowSpecDropdown] = useState(false)
 
   const initialAvailByDay = {}
   for (const a of (faculty.availability || [])) {
@@ -116,10 +125,7 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
 
         {/* Header */}
         <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">{isCreate ? 'Add Faculty' : 'Edit Faculty'}</h2>
-            {!isCreate && <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{faculty.name} · {faculty.faculty_code}</p>}
-          </div>
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white">{isCreate ? 'Add Faculty' : 'Edit Faculty'}</h2>
           <div className="flex gap-3">
             <button onClick={onClose} className="px-6 py-2 border border-gray-300 dark:border-[#444] rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222]">
               Cancel
@@ -137,44 +143,51 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-6">
 
-          {/* Name & Faculty Code — only editable when creating a new record */}
-          {isCreate && (
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Name</label>
-                <input
-                  type="text" value={name} onChange={(e) => setName(e.target.value)}
-                  placeholder="Dr. Juan Dela Cruz"
-                  className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Faculty Code</label>
-                <input
-                  type="text" value={facultyCode} onChange={(e) => setFacultyCode(e.target.value)}
-                  placeholder="F001"
-                  className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold"
-                />
-              </div>
+          {/* Name & Faculty Code — editable only when creating; once a
+              record exists these are its identity (faculty_code is the
+              lookup key the backend edits by, and EditFacultyRequest
+              doesn't accept either field), so Edit shows them disabled
+              instead of hiding them, the same way Edit Subject shows a
+              disabled Code field. */}
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Name</label>
+              <input
+                type="text" value={name} onChange={(e) => setName(e.target.value)}
+                placeholder="Dr. Juan Dela Cruz"
+                disabled={!isCreate}
+                className={`w-full px-4 py-2 border rounded-lg font-semibold ${isCreate ? 'border-gray-300 dark:border-[#444] bg-white dark:bg-[#111] dark:text-white' : 'border-gray-300 dark:border-[#444] bg-gray-100 dark:bg-[#222] text-gray-500 dark:text-gray-400 cursor-not-allowed'}`}
+              />
             </div>
-          )}
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Faculty Code</label>
+              <input
+                type="text" value={facultyCode} onChange={(e) => setFacultyCode(e.target.value)}
+                placeholder="F001"
+                disabled={!isCreate}
+                title={!isCreate ? 'The faculty code is fixed — delete and re-add the faculty to change it.' : undefined}
+                className={`w-full px-4 py-2 border rounded-lg font-semibold ${isCreate ? 'border-gray-300 dark:border-[#444] bg-white dark:bg-[#111] dark:text-white' : 'border-gray-300 dark:border-[#444] bg-gray-100 dark:bg-[#222] text-gray-500 dark:text-gray-400 cursor-not-allowed'}`}
+              />
+            </div>
+          </div>
 
           {/* Specialization */}
           <div className="relative">
             <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Specialization</label>
-            <div
-              className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center relative cursor-text"
-              onClick={() => setShowSpecDropdown(false)}
-            >
+            <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
               {renderTags()}
               <input
                 type="text"
+                list="edit-faculty-spec-suggestions"
                 placeholder="Add..."
                 className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') { e.preventDefault(); handleAddTag(e.target.value.trim()); e.target.value = '' }
                 }}
               />
+              <datalist id="edit-faculty-spec-suggestions">
+                {specSuggestions.map(s => <option key={s} value={s} />)}
+              </datalist>
             </div>
           </div>
 

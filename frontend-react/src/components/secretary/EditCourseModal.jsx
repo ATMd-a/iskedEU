@@ -36,8 +36,7 @@ export default function EditCourseModal({ course, onClose, onSave, dept }) {
     name: course.name || '',
     units: course.units || '',
     additional_units: course.additional_units || '',
-    lab_hours: course.lab_hours || '',
-    lec_hours: course.lec_hours || '',
+    subject_type: course.subject_type === 'Laboratory' ? 'Laboratory' : 'Lecture',
     // The stored field names are plural (specializations/room_tags) and
     // come back as either a real array (Excel-uploaded subjects) or a
     // plain comma-joined string (manually-edited ones) -- normalize both
@@ -105,13 +104,13 @@ export default function EditCourseModal({ course, onClose, onSave, dept }) {
           {/* Category */}
           <div>
             <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Category</label>
-            <div className="relative w-48">
-              <select 
+            <div className="relative w-full">
+              <select
                 name="category" value={formData.category} onChange={handleChange}
                 className="w-full appearance-none px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white font-semibold"
               >
                 <option value="">-Select-</option>
-                <option value="Core">Core</option>
+                <option value="Major">Major</option>
                 <option value="GE">GE</option>
                 <option value="Elective">Elective</option>
               </select>
@@ -137,13 +136,12 @@ export default function EditCourseModal({ course, onClose, onSave, dept }) {
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1" title="Additional units">ADD'L</label>
               <input type="number" name="additional_units" value={formData.additional_units} onChange={handleChange} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
             </div>
-            <div className="col-span-1">
-              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Lab hrs</label>
-              <input type="number" name="lab_hours" value={formData.lab_hours} onChange={handleChange} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
-            </div>
-            <div className="col-span-2">
-              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Lec hrs</label>
-              <input type="number" name="lec_hours" value={formData.lec_hours} onChange={handleChange} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
+            <div className="col-span-3">
+              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1" title="Laboratory subjects can only be placed in rooms tagged as a lab room.">Subject Type</label>
+              <select name="subject_type" value={formData.subject_type} onChange={handleChange} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-bold">
+                <option value="Lecture">Lecture</option>
+                <option value="Laboratory">Laboratory</option>
+              </select>
             </div>
           </div>
 

@@ -404,10 +404,6 @@ export default function BlocksTab({ dept }) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Track</label>
-                  <input type="text" placeholder="Optional, e.g. SE" value={formData.track} onChange={e => setFormData({ ...formData, track: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
-                </div>
-                <div>
                   <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Total Students</label>
                   <input required type="number" min="1" placeholder="e.g. 120" value={formData.total_students} onChange={e => setFormData({ ...formData, total_students: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
                 </div>

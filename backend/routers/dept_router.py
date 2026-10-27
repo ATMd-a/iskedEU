@@ -1384,8 +1384,7 @@ class ManualSubjectRequest(BaseModel):
     name: str
     units: int = Field(gt=0)
     additional_units: int = 0
-    lab_hours: int = 0
-    lec_hours: int = 0
+    subject_type: str = "Lecture"
     specializations: str = ""
     room_tags: str = ""
     priority: str = ""
@@ -1403,15 +1402,12 @@ def add_subject_manual(dept: str, req: ManualSubjectRequest, db: Session = Depen
 
     program_code = req.program.upper()
     row = db.query(Program).filter_by(dept_code=dept, program_code=program_code).first()
-    
-    subject_type = "Laboratory" if req.lab_hours > 0 else "Lecture"
+
     new_subj = {
         "code": req.code,
         "name": req.name,
         "units": req.units,
         "additional_units": req.additional_units,
-        "lab_hours": req.lab_hours,
-        "lec_hours": req.lec_hours,
         # Store as a real list, matching the shape Excel-uploaded subjects
         # already have -- req.specializations/room_tags arrive as a plain
         # comma-joined string from the form, and storing that raw would
@@ -1420,7 +1416,7 @@ def add_subject_manual(dept: str, req: ManualSubjectRequest, db: Session = Depen
         "specializations": to_tag_list(req.specializations),
         "room_tags": to_tag_list(req.room_tags),
         "priority": req.priority,
-        "subject_type": subject_type,
+        "subject_type": req.subject_type,
         "year": req.year,
         "sem": req.sem,
         "requires_scheduling": req.requires_scheduling
@@ -1440,12 +1436,32 @@ def add_subject_manual(dept: str, req: ManualSubjectRequest, db: Session = Depen
     return {"status": "added", "subject": req.code}
 
 
+# GE subjects are shared system-wide -- the same course appears, byte for
+# byte, in every department's curriculum, not as an independent per-
+# department copy -- with ownership split between the two departments
+# that actually author this category: CED owns the physical/civic-
+# formation roster (PE activity GE requirements, ROTC/NSTP, and the
+# "Euthenics" EU1xx pair -- "The University and I" / "The Family"); CAS
+# owns every other GE subject (English, Math, Filipino, Social Science,
+# Humanities, etc). Only the owning department (or an admin) may edit a
+# GE subject's details at all, and doing so propagates to every
+# department's curriculum -- see _ge_owner_dept() below.
+_GE_CED_CODES = PE_CODES | ROTC_NSTP_CODES | {"EU111", "EU112"}
+
+
+def _ge_owner_dept(code, priority):
+    """None for a non-GE subject (no ownership restriction applies);
+    otherwise "CED" or "CAS" depending on which GE roster the code is from."""
+    if (priority or "").strip().lower() != "ge":
+        return None
+    return "CED" if (code or "").strip().upper() in _GE_CED_CODES else "CAS"
+
+
 class SubjectUpdateRequest(BaseModel):
     name: str
     units: int = Field(gt=0)
     additional_units: int = 0
-    lab_hours: int = 0
-    lec_hours: int = 0
+    subject_type: str = "Lecture"
     specializations: str = ""
     room_tags: str = ""
     priority: str = ""
@@ -1471,27 +1487,67 @@ def update_subject(dept: str, program: str, code: str, req: SubjectUpdateRequest
     if idx is None:
         raise HTTPException(status_code=404, detail=f"Subject '{code}' not found in {program}.")
 
-    subject_type = "Laboratory" if req.lab_hours > 0 else "Lecture"
-    subjects[idx] = {
-        **subjects[idx],
+    # A GE subject can only be edited by the department that owns that
+    # GE roster, even though the department making this request has its
+    # own curriculum copy of the row -- GE details aren't locally owned.
+    ge_owner = _ge_owner_dept(code, subjects[idx].get("priority"))
+    if ge_owner and current_user.role != "admin" and dept != ge_owner:
+        raise HTTPException(
+            status_code=403,
+            detail=f"'{code}' is a shared GE subject owned by {ge_owner} — only {ge_owner} can edit its details."
+        )
+
+    # Shared, catalog-level fields -- what the subject actually IS, same
+    # fact regardless of which curriculum it's viewed from. year/sem are
+    # deliberately excluded: that's where THIS curriculum places the
+    # subject, which can legitimately differ program to program, so only
+    # the program being edited gets its year/sem touched.
+    shared_fields = {
         "name": req.name,
         "units": req.units,
         "additional_units": req.additional_units,
-        "lab_hours": req.lab_hours,
-        "lec_hours": req.lec_hours,
         "specializations": to_tag_list(req.specializations),
         "room_tags": to_tag_list(req.room_tags),
         "priority": req.priority,
-        "subject_type": subject_type,
-        "year": req.year,
-        "sem": req.sem,
+        "subject_type": req.subject_type,
         "requires_scheduling": req.requires_scheduling,
+        # Retired in favor of a direct subject_type selector -- cleared
+        # (not just left stale) so the display fallback that infers Lab/Lec
+        # hours from subject_type+units takes over cleanly.
+        "lab_hours": None,
+        "lec_hours": None,
     }
+
+    subjects[idx] = {**subjects[idx], **shared_fields, "year": req.year, "sem": req.sem}
     row.subjects = subjects
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(row, "subjects")
+
+    # A GE subject is the exact same course in every department's
+    # curriculum, not an independent per-department copy -- so editing
+    # one syncs it SYSTEM-WIDE, across every department, not just this
+    # one's other programs. A non-GE subject (e.g. a cross-listed Major
+    # course like CCMS's CP101) still only syncs within this same
+    # department, since other departments' curricula don't carry it at
+    # all under normal circumstances.
+    candidate_rows = db.query(Program).all() if ge_owner else \
+        db.query(Program).filter(Program.dept_code == dept).all()
+
+    other_programs_updated = []
+    for other_row in candidate_rows:
+        if other_row.dept_code == dept and other_row.program_code == program:
+            continue
+        other_subjects = list(other_row.subjects or [])
+        other_idx = next((i for i, s in enumerate(other_subjects) if s.get("code") == code), None)
+        if other_idx is None:
+            continue
+        other_subjects[other_idx] = {**other_subjects[other_idx], **shared_fields}
+        other_row.subjects = other_subjects
+        flag_modified(other_row, "subjects")
+        other_programs_updated.append(f"{other_row.dept_code}/{other_row.program_code}")
+
     db.commit()
-    return {"status": "updated", "subject": code}
+    return {"status": "updated", "subject": code, "also_updated_in": other_programs_updated}
 
 
 @router.delete("/{dept}/subjects/{program}/{code}")

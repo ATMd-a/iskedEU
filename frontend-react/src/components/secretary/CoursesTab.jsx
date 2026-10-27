@@ -72,6 +72,7 @@ export default function CoursesTab({ dept }) {
   // scheduling exclusion is rarely toggled, so it's tucked behind this
   // instead of always taking up space.
   const [showEditAdvance, setShowEditAdvance] = useState(false)
+  const [showAddAdvance, setShowAddAdvance] = useState(false)
 
   // The scheduler only ever sorts by these three exact values
   // (core/cnp_scheduler.py's PRIORITY_MAP: major/ge/elective) -- any other
@@ -85,7 +86,7 @@ export default function CoursesTab({ dept }) {
   
   // Form Data
   const [formData, setFormData] = useState({
-    code: '', name: '', units: '', additional_units: '', lab_hours: '', lec_hours: '',
+    code: '', name: '', units: '', additional_units: '', subject_type: 'Lecture',
     specializations: '', room_tags: '', priority: '', program: '', year: '', sem: '',
     requires_scheduling: true
   })
@@ -135,8 +136,9 @@ export default function CoursesTab({ dept }) {
     try {
       await API.post(`/dept/${dept}/subjects/manual`, formData)
       setShowAddModal(false)
+      setShowAddAdvance(false)
       setFormData({
-        code: '', name: '', units: '', additional_units: '', lab_hours: '', lec_hours: '',
+        code: '', name: '', units: '', additional_units: '', subject_type: 'Lecture',
         specializations: '', room_tags: '', priority: '', program: '', year: '', sem: '',
         requires_scheduling: true
       })
@@ -203,8 +205,7 @@ export default function CoursesTab({ dept }) {
       name: subject.name || '',
       units: subject.units ?? '',
       additional_units: subject.additional_units ?? '',
-      lab_hours: subject.lab ?? '',
-      lec_hours: subject.lec ?? '',
+      subject_type: subject.subject_type === 'Laboratory' ? 'Laboratory' : 'Lecture',
       specializations: tagsToText(subject.spec) === '—' ? '' : tagsToText(subject.spec),
       room_tags: tagsToText(subject.tags) === '—' ? '' : tagsToText(subject.tags),
       priority: detectCategory(subject.cat),
@@ -218,12 +219,22 @@ export default function CoursesTab({ dept }) {
   const handleEditSubject = async (e) => {
     e.preventDefault()
     try {
-      await API.put(`/dept/${dept}/subjects/${editingSubject.program}/${editingSubject.code}`, editFormData)
+      const res = await API.put(`/dept/${dept}/subjects/${editingSubject.program}/${editingSubject.code}`, editFormData)
       setShowEditModal(false)
       setEditingSubject(null)
       setEditFormData(null)
       fetchCourses()
-      setToast({ type: 'success', message: 'Subject updated.' })
+      // The same subject code often appears in more than one of this
+      // department's curricula (shared GEs, cross-listed courses) -- the
+      // backend keeps every copy's shared fields in sync, so say so when
+      // that actually happened instead of looking like only one changed.
+      const others = res.data?.also_updated_in || []
+      setToast({
+        type: 'success',
+        message: others.length
+          ? `Subject updated — also synced to ${others.join(', ')}.`
+          : 'Subject updated.'
+      })
     } catch (err) {
       console.error("Failed to update subject:", err)
       setToast({ type: 'error', message: getErrorMessage(err, 'Failed to update subject.') })
@@ -484,60 +495,116 @@ export default function CoursesTab({ dept }) {
         </div>
       </div>
 
-      {/* Add Subject Modal */}
+      {/* Add Subject Modal — mirrors the Edit Subject modal's chrome below
+          it (Cancel/Save in the header, same Category/Code-Name-Units/
+          Specialization-Room Tag/Advance layout), plus a Curriculum field
+          up top since Add -- unlike Edit -- doesn't already have a program
+          in context. */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-xl w-full max-w-2xl border border-gray-200 dark:border-[#333]">
-            <div className="flex justify-between items-center p-6 border-b border-gray-200 dark:border-[#333]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-2xl w-full max-w-4xl overflow-hidden flex flex-col max-h-[90vh]">
+
+            {/* Header */}
+            <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
               <h2 className="text-xl font-bold text-gray-900 dark:text-white">Add Subject</h2>
-              <button onClick={() => setShowAddModal(false)} className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => { setShowAddModal(false); setShowAddAdvance(false) }}
+                  className="px-6 py-2 border border-gray-300 dark:border-[#444] rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222]"
+                >
+                  Cancel
+                </button>
+                <button onClick={handleAddSubject} className="bg-maroon-800 hover:bg-maroon-900 text-white px-6 py-2 rounded-lg font-bold">
+                  Save
+                </button>
+              </div>
             </div>
-            <form onSubmit={handleAddSubject} className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Program (Required)</label>
-                  <input required type="text" value={formData.program} onChange={e => setFormData({...formData, program: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. BSCS-STSE" />
+
+            {/* Body */}
+            <form onSubmit={handleAddSubject} className="p-6 overflow-y-auto space-y-6">
+
+              {/* Curriculum — which program this subject is being added to.
+                  Free-typing a program that doesn't exist yet is allowed on
+                  purpose (add_subject_manual creates it), with suggestions
+                  from real existing programs so the common case (adding to
+                  an already-uploaded curriculum) doesn't need exact retyping. */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Curriculum</label>
+                <input
+                  required type="text" list="add-subject-program-suggestions"
+                  value={formData.program} onChange={e => setFormData({ ...formData, program: e.target.value })}
+                  placeholder="e.g. BSCS-STSE"
+                  className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold"
+                />
+                <datalist id="add-subject-program-suggestions">
+                  {programs.map(p => <option key={p} value={p} />)}
+                </datalist>
+              </div>
+
+              {/* Category */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Category</label>
+                <div className="relative w-full">
+                  <select
+                    value={formData.priority}
+                    onChange={e => setFormData({ ...formData, priority: e.target.value })}
+                    className="w-full appearance-none px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white font-semibold"
+                  >
+                    <option value="">-Select-</option>
+                    {CATEGORY_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                  </select>
+                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Code</label>
-                  <input required type="text" value={formData.code} onChange={e => setFormData({...formData, code: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. CS101" />
+              </div>
+
+              {/* Code & Name & Units */}
+              <div className="grid grid-cols-12 gap-4">
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Code</label>
+                  <input required type="text" value={formData.code} onChange={e => setFormData({ ...formData, code: e.target.value })} className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold" placeholder="e.g. CS101" />
+                </div>
+                <div className="col-span-5">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Course Name</label>
+                  <input required type="text" value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-semibold" placeholder="e.g. Introduction to Programming" />
+                </div>
+                <div className="col-span-1">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Units</label>
+                  <input required type="number" min="0" value={formData.units} onChange={e => setFormData({ ...formData, units: e.target.value })} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
+                </div>
+                <div className="col-span-1">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1" title="Additional units">ADD'L</label>
+                  <input type="number" min="0" value={formData.additional_units} onChange={e => setFormData({ ...formData, additional_units: e.target.value })} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
+                </div>
+                <div className="col-span-3">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1" title="Laboratory subjects can only be placed in rooms tagged as a lab room.">Subject Type</label>
+                  <select
+                    value={formData.subject_type}
+                    onChange={e => setFormData({ ...formData, subject_type: e.target.value })}
+                    className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-bold"
+                  >
+                    <option value="Lecture">Lecture</option>
+                    <option value="Laboratory">Laboratory</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Year & Semester */}
+              <div className="grid grid-cols-12 gap-4">
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Year</label>
+                  <input required type="number" min="1" max="5" value={formData.year} onChange={e => setFormData({ ...formData, year: e.target.value })} className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" placeholder="e.g. 1" />
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Name</label>
-                  <input required type="text" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. Introduction to Programming" />
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Semester</label>
+                  <input required type="number" min="1" max="3" value={formData.sem} onChange={e => setFormData({ ...formData, sem: e.target.value })} className="w-full px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" placeholder="e.g. 1" />
                 </div>
+              </div>
+
+              {/* Specialization & Room Tag */}
+              <div className="grid grid-cols-2 gap-6">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Units</label>
-                  <input required type="number" min="0" value={formData.units} onChange={e => setFormData({...formData, units: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1" title="Additional units">ADD'L</label>
-                  <input type="number" min="0" value={formData.additional_units} onChange={e => setFormData({...formData, additional_units: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Lab Hours</label>
-                  <input type="number" min="0" value={formData.lab_hours} onChange={e => setFormData({...formData, lab_hours: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Lec Hours</label>
-                  <input type="number" min="0" value={formData.lec_hours} onChange={e => setFormData({...formData, lec_hours: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Year</label>
-                  <input type="number" min="1" max="5" value={formData.year} onChange={e => setFormData({...formData, year: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. 1" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Semester</label>
-                  <input type="number" min="1" max="3" value={formData.sem} onChange={e => setFormData({...formData, sem: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. 1" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Category / Priority</label>
-                  <input type="text" value={formData.priority} onChange={e => setFormData({...formData, priority: e.target.value})} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. Core, GE" />
-                </div>
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Specialization</label>
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Specialization</label>
                   <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
                     {renderTagChips(formData, setFormData, 'specializations')}
                     <input type="text" list="add-subject-spec-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onKeyDown={e => {
@@ -548,8 +615,9 @@ export default function CoursesTab({ dept }) {
                     </datalist>
                   </div>
                 </div>
-                <div className="col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room Tags</label>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Room Tag</label>
                   <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
                     {renderTagChips(formData, setFormData, 'room_tags')}
                     <input type="text" list="add-subject-roomtag-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onKeyDown={e => {
@@ -560,24 +628,38 @@ export default function CoursesTab({ dept }) {
                     </datalist>
                   </div>
                 </div>
-                <div className="col-span-2 flex items-start gap-2 pt-2">
-                  <input
-                    type="checkbox"
-                    id="requires_scheduling"
-                    checked={!formData.requires_scheduling}
-                    onChange={e => setFormData({...formData, requires_scheduling: !e.target.checked})}
-                    className="mt-1 w-4 h-4 accent-red-700"
-                  />
-                  <label htmlFor="requires_scheduling" className="text-sm text-gray-700 dark:text-gray-300">
-                    No room/faculty scheduling needed
-                    <span className="block text-xs text-gray-500 dark:text-gray-400">e.g. OJT, internship, practicum — the scheduler will skip this subject entirely</span>
-                  </label>
+              </div>
+
+              <div className="border-t border-gray-200 dark:border-[#333] pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowAddAdvance(!showAddAdvance)}
+                  className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 text-sm font-semibold hover:text-gray-700 dark:hover:text-gray-200 transition"
+                >
+                  <ChevronDown className={`w-4 h-4 transition-transform ${showAddAdvance ? 'rotate-180' : ''}`} />
+                  Advance
+                </button>
+              </div>
+
+              {/* Advance */}
+              {showAddAdvance && (
+                <div className="animate-in fade-in duration-150">
+                  <div className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      id="requires_scheduling"
+                      checked={!formData.requires_scheduling}
+                      onChange={e => setFormData({ ...formData, requires_scheduling: !e.target.checked })}
+                      className="mt-1 w-4 h-4 accent-red-700"
+                    />
+                    <label htmlFor="requires_scheduling" className="text-sm text-gray-700 dark:text-gray-300">
+                      No room/faculty scheduling needed
+                      <span className="block text-xs text-gray-500 dark:text-gray-400">e.g. OJT, internship, practicum — the scheduler will skip this subject entirely</span>
+                    </label>
+                  </div>
                 </div>
-              </div>
-              <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-[#333]">
-                <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#222] rounded-lg transition">Cancel</button>
-                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm">Save Subject</button>
-              </div>
+              )}
+
             </form>
           </div>
         </div>
@@ -619,7 +701,7 @@ export default function CoursesTab({ dept }) {
                   a blank "-Select-" the secretary has to re-figure out. */}
               <div>
                 <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Category</label>
-                <div className="relative w-48">
+                <div className="relative w-full">
                   <select
                     value={editFormData.priority}
                     onChange={e => setEditFormData({ ...editFormData, priority: e.target.value })}
@@ -650,13 +732,16 @@ export default function CoursesTab({ dept }) {
                   <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1" title="Additional units">ADD'L</label>
                   <input type="number" min="0" value={editFormData.additional_units} onChange={e => setEditFormData({ ...editFormData, additional_units: e.target.value })} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
                 </div>
-                <div className="col-span-1">
-                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Lab hrs</label>
-                  <input type="number" min="0" value={editFormData.lab_hours} onChange={e => setEditFormData({ ...editFormData, lab_hours: e.target.value })} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
-                </div>
-                <div className="col-span-2">
-                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Lec hrs</label>
-                  <input type="number" min="0" value={editFormData.lec_hours} onChange={e => setEditFormData({ ...editFormData, lec_hours: e.target.value })} className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white text-center font-bold" />
+                <div className="col-span-3">
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1" title="Laboratory subjects can only be placed in rooms tagged as a lab room.">Subject Type</label>
+                  <select
+                    value={editFormData.subject_type}
+                    onChange={e => setEditFormData({ ...editFormData, subject_type: e.target.value })}
+                    className="w-full px-2 py-2 border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] dark:text-white font-bold"
+                  >
+                    <option value="Lecture">Lecture</option>
+                    <option value="Laboratory">Laboratory</option>
+                  </select>
                 </div>
               </div>
 
