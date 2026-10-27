@@ -11,6 +11,8 @@ conflict resolved.
 """
 import dataclasses
 
+from sqlalchemy import text
+
 from core.models import Assignment, TimeRange, Block, Subject
 from core.csp import CSP
 from core.cnp_scheduler import get_timeslots_for_subject, is_ge_subject
@@ -185,6 +187,18 @@ def validate_and_apply(db, conflict, faculty_name, room_name, time_str, relax_sp
     if errors:
         return False, errors, None
 
+    # Two departments (or two browser tabs) resolving a conflict at the
+    # same moment is a real race, not a hypothetical one -- cross_dept_room
+    # specifically means searching EVERY department's rooms, so two
+    # unrelated resolutions can land on the exact same free room+time at
+    # once. Without this, both would read the schedule as free, both pass
+    # validation, and both commit a real double-booking with no error to
+    # either secretary. A transaction-scoped advisory lock keyed on the run
+    # serializes just the read-validate-write critical section below --
+    # auto-released on commit or rollback, no cleanup needed, and it never
+    # blocks work on a DIFFERENT run or the read-only resolve_ai preview.
+    db.execute(text("SELECT pg_advisory_xact_lock(:run_id)"), {"run_id": conflict.run_id})
+
     state, run_rows = build_state_from_run(db, conflict.run_id)
     units_lookup = subject_units_lookup(db)
     faculty = dataclasses.replace(
@@ -219,21 +233,70 @@ def validate_and_apply(db, conflict, faculty_name, room_name, time_str, relax_sp
 
 def find_candidate_slot(subject, block, faculty_pool, room_pool, state, relax_specialization=False):
     """
-    Searches faculty x room x timeslot for the first legal candidate,
-    reusing the exact same CSP.validate the real scheduler runs — so an
-    "Accept" built from this is guaranteed schedulable, not just plausible
-    text. Used to attach concrete faculty/room/time to AI suggestion
-    options where possible; returns (None, None, None) if nothing fits.
+    Applies the same CNP shape the real scheduler uses (core/cnp_scheduler.py's
+    _schedule_one) to pick a candidate, instead of just taking the first
+    legal (faculty, room, time) triple the pool happens to enumerate first:
+    faculty bid via faculty_agent.bid() and are tried best-utility-first;
+    room/time combinations are scored via the same score_slot() heuristic
+    (time-of-day, same-day gap) and tried best-scoring-first. The first
+    pairing that holds up under the same hard constraints the real scheduler
+    enforces (core/csp.py) wins — so an "Accept" built from this names the
+    genuinely best available option, not an arbitrary one, while staying
+    just as guaranteed-schedulable as before.
+
+    Ranking is intentionally a best-effort preference, not a second hard
+    gate: under relax_specialization, a faculty member with no real
+    specialization overlap still gets a shot (bid() returns None for them,
+    so they're appended at utility 0 — tried only after anyone with a
+    genuine match or an explicit assignment), exactly mirroring what
+    "relax specialization" is supposed to allow.
     """
+    from agents.faculty_agent import bid as faculty_bid
+    from core.heuristics import score_slot
+
     search_subject = dataclasses.replace(subject, specializations=[]) if relax_specialization else subject
     timeslots = get_timeslots_for_subject(subject, {}, "standard")
 
+    # Step 1: rank every faculty by the same deterministic utility formula
+    # the real scheduler bids with — ranked against the REAL subject (so
+    # relaxation doesn't distort who's a genuine match), while eligibility
+    # under relaxed mode is enforced later by CSP.validate_faculty on the
+    # (possibly specialization-stripped) search_subject, not by bid()'s own
+    # hard gate.
+    bids = []
     for faculty in faculty_pool:
-        for room in room_pool:
-            for day, start, end in timeslots:
-                t = TimeRange(day, start, end)
-                candidate = Assignment(faculty=faculty, subject=search_subject, room=room, time=t, block=block)
-                valid, _ = CSP.validate(candidate, state, context=None)
-                if valid:
-                    return faculty, room, t
+        b = faculty_bid(faculty, subject)
+        if b:
+            bids.append(b)
+        elif relax_specialization:
+            bids.append({"faculty": faculty, "utility": 0, "rationale": "no specialization match (relaxed)"})
+    bids.sort(key=lambda b: b["utility"], reverse=True)
+    if not bids:
+        return None, None, None
+
+    # Step 2: enumerate every valid room+timeslot, independent of which
+    # faculty ends up teaching it, scored the same way a fresh scheduling
+    # decision would be (time-of-day preference, same-day gap avoidance).
+    candidate_slots = []
+    for room in room_pool:
+        for day, start, end in timeslots:
+            t = TimeRange(day, start, end)
+            valid, _ = CSP.validate_room_time(search_subject, room, block, t, state)
+            if not valid:
+                continue
+            score = score_slot(search_subject, room, t, state["block"].get(block.block_code, []))
+            candidate_slots.append((score, room, t))
+    candidate_slots.sort(key=lambda x: x[0])
+    if not candidate_slots:
+        return None, None, None
+
+    # Step 3: walk slots best-first, bids best-first — first pairing that
+    # actually holds up wins.
+    for score, room, t in candidate_slots:
+        for b in bids:
+            faculty = b["faculty"]
+            valid, _ = CSP.validate_faculty(faculty, search_subject, t, state)
+            if valid:
+                return faculty, room, t
+
     return None, None, None

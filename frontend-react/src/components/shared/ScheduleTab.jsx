@@ -54,6 +54,7 @@ function ScheduleTab({ dept }) {
       subtitle={`${latestRun.semester} (Generated ${new Date(latestRun.created_at).toLocaleDateString()})`}
       assignments={latestRun.assignments || []}
       crossDeptAssignments={latestRun.cross_dept_assignments || []}
+      roomsUsedByOthers={latestRun.rooms_used_by_others || []}
       dept={dept}
       runId={latestRun.run_id}
     />

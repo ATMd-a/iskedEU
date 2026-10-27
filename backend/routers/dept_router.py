@@ -1064,6 +1064,13 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
     blocks_row = db.query(BlockData).filter_by(dept_code=dept).first()
     block_program_map = {b.get("block_code"): b.get("program") for b in (blocks_row.data if blocks_row else [])}
 
+    # This dept's own rooms, by both code and name -- an assignment carries
+    # room_code (globally unique, dept-prefixed) but falls back to room_name
+    # when code is missing, so both need to be checked.
+    rooms_row = db.query(RoomData).filter_by(dept_code=dept).first()
+    own_room_codes = {r.get("room_code") for r in (rooms_row.data if rooms_row else []) if r.get("room_code")}
+    own_room_names = {r.get("name") for r in (rooms_row.data if rooms_row else []) if r.get("name")}
+
     runs = db.query(ScheduleRun).order_by(ScheduleRun.created_at.desc()).all()
     result = []
     for run in runs:
@@ -1079,6 +1086,18 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
         cross_dept_assignments = db.query(ScheduleAssignment).filter_by(
             run_id=run.id, faculty_dept_code=dept).filter(
             ScheduleAssignment.dept_code != dept).all()
+
+        # The mirror image of cross_dept_assignments: a DIFFERENT
+        # department's block landed in one of THIS department's own rooms
+        # (room.cross_dept_allowed made that possible). Those rows carry
+        # dept_code != dept and never surface in `assignments` above, so a
+        # secretary had no way to see who's actually using their rooms.
+        rooms_used_by_others = [
+            a for a in db.query(ScheduleAssignment).filter_by(run_id=run.id).filter(
+                ScheduleAssignment.dept_code != dept).all()
+            if (a.room_code and a.room_code in own_room_codes)
+            or (not a.room_code and a.room_name in own_room_names)
+        ]
         result.append({
             "run_id": run.id,
             "label": run.label,
@@ -1106,6 +1125,18 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
                     "category": _assignment_category(a.subject_type, a.is_ge, a.subject_code),
                     "program": block_program_map.get(a.block_code) or a.block_code
                 } for a in cross_dept_assignments
+            ],
+            "rooms_used_by_others": [
+                {
+                    "block": a.block_code,
+                    "subject": a.subject_code,
+                    "faculty": a.faculty_name,
+                    "room": a.room_code or a.room_name,
+                    "time": f"{a.time_day} {a.time_start}-{a.time_end}",
+                    "dept": a.dept_code,
+                    "category": _assignment_category(a.subject_type, a.is_ge, a.subject_code),
+                    "program": block_program_map.get(a.block_code) or a.block_code
+                } for a in rooms_used_by_others
             ],
             "conflicts": [
                 {

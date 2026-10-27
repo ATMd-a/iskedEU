@@ -92,6 +92,7 @@ function ScheduleReportView({
   subtitle = '',
   assignments = [],
   crossDeptAssignments = [], // this dept's faculty teaching another dept's blocks — merged into the Faculty tab only, highlighted
+  roomsUsedByOthers = [], // another dept's block placed in one of THIS dept's own rooms — merged into the Room tab only, highlighted
   dept = null,       // department to export posters for; export disabled if falsy
   runId = null,
   extraFilter = null,
@@ -159,7 +160,7 @@ function ScheduleReportView({
   // Extract unique values for dropdowns
   const blocks = useMemo(() => [...new Set(assignments.map(a => a.block))].sort(), [assignments])
   const faculties = useMemo(() => [...new Set([...assignments, ...crossDeptAssignments].map(a => a.faculty))].sort(), [assignments, crossDeptAssignments])
-  const rooms = useMemo(() => [...new Set(assignments.map(a => a.room))].sort(), [assignments])
+  const rooms = useMemo(() => [...new Set([...assignments, ...roomsUsedByOthers].map(a => a.room))].sort(), [assignments, roomsUsedByOthers])
 
   // Set default filter value when tab changes
   useEffect(() => {
@@ -178,7 +179,10 @@ function ScheduleReportView({
       ...crossDeptAssignments.filter(a => a.faculty === filterValue).map(a => ({ ...a, _crossDept: true }))
     ]
   } else if (activeTab === 'Room' && filterValue) {
-    filteredAssignments = assignments.filter(a => a.room === filterValue)
+    filteredAssignments = [
+      ...assignments.filter(a => a.room === filterValue),
+      ...roomsUsedByOthers.filter(a => a.room === filterValue).map(a => ({ ...a, _roomCrossDept: true }))
+    ]
   }
 
 
@@ -420,10 +424,14 @@ function ScheduleReportView({
                       Teaching for {event.dept}
                     </div>
                   )}
+                  {event._roomCrossDept && (
+                    <div className="inline-block w-fit mb-0.5 px-1 rounded text-[10px] font-bold bg-purple-400/90 text-purple-950">
+                      Used by {event.dept}
+                    </div>
+                  )}
                   <div className="font-bold truncate">{event.block} - {event.subject}</div>
                   {rowSpan >= 2 && <div className="opacity-80 truncate">{event.faculty}</div>}
                   {rowSpan >= 3 && <div className="opacity-80 truncate">{event.room}</div>}
-                  {rowSpan >= 4 && <div className="text-red-700 dark:text-red-400 font-bold mt-1 truncate">{event.block}</div>}
                 </div>
               )
             })

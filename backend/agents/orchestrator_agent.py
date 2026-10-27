@@ -50,7 +50,9 @@ class OrchestratorAgent:
         )
 
         try:
-            return call_llm_json(system_prompt, stats)
+            result = call_llm_json(system_prompt, stats)
+            result.setdefault("source", "llm")
+            return result
         except LLMError:
             bottlenecks = []
             for d, count in block_counts.items():
@@ -58,7 +60,7 @@ class OrchestratorAgent:
                     bottlenecks.append(f"{d}: fewer faculty ({faculty_counts.get(d,0)}) than blocks ({count})")
                 if room_counts.get(d, 0) < count:
                     bottlenecks.append(f"{d}: fewer rooms ({room_counts.get(d,0)}) than blocks ({count})")
-            return {"brief": f"[fallback] {stats}", "bottlenecks": bottlenecks}
+            return {"brief": f"[fallback] {stats}", "bottlenecks": bottlenecks, "source": "fallback"}
 
     def run(self, subjects, faculty, rooms, blocks, curricula, semester):
         """

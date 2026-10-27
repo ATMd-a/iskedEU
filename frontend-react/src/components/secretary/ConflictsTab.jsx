@@ -620,7 +620,17 @@ export default function ConflictsTab({ dept }) {
 
               {/* AI Solutions */}
               <div>
-                <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">AI Suggested Solutions</h4>
+                <div className="flex items-center gap-2 mb-3">
+                  <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300">AI Suggested Solutions</h4>
+                  {selectedConflict.resolutions?.source === 'fallback' && (
+                    <span
+                      title="All configured AI providers failed — these are deterministic fallback options, not real AI-generated suggestions."
+                      className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                    >
+                      <AlertTriangle className="w-3 h-3" /> Fallback — not AI-generated
+                    </span>
+                  )}
+                </div>
                 <div className="space-y-4">
                   {selectedConflict.resolutions?.options?.map((opt, idx) => (
                     <div key={idx} className="border border-gray-200 dark:border-[#333] rounded-xl p-5 hover:border-red-200 dark:hover:border-red-900/50 transition-colors relative">

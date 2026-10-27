@@ -18,6 +18,20 @@ function ConfidenceBadge({ level }) {
   )
 }
 
+// Shown wherever an agent's result came from its deterministic fallback
+// (core/llm.py's Ollama/OpenAI/Anthropic chain all failed) instead of a
+// real LLM call, so this never gets mistaken for genuine AI reasoning.
+function FallbackBadge() {
+  return (
+    <span
+      title="All configured AI providers failed — this is a deterministic fallback, not a real AI-generated result."
+      className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+    >
+      <AlertTriangle className="w-3 h-3" /> Fallback — not AI-generated
+    </span>
+  )
+}
+
 function Generating({ label }) {
   return (
     <p className="text-sm text-gray-500 dark:text-gray-400 italic flex items-center gap-2">
@@ -82,6 +96,7 @@ export default function AgentInsights({ data, onRefresh }) {
           <Generating label="Generating scheduling brief" />
         ) : (
           <>
+            {brief.source === 'fallback' && <div className="mb-2"><FallbackBadge /></div>}
             <p className="text-sm text-gray-700 dark:text-gray-300">{brief.brief || brief.summary || 'No brief available.'}</p>
             {brief.bottlenecks?.length > 0 && (
               <ul className="mt-3 space-y-1.5">
@@ -103,6 +118,7 @@ export default function AgentInsights({ data, onRefresh }) {
           <Generating label="Generating post-run reflection" />
         ) : (
           <>
+            {reflection.source === 'fallback' && <div className="mb-2"><FallbackBadge /></div>}
             <p className="text-sm text-gray-700 dark:text-gray-300">{reflection.summary || 'No reflection available.'}</p>
             {reflection.flags?.length > 0 && (
               <ul className="mt-3 space-y-1.5">
@@ -192,11 +208,14 @@ export default function AgentInsights({ data, onRefresh }) {
           <div className="space-y-3">
             {resolutions.map((r, i) => (
               <div key={i} className="border border-gray-200 dark:border-[#333] rounded-lg p-4 bg-gray-50 dark:bg-[#141414]">
-                <div className="font-medium text-gray-800 dark:text-gray-100">
-                  {r.conflict?.block} — {r.conflict?.subject}
+                <div className="flex items-center gap-2">
+                  <div className="font-medium text-gray-800 dark:text-gray-100">
+                    {r.conflict?.block} — {r.conflict?.subject}
+                  </div>
+                  {r.source === 'fallback' && <FallbackBadge />}
                 </div>
                 <div className="text-xs text-gray-400 dark:text-gray-500 mb-3">
-                  reason: {r.conflict?.reason} ({r.source})
+                  reason: {r.conflict?.reason}
                 </div>
                 {(r.options || []).map((o, j) => (
                   <div key={j} className="border-l-4 border-maroon-200 dark:border-red-900 pl-3 mb-2">

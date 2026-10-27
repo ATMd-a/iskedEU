@@ -89,6 +89,7 @@ class ReflectionAgent:
         try:
             result = call_llm_json(system_prompt, user_prompt)
             result.setdefault("stats", stats_block)
+            result.setdefault("source", "llm")
             result["flags"] = [*(result.get("flags") or []), *underloaded_flags]
             return result
         except LLMError:
@@ -97,5 +98,6 @@ class ReflectionAgent:
                 "flags": ([f"{len(high_penalty_assignments)} assignments scored >=15 penalty"] if high_penalty_assignments else []) + underloaded_flags,
                 "refinement_suggested": len(high_penalty_assignments) > 0,
                 "refinement_targets": [a["subject"] for a in high_penalty_assignments[:5]],
-                "stats": stats_block
+                "stats": stats_block,
+                "source": "fallback"
             }

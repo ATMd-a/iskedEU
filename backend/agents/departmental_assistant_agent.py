@@ -37,6 +37,7 @@ class DepartmentalAssistantAgent:
         try:
             result = call_llm_json(system_prompt, user_prompt, temperature=0.4)
             result.setdefault("proposed_action", None)
+            result.setdefault("source", "llm")
             return result
         except LLMError:
             return {
@@ -44,5 +45,6 @@ class DepartmentalAssistantAgent:
                     "I'm having trouble reaching the AI service right now. Please try again "
                     "shortly, or check the Conflict Resolution and Audit Trail screens directly."
                 ),
-                "proposed_action": None
+                "proposed_action": None,
+                "source": "fallback"
             }
