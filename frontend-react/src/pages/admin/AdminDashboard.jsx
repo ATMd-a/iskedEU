@@ -291,7 +291,7 @@ export default function AdminDashboard() {
   const resetScheduleData = () => {
     setConfirmState({
       title: 'Clear all schedule runs?',
-      message: 'Deletes all past schedule results for every department. Faculty, rooms, and subjects stay intact. This cannot be undone.',
+      message: 'Deletes all past schedule results and blocks for every department (blocks are cleared too, to avoid duplicates when re-adding them for a fresh attempt). Faculty, rooms, and subjects stay intact. This cannot be undone.',
       requireText: 'RESET',
       confirmLabel: 'Clear Runs',
       onConfirm: async (typed) => {
@@ -301,7 +301,7 @@ export default function AdminDashboard() {
           // dialog) — still sent here so a correct request passes on
           // the first try instead of getting a 400 back.
           await API.delete('/admin/reset/schedule_data', { data: { confirm: typed } })
-          setMsg('🗑 All schedule runs cleared')
+          setMsg('🗑 All schedule runs and blocks cleared')
           setScheduleData(null)
           setRuns([])
         } catch (err) { setMsg(getErrorMessage(err, 'Reset failed')) }
@@ -706,15 +706,16 @@ export default function AdminDashboard() {
                     ⚠️ Danger Zone
                   </h3>
                   <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
-                    These actions cannot be undone. Subjects, programs, and block counts are preserved.
-                    Faculty and rooms must be re-uploaded by each department at the start of each semester.
+                    These actions cannot be undone. Subjects and programs are preserved; blocks are cleared
+                    by both actions below to avoid duplicates when they're re-added. Faculty and rooms must
+                    be re-uploaded by each department at the start of each semester.
                   </p>
 
                   <div className="space-y-6">
                     <div className="flex items-center justify-between gap-4 flex-wrap">
                       <div>
                         <p className="font-medium text-gray-800 dark:text-white">Clear Schedule Runs</p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Deletes all past schedule results. Faculty, rooms, and subjects stay intact.</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Deletes all past schedule results and blocks. Faculty, rooms, and subjects stay intact.</p>
                       </div>
                       <button
                         onClick={resetScheduleData}

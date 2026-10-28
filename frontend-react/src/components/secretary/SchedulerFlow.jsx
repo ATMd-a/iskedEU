@@ -1178,9 +1178,6 @@ export default function SchedulerFlow({ dept }) {
                         {r.cross_dept_allowed && (
                           <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-blue-100 text-blue-700">Cross-dept OK</span>
                         )}
-                        {r.can_share && (
-                          <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-purple-100 text-purple-700">Shareable</span>
-                        )}
                         <button
                           onClick={() => setEditingRoom(r)}
                           className="p-1 text-gray-400 hover:text-blue-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444] opacity-0 group-hover:opacity-100 transition"

@@ -1354,16 +1354,25 @@ class ConflictResolutionRequest(BaseModel):
     time: str
     title: str = "Manual Override"
     relax_specialization: bool = False
+    # True for Manual Overdrive's "Run Validation Check" — runs the exact
+    # same hard-constraint check, including room/faculty double-booking
+    # against the live schedule, but writes nothing. A separate follow-up
+    # call with dry_run=False (the "Accept" button) is what actually
+    # commits it, so a secretary can see "this would work" before
+    # anything real happens.
+    dry_run: bool = False
 
 @router.post("/{dept}/schedule/resolve")
 def resolve_conflict(dept: str, req: ConflictResolutionRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """
     Validates the chosen (faculty, room, timeslot) against the same hard
     constraints the real scheduler enforces (core/csp.py) — this is the
-    "Run Validation Check" the Manual Overdrive button runs, and it's also
-    what an AI-suggestion "Accept" applies under the hood. Only on a real
-    pass does this write an actual ScheduleAssignment and mark the conflict
-    resolved; a failure returns why, instead of silently pretending to work.
+    "Run Validation Check" the Manual Overdrive button runs (dry_run=True,
+    nothing written), and it's also what an AI-suggestion "Accept" and
+    Manual Overdrive's own "Accept" apply under the hood (dry_run=False).
+    Only a real, non-dry-run pass writes an actual ScheduleAssignment and
+    marks the conflict resolved; a failure returns why, instead of
+    silently pretending to work.
     """
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
@@ -1381,8 +1390,14 @@ def resolve_conflict(dept: str, req: ConflictResolutionRequest, db: Session = De
 
     success, errors, assignment = schedule_apply.validate_and_apply(
         db, conflict_record, req.faculty, req.room, req.time,
-        relax_specialization=req.relax_specialization
+        relax_specialization=req.relax_specialization, apply=not req.dry_run
     )
+
+    if req.dry_run:
+        # Nothing was written -- there's no outcome to record and no audit
+        # entry to make, just whether this pick would actually hold up.
+        return {"status": "success" if success else "failed", "valid": success,
+                "errors": errors, "assignment": assignment}
 
     conflict_data = {
         "block": conflict_record.block_code,

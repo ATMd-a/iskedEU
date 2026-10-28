@@ -74,16 +74,27 @@ def build_state_from_run(db, run_id):
     Reconstructs a CSP.validate-compatible state dict from every
     ScheduleAssignment already committed for this run, across ALL
     departments — double-booking a faculty member or room is a global
-    constraint, not scoped to one department's tab. Keyed by the same
-    name/code strings ScheduleAssignment stores (there's no separate code
-    column), since that's the only identity available post-persistence.
+    constraint, not scoped to one department's tab.
+
+    Keyed by faculty_code/room_code, NOT faculty_name/room_name — CSP's
+    own double-booking checks (validate_faculty/validate_room_time) always
+    look a candidate up by its code, matching how the live scheduler
+    itself indexes its in-memory state (cnp_scheduler.py keys state by
+    faculty.faculty_code/room.room_code too). Keying this reconstructed
+    state by name instead silently broke every double-booking check run
+    against it — room_sched.get(r.room_code, []) was looking up a key
+    that was never there, since every real key was a name, so it always
+    came back empty and let an already-booked room/faculty look free
+    (exactly what let the AI suggest a slot that was really taken).
     """
     rows = db.query(ScheduleAssignment).filter_by(run_id=run_id).all()
     state = {"faculty": {}, "room": {}, "block": {}}
     for r in rows:
         entry = _StateEntry(time=TimeRange(day=r.time_day, start=r.time_start, end=r.time_end))
-        state["faculty"].setdefault(r.faculty_name, []).append(entry)
-        state["room"].setdefault(r.room_name, []).append(entry)
+        if r.faculty_code:
+            state["faculty"].setdefault(r.faculty_code, []).append(entry)
+        if r.room_code:
+            state["room"].setdefault(r.room_code, []).append(entry)
         state["block"].setdefault(r.block_code, []).append(entry)
     return state, rows
 
@@ -152,11 +163,15 @@ def load_room_by_name(db, dept, name):
     return None
 
 
-def validate_and_apply(db, conflict, faculty_name, room_name, time_str, relax_specialization=False):
+def validate_and_apply(db, conflict, faculty_name, room_name, time_str, relax_specialization=False, apply=True):
     """
     Validates a concrete (faculty, room, timeslot) pick against the real
-    hard constraints, and — only if valid — persists a ScheduleAssignment
-    and marks the conflict resolved. Returns (success, errors, assignment_dict).
+    hard constraints, and — only if valid AND apply=True — persists a
+    ScheduleAssignment and marks the conflict resolved. Returns
+    (success, errors, assignment_dict) either way, so apply=False (the
+    Manual Overdrive "Run Validation Check" button) can show the exact
+    same "here's what would be assigned" preview the real Accept/apply
+    path shows, without writing anything until a separate explicit Accept.
 
     relax_specialization mirrors the same flag find_candidate_slot() was
     searched with — an AI "relax specialization" option is only ever a
@@ -211,9 +226,18 @@ def validate_and_apply(db, conflict, faculty_name, room_name, time_str, relax_sp
     if not valid:
         return False, [humanize_csp_reason(reason)], None
 
+    preview = {
+        "block": block.block_code, "subject": subject.code,
+        "faculty": faculty.name, "room": room.name, "time": format_time(time_range)
+    }
+    if not apply:
+        return True, [], preview
+
     new_row = ScheduleAssignment(
         run_id=conflict.run_id, dept_code=dept, block_code=block.block_code,
-        subject_code=subject.code, faculty_name=faculty.name, room_name=room.name,
+        subject_code=subject.code,
+        faculty_name=faculty.name, faculty_code=faculty.faculty_code,
+        room_name=room.name, room_code=room.room_code,
         time_day=time_range.day, time_start=time_range.start, time_end=time_range.end,
         is_ge=is_ge_subject(subject), faculty_dept_code=dept,
         subject_type=subject.subject_type or None
@@ -225,10 +249,7 @@ def validate_and_apply(db, conflict, faculty_name, room_name, time_str, relax_sp
     conflict.resolved_time = format_time(time_range)
     db.commit()
 
-    return True, [], {
-        "block": block.block_code, "subject": subject.code,
-        "faculty": faculty.name, "room": room.name, "time": format_time(time_range)
-    }
+    return True, [], preview
 
 
 def find_candidate_slot(subject, block, faculty_pool, room_pool, state, relax_specialization=False):

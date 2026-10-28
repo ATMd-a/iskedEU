@@ -714,5 +714,19 @@
     "resolved_by": "admin",
     "outcome": "applied",
     "timestamp": 1792548948.8804293
+  },
+  {
+    "block_code": "BSIT-WMA-4A",
+    "subject_code": "ITWM106",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Manual Override",
+      "faculty": "Prof CCMS8",
+      "room": "Web Mobile App Software Development & Data Science Lab",
+      "time": "MW 06:00-07:30"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1793173660.5802495
   }
 ]

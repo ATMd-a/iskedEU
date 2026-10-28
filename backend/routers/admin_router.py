@@ -496,6 +496,7 @@ def _run_schedule_impl(req, background_tasks, db, current_user):
             block_code=a.block.block_code,
             subject_code=a.subject.code,
             faculty_name=a.faculty.name,
+            faculty_code=a.faculty.faculty_code,
             room_name=a.room.name,
             room_code=a.room.room_code,
             time_day=a.time.day,
@@ -537,9 +538,16 @@ def _run_schedule_impl(req, background_tasks, db, current_user):
         c["dept_code"] = dept_code
 
         details = {
-            "specialization": subject_obj.specializations if subject_obj else "Unknown",
+            # Always a list, even with no subject_obj (e.g. CURRICULUM_NOT_FOUND,
+            # which has no subject at all) -- the frontend always calls
+            # .length/.join(', ') on these two fields, and a "Unknown" placeholder
+            # STRING here previously passed the truthy .length check (7 chars) and
+            # then crashed on .join (strings have no .join), blanking the whole
+            # Conflicts tab with an uncaught render error. block_size has no such
+            # assumption downstream, so it keeps its string fallback.
+            "specialization": subject_obj.specializations if subject_obj else [],
             "block_size": getattr(block_obj, 'students', "Unknown") if block_obj else "Unknown",
-            "room_required": subject_obj.room_tags if subject_obj else "Unknown",
+            "room_required": subject_obj.room_tags if subject_obj else [],
             "cause": _diagnose_conflict(reason, subject_obj, block_obj, dept_code, faculty_by_dept, rooms_by_dept)
         }
 
@@ -987,8 +995,14 @@ def reset_schedule_data(req: ResetConfirmRequest, db: Session = Depends(get_db),
     db.query(ScheduleAssignment).delete()
     db.query(ScheduleConflict).delete()
     db.query(ScheduleRun).delete()
+    # Blocks are re-derived each run from whatever's in BlockData (manual
+    # entries, seed_default_blocks, etc.) -- leaving old rows behind here
+    # was letting a department re-add/re-seed blocks for a fresh attempt
+    # on top of what was never cleared, duplicating the same block_code
+    # under a new row instead of replacing it.
+    db.query(BlockData).delete()
     db.commit()
-    return {"status": "cleared", "message": "All schedule runs deleted"}
+    return {"status": "cleared", "message": "All schedule runs and blocks deleted"}
 
 
 @router.delete("/reset/all")

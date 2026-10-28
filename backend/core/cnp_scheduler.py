@@ -57,7 +57,12 @@ _DEFAULT_UNITS = 3  # fallback for subjects with missing/zero units data
 # Dwarfs score_slot()'s normal few-points range so a block's GE/Major day
 # preference always wins the ordering, while remaining a soft preference
 # (not a hard filter) -- the "wrong" day is still picked if it's ever the
-# only option with a valid room+faculty.
+# only option with a valid room+faculty. Applied per rank in the subject's
+# day priority order (see _block_day_preference) -- the 1st-choice day costs
+# 0, the 2nd-choice day costs this once, a 3rd-choice day costs it twice --
+# so a block still fills its overflow onto its OWN second-favorite day
+# before a flat, undifferentiated "any wrong day is equally bad" penalty
+# would have let a same-scoring cross-department room win instead.
 _DAY_CLUSTER_MISMATCH_PENALTY = 1000
 
 
@@ -158,12 +163,19 @@ def _block_day_preference(block_subjects):
     week reads as "a day full of GE, a day full of majors" -- a block with
     only one of the two categories (all-GE, or no GE at all) gets no
     preference here, i.e. full freedom across MW/TTH/F as before.
+
+    Each category's value is a full priority order, not just a single
+    favorite day: once a category's own day is full, overflow should land
+    on the OTHER category's day next (within the same department's rooms --
+    see the own-department-first search in _schedule_one) rather than
+    jumping straight to Friday or another department's classroom. Friday is
+    always last since it's nobody's preferred day.
     """
     clusterable = [s for s in block_subjects if _subject_requires_scheduling(s) and not _is_day_cluster_exempt(s)]
     has_ge = any(is_ge_subject(s) for s in clusterable)
     has_major = any(not is_ge_subject(s) for s in clusterable)
     if has_ge and has_major:
-        return {"major": "MW", "ge": "TTH"}
+        return {"major": ["MW", "TTH", "F"], "ge": ["TTH", "MW", "F"]}
     return None
 
 
@@ -290,7 +302,7 @@ def _faculty_day_span_violation(faculty, slot_time, state):
 
 def _schedule_one(block, subject, ordered_faculty, ordered_rooms, timeslots, state,
                    trace, conflicts, subject_dept, room_agent,
-                   record_conflict=True):
+                   record_conflict=True, allow_cross_dept=True):
     """
     Room/timeslot first, faculty last: finds the best-scoring valid
     room+timeslot for this (block, subject) pair WITHOUT reference to any
@@ -385,43 +397,38 @@ def _schedule_one(block, subject, ordered_faculty, ordered_rooms, timeslots, sta
             key=lambda r: 0 if (to_tag_list(r.room_tag) or [""])[0].strip().lower() == "lecture_room" else 1
         )
 
-    candidate_slots = []
-    for room in rooms_to_search:
-        if not room_agent.is_valid(room, subject, block, subject_dept):
-            continue
-        for day, start, end in timeslots:
-            slot_time = TimeRange(day, start, end)
-            valid, _ = CSP.validate_room_time(subject, room, block, slot_time, state)
-            if not valid:
-                continue
-            score = score_slot(
-                subject, room, slot_time,
-                state["block"].get(block.block_code, [])
-            )
-            # Soft preference, not a hard filter: a slot on the "wrong" day
-            # for this block's GE/Major split is still usable if it's ever
-            # the only option (e.g. the preferred day is fully booked) --
-            # this penalty just makes every same-day slot get tried first,
-            # since score_slot() sorts ascending (lower = better) and this
-            # dwarfs the normal few-points scoring range.
-            day_pref = state["block_day_pref"].get(block.block_code)
-            if day_pref:
-                preferred_day = day_pref["ge" if is_ge_subject(subject) else "major"]
-                if slot_time.day != preferred_day:
-                    score += _DAY_CLUSTER_MISMATCH_PENALTY
+    # A department's OWN rooms are searched to exhaustion -- every day
+    # pattern (including the block's non-preferred day), every bidder, even
+    # a faculty day-span-violating last resort -- before a single other
+    # department's room is ever tried. Previously, own-vs-other-department
+    # was only a tiebreak between two candidates that scored identically;
+    # a cross-department room on the block's preferred day would then
+    # legitimately outscore (and so win over) an own-department room on the
+    # overflow day, which is exactly backwards from "use our own classrooms
+    # first." Splitting the search into two hard tiers instead of one
+    # scored list fixes that: cross-department rooms are only even
+    # considered once every own-department option -- across every day --
+    # has genuinely been exhausted.
+    own_rooms = [r for r in rooms_to_search if r.dept_code == subject_dept]
+    cross_rooms = [r for r in rooms_to_search if r.dept_code != subject_dept]
 
-            candidate_slots.append((score, room, slot_time))
+    day_pref = state["block_day_pref"].get(block.block_code)
+    priority_order = day_pref["ge" if is_ge_subject(subject) else "major"] if day_pref else None
 
-    if not candidate_slots:
-        if record_conflict:
-            conflicts.append({
-                "block": block.block_code,
-                "subject": subject.code,
-                "reason": "NO_VALID_SLOT"
-            })
-        return None
-
-    candidate_slots.sort(key=lambda x: x[0])
+    def _day_rank_penalty(day):
+        # Soft preference, not a hard filter: a slot on a lower-priority day
+        # for this block's GE/Major split is still usable if it's ever the
+        # best (or only) option -- this penalty just makes every
+        # higher-priority day get tried first, since score_slot() sorts
+        # ascending (lower = better) and this dwarfs its normal few-points
+        # scoring range. Graduated by rank (0 for 1st choice, the penalty
+        # once for 2nd choice, twice for 3rd, ...) rather than a flat
+        # "wrong day" so a block fills its own overflow day before anything
+        # else outranks it.
+        if not priority_order:
+            return 0
+        rank = priority_order.index(day) if day in priority_order else len(priority_order)
+        return rank * _DAY_CLUSTER_MISMATCH_PENALTY
 
     def _commit(faculty, room, slot_time, b, rationale):
         candidate = Assignment(
@@ -453,42 +460,102 @@ def _schedule_one(block, subject, ordered_faculty, ordered_rooms, timeslots, sta
         })
         return candidate
 
-    # --- Step 3: walk slots best-first, faculty utility-first, take the
-    # first (room, time, faculty) combination that actually holds up AND
-    # keeps this faculty's day compact. A combination that would blow a
-    # faculty's day span is remembered as a fallback but not taken
-    # immediately — every other slot/faculty pairing gets first crack, so
-    # the span cap only actually gets violated when nothing else works.
-    fallback = None
-    for score, room, slot_time in candidate_slots:
-        for b in bids:
-            faculty = b["faculty"]
-            valid, _ = CSP.validate_faculty(faculty, subject, slot_time, state)
-            if not valid:
+    def _search_rooms(room_list):
+        """
+        Builds and walks the scored candidate list for exactly this room
+        pool (own-department or cross-department, never mixed -- see
+        above). Returns (assignment_or_None, had_any_candidate_slot) so the
+        caller can tell "no room/time at all worked in this tier" apart
+        from "slots existed but no bidder was free for any of them", and
+        combine that correctly across both tiers for the final conflict
+        reason if every tier fails.
+        """
+        candidate_slots = []
+        for room in room_list:
+            if not room_agent.is_valid(room, subject, block, subject_dept):
                 continue
+            for day, start, end in timeslots:
+                slot_time = TimeRange(day, start, end)
+                valid, _ = CSP.validate_room_time(subject, room, block, slot_time, state)
+                if not valid:
+                    continue
+                score = score_slot(
+                    subject, room, slot_time,
+                    state["block"].get(block.block_code, [])
+                )
+                score += _day_rank_penalty(slot_time.day)
+                candidate_slots.append((score, room, slot_time))
 
-            if _faculty_day_span_violation(faculty, slot_time, state):
-                if fallback is None:
-                    fallback = (faculty, room, slot_time, b)
-                continue
+        if not candidate_slots:
+            return None, False
 
-            return _commit(faculty, room, slot_time, b, "highest utility available at the chosen slot, within day-span limit")
+        candidate_slots.sort(key=lambda x: x[0])
 
-    if fallback is not None:
-        faculty, room, slot_time, b = fallback
-        return _commit(faculty, room, slot_time, b, "only option available — faculty day-span limit could not be kept")
+        # Walk slots best-first, faculty utility-first, take the first
+        # (room, time, faculty) combination that actually holds up AND
+        # keeps this faculty's day compact. A combination that would blow a
+        # faculty's day span is remembered as a fallback but not taken
+        # immediately — every other slot/faculty pairing in THIS tier gets
+        # first crack, so the span cap only actually gets violated when
+        # nothing else in this department's own rooms works either.
+        fallback = None
+        for score, room, slot_time in candidate_slots:
+            for b in bids:
+                faculty = b["faculty"]
+                valid, _ = CSP.validate_faculty(faculty, subject, slot_time, state)
+                if not valid:
+                    continue
+
+                if _faculty_day_span_violation(faculty, slot_time, state):
+                    if fallback is None:
+                        fallback = (faculty, room, slot_time, b)
+                    continue
+
+                return _commit(faculty, room, slot_time, b, "highest utility available at the chosen slot, within day-span limit"), True
+
+        if fallback is not None:
+            faculty, room, slot_time, b = fallback
+            return _commit(faculty, room, slot_time, b, "only option available — faculty day-span limit could not be kept"), True
+
+        return None, True
+
+    # --- Step 3: own department first, to exhaustion; another department's
+    # rooms are only ever tried once every option above -- across every day
+    # pattern and every bidder -- has genuinely failed. allow_cross_dept=False
+    # (used for run_cnp's network-wide Pass 1 -- see below) stops here and
+    # never even looks at cross_rooms, so a subject that fails its own
+    # department's rooms doesn't grab another department's room before that
+    # department has had its own first crack at every one of ITS subjects.
+    result, own_had_slots = _search_rooms(own_rooms)
+    if result:
+        return result
+
+    if not allow_cross_dept:
+        if record_conflict:
+            conflicts.append({
+                "block": block.block_code,
+                "subject": subject.code,
+                "reason": "NO_VALID_SLOT" if not own_had_slots else "NO_FACULTY_AVAILABLE"
+            })
+        return None
+
+    result, cross_had_slots = _search_rooms(cross_rooms)
+    if result:
+        return result
 
     if record_conflict:
+        reason = "NO_VALID_SLOT" if not (own_had_slots or cross_had_slots) else "NO_FACULTY_AVAILABLE"
         conflicts.append({
             "block": block.block_code,
             "subject": subject.code,
-            "reason": "NO_FACULTY_AVAILABLE"
+            "reason": reason
         })
     return None
 
 
 def _schedule_with_pairing(block, subject, paired_code, ordered_faculty, ordered_rooms, timeslots,
-                            state, trace, conflicts, subject_dept, room_agent):
+                            state, trace, conflicts, subject_dept, room_agent,
+                            record_conflict=True, allow_cross_dept=True):
     """
     Schedules subject for block, honoring a lecture/lab pairing (see
     _lecture_lab_pairs) if this subject has a paired code and that other
@@ -510,14 +577,16 @@ def _schedule_with_pairing(block, subject, paired_code, ordered_faculty, ordered
     if required_faculty:
         result = _schedule_one(
             block, subject, [required_faculty], ordered_rooms, timeslots,
-            state, trace, conflicts, subject_dept, room_agent, record_conflict=False
+            state, trace, conflicts, subject_dept, room_agent, record_conflict=False,
+            allow_cross_dept=allow_cross_dept
         )
         if result:
             return result
 
     return _schedule_one(
         block, subject, ordered_faculty, ordered_rooms, timeslots,
-        state, trace, conflicts, subject_dept, room_agent
+        state, trace, conflicts, subject_dept, room_agent,
+        record_conflict=record_conflict, allow_cross_dept=allow_cross_dept
     )
 
 
@@ -645,7 +714,13 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
             "child": child, "child_curriculum": child_curriculum
         })
 
-    def _process_subject(ctx, subject):
+    # (block_code, subject.code) pairs already committed into `assignments`
+    # -- lets _process_subject be called more than once for the same
+    # subject (once per network-wide pass, see below) without ever
+    # re-scheduling, and thus duplicating, a unit that already succeeded.
+    done = set()
+
+    def _process_subject(ctx, subject, allow_cross_dept, record_conflict, announce):
         block, child = ctx["block"], ctx["child"]
         ordered_faculty, ordered_rooms = ctx["ordered_faculty"], ctx["ordered_rooms"]
         subject_dept, dept_cfg, pattern = ctx["subject_dept"], ctx["dept_cfg"], ctx["pattern"]
@@ -655,21 +730,29 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
             # happen in a department's own classrooms, so there's
             # nothing to search a room/faculty/timeslot for. Skipped
             # entirely: not an assignment, not a conflict.
-            trace.append({
-                "event": "SKIPPED_NO_SCHEDULING",
-                "block": block.block_code,
-                "subject": subject.code
-            })
+            if announce:
+                trace.append({
+                    "event": "SKIPPED_NO_SCHEDULING",
+                    "block": block.block_code,
+                    "subject": subject.code
+                })
             return
 
-        subject_agent.announce(subject)
+        parent_done = (block.block_code, subject.code) in done
+        child_done = child is None or (child.block_code, subject.code) in done
+        if parent_done and child_done:
+            # Already fully placed in an earlier pass -- nothing left to
+            # retry for this (block, subject) pair.
+            return
 
-        trace.append({
-            "event": "ANNOUNCE",
-            "block": block.block_code,
-            "subject": subject.code,
-            "priority": subject.priority
-        })
+        if announce:
+            subject_agent.announce(subject)
+            trace.append({
+                "event": "ANNOUNCE",
+                "block": block.block_code,
+                "subject": subject.code,
+                "priority": subject.priority
+            })
 
         # get allowed timeslots for this subject
         timeslots = get_timeslots_for_subject(subject, dept_cfg, pattern)
@@ -681,16 +764,19 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
         # requires this subject too, not just the parent's. Without that
         # check, two linked blocks from different programs would get
         # merged into the same room for a major subject the child block
-        # never signed up to learn.
+        # never signed up to learn. Only attempted while NEITHER half has
+        # been placed yet -- once either half is already committed
+        # (independently, from an earlier pass), merging now would
+        # double-book it.
         child_needs_subject = ctx["child_curriculum"] and subject.code in ctx["child_curriculum"].subject_codes
-        if child and child_needs_subject:
+        if child and child_needs_subject and not parent_done and not child_done:
             # Try one shared section covering both groups' combined
             # enrollment before falling back to scheduling them apart.
             merged_block = dataclasses.replace(block, students=block.students + child.students)
             merged_candidate = _schedule_one(
                 merged_block, subject, ordered_faculty, ordered_rooms, timeslots,
                 state, trace, conflicts, subject_dept, room_agent,
-                record_conflict=False
+                record_conflict=False, allow_cross_dept=allow_cross_dept
             )
             if merged_candidate:
                 parent_assignment = dataclasses.replace(
@@ -706,27 +792,35 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
                 # parent's block_code) — register the child's too, so a
                 # later subject can't double-book it at the same time.
                 state["block"].setdefault(child.block_code, []).append(child_assignment)
+                done.add((block.block_code, subject.code))
+                done.add((child.block_code, subject.code))
                 return
             # No room fit the combined headcount — fall through and
             # schedule parent and child independently, same as Major.
 
         # Major (or any non-GE subject), or a GE merge that didn't fit:
-        # parent and child are scheduled completely independently.
+        # parent and child are scheduled completely independently. Each
+        # half is skipped here if an earlier pass already placed it.
         paired_code = ctx["lecture_lab_pairs"].get(subject.code)
-        result = _schedule_with_pairing(
-            block, subject, paired_code, ordered_faculty, ordered_rooms, timeslots,
-            state, trace, conflicts, subject_dept, room_agent
-        )
-        if result:
-            assignments.append(result)
+        if not parent_done:
+            result = _schedule_with_pairing(
+                block, subject, paired_code, ordered_faculty, ordered_rooms, timeslots,
+                state, trace, conflicts, subject_dept, room_agent,
+                record_conflict=record_conflict, allow_cross_dept=allow_cross_dept
+            )
+            if result:
+                assignments.append(result)
+                done.add((block.block_code, subject.code))
 
-        if child:
+        if child and not child_done:
             child_result = _schedule_with_pairing(
                 child, subject, paired_code, ordered_faculty, ordered_rooms, timeslots,
-                state, trace, conflicts, subject_dept, room_agent
+                state, trace, conflicts, subject_dept, room_agent,
+                record_conflict=record_conflict, allow_cross_dept=allow_cross_dept
             )
             if child_result:
                 assignments.append(child_result)
+                done.add((child.block_code, subject.code))
 
     # NROTC/NSTP go first, across EVERY block in the run, before any other
     # subject anywhere gets a turn -- not just ahead of Major/GE within
@@ -739,16 +833,39 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
     # subjects (which only that same person could also cover) could
     # exhaust their load before a later block's mandatory, hardcoded-
     # Saturday NROTC/NSTP session ever got a turn -- reserving it
-    # network-wide first, in its own pass, fixes that.
+    # network-wide first, in its own pass, fixes that. It's exempt from
+    # the own-department-first split below -- it's a shared formation, not
+    # ordinary classroom competition, so cross-dept is always allowed.
     for ctx in block_contexts:
         for subject in ctx["block_subjects"]:
             if subject.code in ROTC_NSTP_CODES:
-                _process_subject(ctx, subject)
+                _process_subject(ctx, subject, allow_cross_dept=True, record_conflict=True, announce=True)
+
+    # Everything else gets two network-wide passes, not one:
+    #
+    # Pass 1 -- every department, every block, every subject, restricted to
+    # ONLY that subject's own department's rooms. A subject that can't fit
+    # anywhere in its own rooms is left unresolved here rather than
+    # immediately spilling into another department's room -- so a
+    # department whose blocks happen to be processed later still gets a
+    # genuinely fair first shot at its own classrooms, instead of losing
+    # them to an earlier department's overflow.
+    #
+    # Pass 2 -- only the subjects still unresolved after EVERY department
+    # has had that full first shot get to borrow another department's
+    # room, and only now are real conflicts recorded. This is what makes
+    # cross-department room sharing a true last resort network-wide,
+    # rather than merely a last resort for whichever department happened
+    # to be scheduled first.
+    for ctx in block_contexts:
+        for subject in ctx["block_subjects"]:
+            if subject.code not in ROTC_NSTP_CODES:
+                _process_subject(ctx, subject, allow_cross_dept=False, record_conflict=False, announce=True)
 
     for ctx in block_contexts:
         for subject in ctx["block_subjects"]:
             if subject.code not in ROTC_NSTP_CODES:
-                _process_subject(ctx, subject)
+                _process_subject(ctx, subject, allow_cross_dept=True, record_conflict=True, announce=False)
 
     SYSTEM_METRICS["schedule_end"] = time.time()
 

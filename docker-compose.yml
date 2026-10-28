@@ -59,6 +59,23 @@ services:
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@iskedeu.com
       PGADMIN_DEFAULT_PASSWORD: admin123
+      # Pre-registers the "iskedeu" server connection (host/port/db/user)
+      # on first boot, so there's nothing to type by hand beyond the DB
+      # password the one time you connect -- no stored password here
+      # (see servers.json), since pgAdmin's own password-file mechanism
+      # needs host-side file permissions this bind mount can't reliably
+      # set on Windows.
+      PGADMIN_SERVER_JSON_FILE: /pgadmin4/servers.json
+      # servers.json is otherwise only auto-loaded the very first time
+      # pgAdmin's own config DB is created -- once it already exists
+      # (persisted in an anonymous volume across container recreates),
+      # a plain restart silently skips the import. This re-applies it on
+      # every startup instead, so a fresh checkout on a new machine (no
+      # existing volume) and this already-set-up one both always end up
+      # with the server registered.
+      PGADMIN_REPLACE_SERVERS_ON_STARTUP: "True"
+    volumes:
+      - ./pgadmin/servers.json:/pgadmin4/servers.json
     depends_on:
       - db
 

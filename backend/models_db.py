@@ -107,10 +107,21 @@ class ScheduleAssignment(Base):
     block_code = Column(String)
     subject_code = Column(String)
     faculty_name = Column(String)
+    # Kept alongside faculty_name (not a replacement) — exports and the
+    # Schedule Report display show the faculty's name, but
+    # services/schedule_apply.py's build_state_from_run() needs the code:
+    # CSP.validate_faculty()'s double-booking check is keyed by
+    # faculty_code (matching how the live scheduler itself indexes
+    # state["faculty"]), so a state rebuilt from persisted rows has to use
+    # the same key or every double-booking check against it silently
+    # passes no matter what.
+    faculty_code = Column(String, nullable=True)
     room_name = Column(String)
     # Kept alongside room_name (not a replacement) — exports and the
     # Conflicts tab's manual room-assignment flow look rooms up by name,
     # but the Schedule Report display shows the shorter code instead.
+    # Also the key build_state_from_run() must use for state["room"], for
+    # the same reason as faculty_code above.
     room_code = Column(String, nullable=True)
     time_day = Column(String)
     time_start = Column(String)

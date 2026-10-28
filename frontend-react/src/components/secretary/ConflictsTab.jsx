@@ -42,6 +42,34 @@ const MANUAL_TIMESLOTS = [
   'F 13:00-14:30', 'F 14:30-16:00', 'F 16:00-18:00', 'F 18:00-20:00',
 ]
 
+// Mirrors core/csp.py's _COMPOUND_DAYS — "MW"/"TTH" aren't atomic days, they're
+// two real calendar days each, so a slot landing on just "W" (the PE
+// once-a-week rule) or any other day sharing a letter still has to be
+// checked against an "MW" pick.
+const COMPOUND_DAYS = { MW: ['M', 'W'], TTH: ['T', 'TH'], F: ['F'], SAT: ['SAT'], SUN: ['SUN'] }
+
+// "MW 07:30-09:00" -> { day: 'MW', start: '07:30', end: '09:00' }
+function parseSlotString(s) {
+  const [day, range] = (s || '').split(' ')
+  const [start, end] = (range || '').split('-')
+  return { day, start, end }
+}
+
+// Mirrors core/csp.py's CSP.same_time — two slots conflict only if they
+// share a real calendar day AND their time ranges actually overlap, NOT
+// just if their day+time strings happen to match exactly. A room booked
+// "MW 15:30-17:00" is just as busy at "MW 16:00-18:00" as it would be at
+// an exact duplicate, since the two ranges overlap 16:00-17:00 — matching
+// only identical strings let a genuinely double-booked pick still show up
+// as "available" in the Manual Overdrive dropdown.
+function slotsOverlap(a, b) {
+  if (!a.day || !b.day || !a.start || !b.start) return false
+  const daysA = COMPOUND_DAYS[a.day] || [a.day]
+  const daysB = COMPOUND_DAYS[b.day] || [b.day]
+  if (!daysA.some(d => daysB.includes(d))) return false
+  return !(a.end <= b.start || a.start >= b.end)
+}
+
 export default function ConflictsTab({ dept }) {
   const [runs, setRuns] = useState([])
   const [loading, setLoading] = useState(true)
@@ -59,6 +87,12 @@ export default function ConflictsTab({ dept }) {
   // Result of the last Accept / Run Validation Check attempt for the
   // currently selected conflict — {status, valid, errors, assignment}.
   const [resolveResult, setResolveResult] = useState(null)
+  // True once "Run Validation Check" has passed for the CURRENT
+  // manualFaculty/manualRoom/manualTime combo (a dry run — nothing
+  // written yet). Reset to false on any change to that combo, or once
+  // Accept actually applies it, so a stale "looks good" can never be
+  // Accepted against a pick that's since changed.
+  const [manualValidated, setManualValidated] = useState(false)
 
   // Auto-Resolve batch state — deliberately separate from resolving/
   // resolveResult/generatingAI above, since those are scoped to whatever
@@ -117,6 +151,57 @@ export default function ConflictsTab({ dept }) {
         .filter(a => a.block === selectedConflict.block)
     : []
 
+  // Every assignment that could possibly occupy one of THIS department's
+  // rooms right now: its own assignments, its faculty teaching elsewhere
+  // (irrelevant to room occupancy but harmless to include), and — the one
+  // easy to miss — other departments' blocks that landed in one of this
+  // department's own rooms via cross_dept_allowed. Room double-booking is
+  // a global constraint (see schedule_apply.py's build_state_from_run),
+  // so all three need checking, not just this dept's own assignments.
+  const allKnownAssignments = [
+    ...(latestRun?.assignments || []),
+    ...(latestRun?.cross_dept_assignments || []),
+    ...(latestRun?.rooms_used_by_others || [])
+  ]
+
+  // Faculty double-booking is only ever a concern across THIS dept's own
+  // assignments plus its own faculty teaching elsewhere (cross_dept_
+  // assignments is keyed on faculty_dept_code, so it already covers that
+  // case) — rooms_used_by_others is a different department's own faculty
+  // in one of OUR rooms, never ours, so it's deliberately left out here.
+  const facultyAssignments = [...(latestRun?.assignments || []), ...(latestRun?.cross_dept_assignments || [])]
+
+  // Manual Overdrive's room <select> stores the room's NAME (matches
+  // what POST /schedule/resolve expects), but a persisted assignment's
+  // "room" field is room_code when one was recorded, falling back to
+  // name otherwise (see dept_router.py's get_dept_runs) — so matching
+  // needs to check both forms of the same room's identity.
+  const manualRoomCode = roomOptions.find(r => r.name === manualRoom)?.room_code
+  const roomBusySlots = manualRoom
+    ? allKnownAssignments
+        .filter(a => a.room === manualRoom || (manualRoomCode && a.room === manualRoomCode))
+        .map(a => parseSlotString(a.time))
+    : []
+
+  // Faculty assignments are keyed by name already (no code/name split like
+  // rooms have), so matching is a direct comparison.
+  const facultyBusySlots = manualFaculty
+    ? facultyAssignments.filter(a => a.faculty === manualFaculty).map(a => parseSlotString(a.time))
+    : []
+
+  // Only show a timeslot once BOTH the picked room and the picked faculty
+  // are genuinely free for its full duration — checked by real overlap
+  // (slotsOverlap), not exact string equality, so a booking like
+  // "MW 15:30-17:00" correctly rules out "MW 16:00-18:00" too. Whichever
+  // of room/faculty hasn't been picked yet simply contributes no
+  // exclusions.
+  const availableManualTimeslots = MANUAL_TIMESLOTS.filter(t => {
+    const slot = parseSlotString(t)
+    const roomFree = !roomBusySlots.some(b => slotsOverlap(slot, b))
+    const facultyFree = !facultyBusySlots.some(b => slotsOverlap(slot, b))
+    return roomFree && facultyFree
+  })
+
   // Reasons match exactly what the backend actually records (core/cnp_scheduler.py):
   // NO_BIDS / *_NOT_FOUND mean nothing can be assigned without a data change —
   // NO_VALID_SLOT means a qualified faculty+room exist but every combination
@@ -146,22 +231,28 @@ export default function ConflictsTab({ dept }) {
   const displayedConflicts = tabType === 'Department' ? departmentConflicts : crossDepartmentConflicts
 
   // Validates the (faculty, room, time) pick against the real scheduler's
-  // hard constraints and, only if it actually passes, applies it — creates
-  // a real assignment and marks the conflict resolved. Used both by AI
-  // "Accept" (with the candidate the backend already found for that option)
-  // and by Manual Overdrive's "Run Validation Check" — same mechanism
-  // either way, so the result is always something that actually holds up.
-  const applyResolution = async (faculty, room, time, title, relaxSpecialization = false) => {
+  // hard constraints and, only if it actually passes AND dryRun is false,
+  // applies it — creates a real assignment and marks the conflict
+  // resolved. Used by AI "Accept" (dryRun always false — the candidate
+  // was already a validated backend search result, not a free-form human
+  // guess, so there's nothing to preview), and by Manual Overdrive's two
+  // buttons: "Run Validation Check" (dryRun=true — check only, nothing
+  // written) and its own "Accept" (dryRun=false, only enabled after a
+  // check has passed for this exact combo).
+  const applyResolution = async (faculty, room, time, title, relaxSpecialization = false, dryRun = false) => {
     if (!selectedConflict?.id || !faculty || !room || !time) return
     setResolving(true)
     setResolveResult(null)
     try {
       const res = await API.post(`/dept/${dept}/schedule/resolve`, {
         conflict_id: selectedConflict.id, faculty, room, time, title,
-        relax_specialization: relaxSpecialization
+        relax_specialization: relaxSpecialization, dry_run: dryRun
       })
       setResolveResult(res.data)
-      if (res.data.status === 'success') {
+      if (dryRun) {
+        setManualValidated(res.data.status === 'success')
+      } else if (res.data.status === 'success') {
+        setManualValidated(false)
         const updatedRuns = await fetchRuns()
         const refreshedRun = updatedRuns[0]
         const refreshedConflict = refreshedRun?.conflicts.find(c => c.id === selectedConflict.id) || null
@@ -170,6 +261,7 @@ export default function ConflictsTab({ dept }) {
     } catch (err) {
       console.error("Failed to resolve conflict", err)
       setResolveResult({ status: 'failed', valid: false, errors: [err?.response?.data?.detail || 'Request failed.'] })
+      setManualValidated(false)
     } finally {
       setResolving(false)
     }
@@ -189,6 +281,7 @@ export default function ConflictsTab({ dept }) {
   const handleSelectConflict = async (conflict) => {
     setSelectedConflict(conflict)
     setResolveResult(null)
+    setManualValidated(false)
     // An already-resolved conflict is done — its candidate no longer
     // matters, so there's nothing worth re-deriving.
     if (!conflict.id || conflict.resolved) return
@@ -697,7 +790,15 @@ export default function ConflictsTab({ dept }) {
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1.5">Faculty</label>
                     <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white"
-                      value={manualFaculty} onChange={e => setManualFaculty(e.target.value)}>
+                      value={manualFaculty} onChange={e => {
+                        setManualFaculty(e.target.value)
+                        setManualValidated(false)
+                        setResolveResult(null)
+                        // This faculty may already be busy at whatever
+                        // timeslot was picked for the PREVIOUS faculty —
+                        // clear it instead of keeping a now-unlisted pick.
+                        setManualTime('')
+                      }}>
                       <option value="">Select Faculty...</option>
                       {facultyOptions.map(f => (
                         <option key={f.faculty_code} value={f.name}>{f.name} ({f.current_load ?? 0}/{f.max_load ?? '—'})</option>
@@ -707,7 +808,16 @@ export default function ConflictsTab({ dept }) {
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1.5">Room</label>
                     <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white"
-                      value={manualRoom} onChange={e => setManualRoom(e.target.value)}>
+                      value={manualRoom} onChange={e => {
+                        setManualRoom(e.target.value)
+                        setManualValidated(false)
+                        setResolveResult(null)
+                        // The timeslot picked for a DIFFERENT room may not
+                        // even be in this room's available list anymore —
+                        // clear it instead of silently keeping a now-unlisted
+                        // selection.
+                        setManualTime('')
+                      }}>
                       <option value="">Select Room...</option>
                       {roomOptions.map(r => (
                         <option key={r.room_code} value={r.name}>{r.name} (cap {r.capacity ?? '—'}){r.is_available === false ? ' — unavailable' : ''}</option>
@@ -717,31 +827,54 @@ export default function ConflictsTab({ dept }) {
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1.5">Timeslot</label>
                     <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white"
-                      value={manualTime} onChange={e => setManualTime(e.target.value)}>
-                      <option value="">Select Timeslot...</option>
-                      {MANUAL_TIMESLOTS.map(t => <option key={t} value={t}>{t}</option>)}
+                      value={manualTime} onChange={e => { setManualTime(e.target.value); setManualValidated(false); setResolveResult(null) }}>
+                      <option value="">{(manualRoom || manualFaculty) ? 'Select Timeslot (available only)...' : 'Select Timeslot...'}</option>
+                      {availableManualTimeslots.map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
+                    {(manualRoom || manualFaculty) && availableManualTimeslots.length === 0 && (
+                      <p className="text-xs text-red-600 dark:text-red-400 mt-1">No slot is free for both this faculty and this room — try a different one.</p>
+                    )}
                   </div>
                 </div>
-                <button
-                  onClick={() => applyResolution(manualFaculty, manualRoom, manualTime, 'Manual Override')}
-                  disabled={resolving || selectedConflict.resolved || !manualFaculty || !manualRoom || !manualTime || autoResolvePhase === 'running'}
-                  className="px-6 py-2.5 text-sm font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
-                >
-                  <RotateCw className={`w-4 h-4 ${resolving ? 'animate-spin' : ''}`} />
-                  {resolving ? 'Checking…' : 'Run Validation Check'}
-                </button>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+                  Overdrive — faculty specialization isn't enforced here; every other hard rule
+                  (capacity, room type, faculty availability/load, and double-booking) still is.
+                </p>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => applyResolution(manualFaculty, manualRoom, manualTime, 'Manual Override', true, true)}
+                    disabled={resolving || selectedConflict.resolved || !manualFaculty || !manualRoom || !manualTime || autoResolvePhase === 'running'}
+                    className="px-6 py-2.5 text-sm font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
+                  >
+                    <RotateCw className={`w-4 h-4 ${resolving ? 'animate-spin' : ''}`} />
+                    {resolving ? 'Checking…' : 'Run Validation Check'}
+                  </button>
+                  {manualValidated && resolveResult?.status === 'success' && (
+                    <button
+                      onClick={() => applyResolution(manualFaculty, manualRoom, manualTime, 'Manual Override', true, false)}
+                      disabled={resolving || selectedConflict.resolved || autoResolvePhase === 'running'}
+                      className="px-6 py-2.5 text-sm font-bold text-white bg-green-700 rounded-lg hover:bg-green-800 transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
+                    >
+                      <Check className="w-4 h-4" />
+                      {resolving ? 'Applying…' : 'Accept'}
+                    </button>
+                  )}
+                </div>
 
                 {/* Validation result — shown for both Manual Overdrive and an
-                    AI Accept, since both go through applyResolution(). */}
+                    AI Accept, since both go through applyResolution(). While
+                    manualValidated is true, this is only a dry-run preview —
+                    nothing's written until the Accept button above is used. */}
                 {resolveResult && (
                   resolveResult.status === 'success' ? (
                     <div className="mt-4 flex items-start gap-2 text-sm text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/10 border border-green-200 dark:border-green-900/30 rounded-xl p-4">
                       <Check className="w-4 h-4 mt-0.5 shrink-0" />
                       <span>
-                        Valid — assigned <span className="font-semibold">{resolveResult.assignment?.faculty}</span> in{' '}
+                        {manualValidated ? 'Valid — would assign ' : 'Valid — assigned '}
+                        <span className="font-semibold">{resolveResult.assignment?.faculty}</span> in{' '}
                         <span className="font-semibold">{resolveResult.assignment?.room}</span> at{' '}
-                        <span className="font-semibold">{resolveResult.assignment?.time}</span>. Schedule updated.
+                        <span className="font-semibold">{resolveResult.assignment?.time}</span>.{' '}
+                        {manualValidated ? 'Click Accept to apply it.' : 'Schedule updated.'}
                       </span>
                     </div>
                   ) : (

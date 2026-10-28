@@ -425,13 +425,19 @@ def seed_default_blocks(db: Session = Depends(get_db), current_user: User = Depe
 
         block_row = db.query(BlockData).filter_by(dept_code=code).first()
         existing_rows = list(block_row.data) if block_row else []
-        existing_programs = {r.get("program") for r in existing_rows}
+        # Per (program, semester), not just per program -- a program with a
+        # block in only one semester (e.g. hand-added before this button
+        # existed) still needs the other two semesters seeded. Checking
+        # presence at the program level alone made this button a no-op for
+        # any such program, since it looked "already covered" even where
+        # it had zero blocks for 2 of its 3 semesters.
+        existing_program_sems = {(r.get("program"), r.get("semester")) for r in existing_rows}
         new_rows = []
         for prog in programs:
-            if prog.program_code in existing_programs:
-                continue
             years = prog.year_levels or []
             for sem in (1, 2, 3):
+                if (prog.program_code, sem) in existing_program_sems:
+                    continue
                 new_rows.extend(_default_block_rows(
                     [(prog.program_code, y, 1) for y in years], sem
                 ))
