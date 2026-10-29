@@ -288,6 +288,79 @@ export default function AdminDashboard() {
     }
   }
 
+  // Button 7 — blocks sized from real registrar enrollment counts, not the
+  // flat 40-student default the buttons above use. Accepts the registrar's
+  // own "Summary of Enrollment by Course" .xlsx export directly (parsed
+  // server-side by /admin/dev/parse_enrollment_excel), or a pre-built rows
+  // JSON (dept_code, program_code, year_level, semester, total_students)
+  // as a fallback -- see backend/routers/dev_router.py's
+  // parse_enrollment_excel / apply_enrollment_blocks docstrings.
+  const [enrollmentRows, setEnrollmentRows] = useState(null)
+  const [enrollmentFileName, setEnrollmentFileName] = useState('')
+  const [enrollmentSemester, setEnrollmentSemester] = useState('auto')
+
+  const handleEnrollmentFile = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setEnrollmentRows(null)
+    setEnrollmentFileName('')
+    setDevResult(null)
+
+    const isExcel = /\.xlsx$/i.test(file.name)
+    if (isExcel) {
+      const formData = new FormData()
+      formData.append('file', file)
+      if (enrollmentSemester !== 'auto') formData.append('semester', enrollmentSemester)
+      setMsg(`Reading ${file.name}…`)
+      try {
+        const res = await API.post('/admin/dev/parse_enrollment_excel', formData)
+        const { rows, row_count, detected_semester, warnings } = res.data
+        setEnrollmentRows(rows)
+        setEnrollmentFileName(file.name)
+        const semNote = detected_semester ? `semester ${detected_semester}` : 'semester NOT detected'
+        setMsg(
+          (warnings && warnings.length ? `⚠ ${warnings.join(' ')} — ` : '') +
+          `Read ${row_count} row(s) from ${file.name} (${semNote}) — click Preview before applying.`
+        )
+      } catch (err) {
+        setMsg(getErrorMessage(err, 'Could not read that Excel file.'))
+      }
+      return
+    }
+
+    try {
+      const parsed = JSON.parse(await file.text())
+      const rows = Array.isArray(parsed) ? parsed : parsed.rows
+      if (!Array.isArray(rows)) throw new Error('no rows array')
+      setEnrollmentRows(rows)
+      setEnrollmentFileName(file.name)
+      setMsg(`Loaded ${rows.length} row(s) from ${file.name} — click Preview before applying.`)
+    } catch (err) {
+      setMsg('Could not read that file — it needs to be the registrar .xlsx export, or JSON with a "rows" array.')
+    }
+  }
+
+  const runEnrollmentBlocks = async (confirm) => {
+    if (!enrollmentRows || enrollmentRows.length === 0) {
+      setMsg('Choose a rows JSON file first.')
+      return
+    }
+    const action = 'apply_enrollment_blocks'
+    setDevLoading(action)
+    setMsg(confirm ? 'Applying enrollment-based blocks…' : 'Previewing enrollment-based blocks…')
+    try {
+      const res = await API.post(`/admin/dev/${action}`, { rows: enrollmentRows, confirm })
+      setDevResult({ action, data: res.data })
+      setMsg(confirm ? 'Enrollment-based blocks applied — review the result below.' : 'Preview ready — review below, then Apply if it looks right.')
+      if (confirm) { loadUsers(); loadStatus() }
+    } catch (err) {
+      setDevResult({ action, error: err?.response?.data?.detail || 'Request failed' })
+      setMsg('Enrollment block request failed')
+    } finally {
+      setDevLoading(null)
+    }
+  }
+
   const resetScheduleData = () => {
     setConfirmState({
       title: 'Clear all schedule runs?',
@@ -1145,6 +1218,54 @@ export default function AdminDashboard() {
                       <div className="text-xs text-gray-500 dark:text-gray-400">Loads only CCMS's curriculum/faculty/rooms, spreads a total of 24 blocks across its curriculum, and marks CCMS Ready — for a fast 1st-sem test run.</div>
                       {devLoading === 'seed_ccms_blocks' && <div className="text-xs text-maroon-600 mt-2">Running…</div>}
                     </button>
+                  </div>
+
+                  <div className="mt-4 p-4 rounded-xl border border-gray-200 dark:border-[#333]">
+                    <div className="font-semibold text-sm text-gray-800 dark:text-white mb-1">7. Apply Real Enrollment Blocks</div>
+                    <div className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+                      Replaces blocks with real headcounts from the registrar's "Summary of Enrollment by Course"
+                      export (1st/2nd sem only — Summer isn't part of that data). Choose that .xlsx file directly
+                      (or a pre-built rows JSON as a fallback), Preview to see exactly what would be
+                      created/replaced/skipped, then Apply once it looks right.
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={enrollmentSemester}
+                        onChange={e => setEnrollmentSemester(e.target.value)}
+                        className="text-xs border border-gray-300 dark:border-[#333] rounded-lg px-2 py-1.5 bg-white dark:bg-[#111] text-gray-600 dark:text-gray-300"
+                        title="Semester isn't a column in the registrar export — one workbook is one semester. Auto-detects from the sheet's title text; override here if that fails."
+                      >
+                        <option value="auto">Semester: auto-detect</option>
+                        <option value="1">Semester: 1st</option>
+                        <option value="2">Semester: 2nd</option>
+                      </select>
+                      <input
+                        type="file"
+                        accept=".xlsx,application/json"
+                        onChange={handleEnrollmentFile}
+                        className="text-xs text-gray-600 dark:text-gray-300"
+                      />
+                      {enrollmentFileName && (
+                        <span className="text-xs text-gray-500 dark:text-gray-400">
+                          {enrollmentRows?.length || 0} row(s) from {enrollmentFileName}
+                        </span>
+                      )}
+                      <button
+                        onClick={() => runEnrollmentBlocks(false)}
+                        disabled={devLoading !== null || !enrollmentRows}
+                        className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-300 dark:border-[#333] hover:border-maroon-400 disabled:opacity-50 transition"
+                      >
+                        Preview
+                      </button>
+                      <button
+                        onClick={() => runEnrollmentBlocks(true)}
+                        disabled={devLoading !== null || !enrollmentRows}
+                        className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-maroon-600 text-white hover:bg-maroon-700 disabled:opacity-50 transition"
+                      >
+                        Apply (Confirm)
+                      </button>
+                      {devLoading === 'apply_enrollment_blocks' && <span className="text-xs text-maroon-600">Running…</span>}
+                    </div>
                   </div>
 
                   {devResult && (

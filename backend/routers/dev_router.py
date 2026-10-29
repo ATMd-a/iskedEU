@@ -34,10 +34,16 @@ File naming rule inside each department folder:
     "Upload Subjects" file)
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy.orm import Session
+from pydantic import BaseModel
+from typing import List, Optional
 from pathlib import Path
 from dataclasses import asdict
+import math
+import re
+import shutil
+import openpyxl
 
 from database import get_db
 from models_db import User, Program, FacultyData, RoomData, DeptReady, BlockData
@@ -449,6 +455,268 @@ def seed_default_blocks(db: Session = Depends(get_db), current_user: User = Depe
             results[code] = {"status": "skipped", "reason": "every uploaded program already has blocks"}
 
     return results
+
+
+def _curriculum_covers(program, year_level, semester):
+    """True if this program's uploaded curriculum actually has at least one
+    subject for this (year, semester) combo. Mirrors core/builder.py's
+    build_curricula, which groups subjects by (year, sem) and only ever
+    produces a Curriculum for combos that appear there -- a block created
+    for a combo with no match here has no Curriculum to find at schedule
+    time. Used below so a registrar enrollment row for a program/year the
+    uploaded curriculum doesn't actually cover (e.g. a 5th-year row for a
+    program whose curriculum file only goes to year 4) is skipped and
+    reported instead of creating a block with nothing to schedule."""
+    return any(
+        int(s.get("year", 0) or 0) == year_level and int(s.get("sem", 0) or 0) == semester
+        for s in (program.subjects or [])
+    )
+
+
+ENROLLMENT_MAX_STUDENTS_PER_BLOCK = 40
+
+
+class EnrollmentRow(BaseModel):
+    dept_code: str
+    program_code: str
+    year_level: int
+    semester: int  # registrar enrollment summaries only ever report 1st/2nd sem
+    total_students: int
+
+
+class ApplyEnrollmentBlocksRequest(BaseModel):
+    rows: List[EnrollmentRow]
+    confirm: bool = False
+
+
+@router.post("/parse_enrollment_excel")
+def parse_enrollment_excel(file: UploadFile = File(...), semester: Optional[int] = Form(None),
+                            current_user: User = Depends(require_admin_dev)):
+    """
+    Reads a registrar "Summary of Enrollment by Course" workbook straight
+    from the file the registrar exports and turns it into the same row
+    shape apply_enrollment_blocks below expects (dept_code, program_code,
+    year_level, semester, total_students) -- so Button 7 no longer needs
+    a hand-built rows JSON first. This endpoint only extracts; nothing is
+    written to the database here, and nothing here checks the rows
+    against known departments/programs/curricula either -- that's still
+    apply_enrollment_blocks's job on Preview.
+
+    The export's own merged cells carry the forward-filled meaning: a
+    College value appears once at the top of each college's row group,
+    openpyxl reads every other row in that merge as None, so this walks
+    rows top to bottom carrying the last-seen College down until a new
+    one appears. A "TOTAL" row closes each college's group and is
+    skipped; "GRAND TOTAL" ends the sheet.
+
+    Semester isn't a per-row column in this export -- one workbook is one
+    semester, named in the sheet's own title text ("A.Y. 2024-2025,
+    Semester 1"). That text is searched first; pass `semester` (1 or 2)
+    explicitly only if detection fails or is wrong for a given export.
+    """
+    DEV_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    tmp_path = DEV_DATA_DIR / f"_uploaded_enrollment_{current_user.id}.xlsx"
+    with open(tmp_path, "wb") as f:
+        shutil.copyfileobj(file.file, f)
+    try:
+        wb = openpyxl.load_workbook(tmp_path, data_only=True)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Could not read that file as an Excel workbook (.xlsx).")
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    ws = wb.active
+    all_rows = list(ws.iter_rows(values_only=True))
+
+    detected_semester = semester if semester in (1, 2) else None
+    if detected_semester is None:
+        for row in all_rows[:10]:
+            for cell in row:
+                if isinstance(cell, str):
+                    m = re.search(r"semester\s*(\d)", cell, re.IGNORECASE)
+                    if m and m.group(1) in ("1", "2"):
+                        detected_semester = int(m.group(1))
+                        break
+            if detected_semester:
+                break
+
+    header_idx = None
+    for i, row in enumerate(all_rows):
+        first = str(row[0]).strip().lower() if row and row[0] else ""
+        second = str(row[1]).strip().lower() if row and len(row) > 1 and row[1] else ""
+        if first == "college" and second == "course":
+            header_idx = i
+            break
+    if header_idx is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Could not find the 'College' / 'Course' header row in this file -- "
+                   "is it the registrar's Summary of Enrollment by Course export?"
+        )
+
+    rows_out = []
+    current_college = None
+    for row in all_rows[header_idx + 2:]:
+        if not row or all(c is None for c in row):
+            continue
+        college_cell = row[0]
+        course_cell = row[1] if len(row) > 1 else None
+
+        stop_text = str(college_cell or course_cell or "").strip().lower()
+        if "grand total" in stop_text:
+            break
+
+        if college_cell:
+            current_college = str(college_cell).strip().upper()
+        if not course_cell or not current_college:
+            continue
+        course = str(course_cell).strip()
+        if course.upper() in ("TOTAL", "GRAND TOTAL"):
+            continue
+        program_code = course.upper()
+
+        for year_level in range(1, 6):
+            total_col = 2 + (year_level - 1) * 3 + 2
+            if total_col >= len(row):
+                continue
+            total_val = row[total_col]
+            if total_val is None:
+                continue
+            try:
+                total_students = int(total_val)
+            except (TypeError, ValueError):
+                continue
+            if total_students < 1:
+                continue
+            rows_out.append({
+                "dept_code": current_college,
+                "program_code": program_code,
+                "year_level": year_level,
+                "semester": detected_semester or 0,
+                "total_students": total_students,
+            })
+
+    warnings = []
+    if not detected_semester:
+        warnings.append(
+            "Could not detect the semester from this file's text -- every row above was given "
+            "semester=0, which Apply will reject as invalid. Re-upload specifying semester explicitly."
+        )
+
+    return {
+        "rows": rows_out,
+        "detected_semester": detected_semester,
+        "row_count": len(rows_out),
+        "warnings": warnings,
+    }
+
+
+@router.post("/apply_enrollment_blocks")
+def apply_enrollment_blocks(req: ApplyEnrollmentBlocksRequest, db: Session = Depends(get_db),
+                             current_user: User = Depends(require_admin_dev)):
+    """
+    Button 7 — creates/replaces blocks sized from REAL registrar enrollment
+    counts (dept/program/year/semester/total_students) instead of the flat
+    40-student defaults the other seed buttons above use. Input is already-
+    extracted row data (this environment has no OCR engine, so a registrar
+    PDF is read and converted to these rows by a human or by Claude first,
+    the same way any other curriculum/faculty/room file is verified before
+    it's trusted). Only 1st and 2nd semester are accepted (semester=3 is
+    refused) since a registrar enrollment summary never reports Summer
+    headcounts, and only the 10 real colleges in DEPARTMENTS are in scope
+    -- a registrar export also covers graduate programs, law, and extension
+    campuses, which are out of scope here and rejected rather than
+    silently accepted.
+
+    Two-step by design, same reasoning as Manual Overdrive's "Run
+    Validation Check" elsewhere in this app: confirm=False (the default)
+    returns a full preview of exactly what would be created, replaced, or
+    skipped and why, without writing anything. This REPLACES every
+    existing block for each (program, year, semester) a row touches, so
+    an admin should see that preview and confirm it's right before
+    confirm=True actually commits it. Replacement is scoped to the exact
+    (program, year, semester) a row names -- a block for the same program
+    in a different year or semester, not covered by this upload, is left
+    untouched. A registrar course code that doesn't exactly match an
+    uploaded Program (e.g. a tracked program like BSIT-CN vs the
+    registrar's plain BSIT) is skipped and reported rather than guessed at.
+    """
+    known_depts = {code for code, _ in DEPARTMENTS}
+    preview = {
+        "to_apply": [], "unmatched_programs": [], "no_curriculum": [],
+        "invalid_semester": [], "unknown_department": [], "zero_or_invalid_enrollment": []
+    }
+
+    programs_by_dept = {}
+    new_rows_by_dept = {}
+
+    for row in req.rows:
+        dept = row.dept_code.upper()
+        program_code = row.program_code.upper()
+
+        if dept not in known_depts:
+            preview["unknown_department"].append(row.dict())
+            continue
+        if row.semester not in (1, 2):
+            preview["invalid_semester"].append(row.dict())
+            continue
+        if row.total_students < 1:
+            preview["zero_or_invalid_enrollment"].append(row.dict())
+            continue
+
+        if dept not in programs_by_dept:
+            programs_by_dept[dept] = {
+                p.program_code.upper(): p for p in db.query(Program).filter_by(dept_code=dept).all()
+            }
+        program = programs_by_dept[dept].get(program_code)
+        if not program:
+            preview["unmatched_programs"].append(row.dict())
+            continue
+
+        if not _curriculum_covers(program, row.year_level, row.semester):
+            preview["no_curriculum"].append(row.dict())
+            continue
+
+        count = math.ceil(row.total_students / ENROLLMENT_MAX_STUDENTS_PER_BLOCK)
+        base, extra = divmod(row.total_students, count)
+        sizes = [base + (1 if i < extra else 0) for i in range(count)]
+
+        new_block_rows = [
+            {
+                "block_code": f"{program.program_code}-{row.year_level}{chr(65 + i)}",
+                "program": program.program_code, "track": "",
+                "year_level": row.year_level, "semester": row.semester,
+                "students": size, "parent_block": ""
+            }
+            for i, size in enumerate(sizes)
+        ]
+
+        preview["to_apply"].append({
+            "dept": dept, "program": program.program_code, "year_level": row.year_level,
+            "semester": row.semester, "total_students": row.total_students,
+            "block_count": count, "blocks": new_block_rows
+        })
+        new_rows_by_dept.setdefault(dept, []).extend(new_block_rows)
+
+    if req.confirm:
+        for dept, new_block_rows in new_rows_by_dept.items():
+            replaced_keys = {
+                (r["program"], r["year_level"], r["semester"]) for r in new_block_rows
+            }
+            block_row = db.query(BlockData).filter_by(dept_code=dept).first()
+            existing_rows = list(block_row.data) if block_row else []
+            kept_rows = [
+                r for r in existing_rows
+                if (r.get("program"), int(r.get("year_level", 0) or 0), int(r.get("semester", 0) or 0))
+                not in replaced_keys
+            ]
+            _replace_block_rows(db, dept, kept_rows + new_block_rows)
+
+    return {
+        "confirmed": req.confirm,
+        "summary": {k: len(v) for k, v in preview.items()},
+        **preview
+    }
 
 
 @router.post("/mark_all_ready")

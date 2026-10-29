@@ -728,5 +728,19 @@
     "resolved_by": "ccms",
     "outcome": "applied",
     "timestamp": 1793173660.5802495
+  },
+  {
+    "block_code": "BSIT-WMA-3A",
+    "subject_code": "ITELE104",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Use Computer Programming Lab with Prof CENG01",
+      "faculty": "Prof CCMS6",
+      "room": "CENG-PhysicsLab2",
+      "time": "MW 18:00-19:30"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1793230120.2491684
   }
 ]

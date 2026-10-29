@@ -58,11 +58,6 @@ export default function Login() {
     }
   }
 
-  const fillPrototype = (user, pass) => {
-    setUsername(user)
-    setPassword(pass)
-  }
-
   return (
     <div className={`${isDarkMode ? 'dark' : ''} min-h-screen font-sans`}>
       <div className="min-h-screen bg-gradient-to-tr from-[#f9e0e0] via-[#f7d6d6] to-[#f4cccc] dark:bg-gradient-to-tr dark:from-[#110505] dark:via-[#1a0a0a] dark:to-[#220d0d] bg-grid-pattern transition-colors duration-300 relative flex flex-col md:flex-row">
@@ -155,22 +150,6 @@ export default function Login() {
                 {loading ? 'Signing in...' : 'Login'}
               </button>
             </form>
-          </div>
-
-          {/* Prototype Accounts */}
-          <div className="w-full max-w-md pl-1">
-            <h3 className="text-[10px] font-bold text-gray-700 dark:text-gray-400 uppercase tracking-widest mb-3">Accounts for prototype only</h3>
-            <div className="flex gap-3">
-              <button onClick={() => fillPrototype('ccms', 'ccms')} className="bg-[#a30000] hover:bg-[#8b0000] text-white text-[10px] font-bold uppercase px-8 py-2 rounded-md transition shadow-sm">
-                CCMS
-              </button>
-              <button onClick={() => fillPrototype('casced', 'casced')} className="bg-[#a30000] hover:bg-[#8b0000] text-white text-[10px] font-bold uppercase px-6 py-2 rounded-md transition shadow-sm">
-                CAS/CED
-              </button>
-              <button onClick={() => fillPrototype('admin', 'admin')} className="bg-[#a30000] hover:bg-[#8b0000] text-white text-[10px] font-bold uppercase px-8 py-2 rounded-md transition shadow-sm">
-                ADMIN
-              </button>
-            </div>
           </div>
 
         </div>
