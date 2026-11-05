@@ -1,6 +1,4 @@
-// Downloads an array of flat objects as a CSV file in the browser.
-// columns: [{ key, label }] controls column order/headers; cell values are
-// read via `row[key]`, with arrays joined by "; " so tag/spec lists stay readable.
+// Downloads rows as a CSV file. columns: [{ key, label }].
 export function exportToCsv(filename, columns, rows) {
   const escape = (val) => {
     if (val === null || val === undefined) return ''

@@ -7,20 +7,13 @@ class TimeRange:
     day: str
 
 
-# A slot's day code is a fixed meeting pattern (MW/TTH always meet both
-# constituent days); gap-checking needs the real weekday(s) it occupies,
-# mirroring the same expansion csp.py's availability check already uses.
+# Expands a compound day code (MW/TTH) to its real weekdays.
 COMPOUND_DAYS = {"MW": ["M", "W"], "TTH": ["T", "TH"], "F": ["F"], "SAT": ["SAT"], "SUN": ["SUN"]}
 
-# A gap this short or shorter (minutes) counts as a normal break, not idle
-# dead time worth steering away from.
+# Gaps up to this many minutes count as a normal break.
 GAP_GRACE_MINUTES = 30
 
-# A gap this long or longer (3 hours) is a real vacant stretch in a block's
-# day, not just an inconvenient wait between classes -- penalized far more
-# heavily than the linear scale below so the scheduler goes well out of its
-# way to avoid it, same soft-preference/heavy-penalty pattern as the
-# GE/Major day-cluster and faculty day-span rules.
+# Gaps this long or longer get a heavy extra penalty.
 GAP_SEVERE_MINUTES = 180
 GAP_SEVERE_PENALTY = 500
 
@@ -31,13 +24,7 @@ def _to_minutes(t):
 
 
 def _gap_penalty(time, block_assignments):
-    """
-    How much idle dead time this candidate slot would leave between it and
-    the block's nearest already-assigned class on the same real weekday.
-    0 if there's no class yet that day, or the gap is within the grace
-    window; escalates steadily beyond that so a multi-hour vacant gap
-    heavily outweighs the minor time-of-day penalties below.
-    """
+    """Penalty for idle time between this slot and the block's nearest same-day class."""
     if not block_assignments:
         return 0
 
@@ -48,7 +35,7 @@ def _gap_penalty(time, block_assignments):
     for a in block_assignments:
         a_days = set(COMPOUND_DAYS.get(a.time.day, [a.time.day]))
         if not cand_days & a_days:
-            continue  # different day — not relevant to same-day compactness
+            continue  # different day
 
         a_start, a_end = _to_minutes(a.time.start), _to_minutes(a.time.end)
         if a_end <= cand_start:
@@ -56,7 +43,7 @@ def _gap_penalty(time, block_assignments):
         elif cand_end <= a_start:
             gap = a_start - cand_end
         else:
-            continue  # overlapping — CSP already prevents this, ignore defensively
+            continue  # overlapping
 
         if min_gap is None or gap < min_gap:
             min_gap = gap

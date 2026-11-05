@@ -3,20 +3,10 @@ from core.models import to_tag_list
 
 DEBUG = False
 
-# NROTC/NSTP are a special case: mandated GE requirements taught as one
-# shared Saturday formation in the gym, not per-block individual classes --
-# many different blocks' sections are expected to occupy the same gym rooms
-# at the same time, so room/block double-booking is intentionally not
-# enforced for these four codes (see get_timeslots_for_subject() in
-# cnp_scheduler.py for the matching Saturday 7:30-12:00 time pin).
+# Shared Saturday gym formation codes -- exempt from room/block double-booking.
 ROTC_NSTP_CODES = {"NROTC1", "NROTC2", "NSTP1", "NSTP2"}
 
-# Physical Education activity subjects (GE PE01-04 family plus BSED's
-# practical PEH/court/pool/gym courses) are a second special case: they
-# must meet exactly once a week -- the full unit-derived duration in one
-# sitting, never split across two days like the MW/TTH compound patterns
-# -- and only on a weekday (never Saturday, unlike ROTC/NSTP). See
-# get_timeslots_for_subject() in cnp_scheduler.py.
+# PE activity codes -- meet once a week, weekdays only.
 PE_CODES = {
     "PE001", "PE002", "PE003", "PE003A", "PE004", "PE01", "PE02", "PE03", "PE04", "PE04A",
     "PE103", "PE104", "PE2",
@@ -48,14 +38,7 @@ _COMPOUND_DAYS = {
 
 
 def _avail_covers_slot(faculty_availability, slot):
-    # A class slot's day code is a fixed meeting pattern: MW always means
-    # "meets Monday AND Wednesday," TTH always means "meets Tuesday AND
-    # Thursday." Faculty availability is entered per individual day (M, T,
-    # W, TH, F, SAT, SUN), since one faculty member's free hours can
-    # genuinely differ day to day. To satisfy a compound slot, the faculty
-    # needs a matching window on EVERY individual day in that pattern — not
-    # a string match against the compound code itself, which single-day
-    # entries could never pass.
+    # Checks the faculty is free on every individual day a compound slot (e.g. MW) covers.
     required_days = _COMPOUND_DAYS.get(slot.day, [slot.day])
     s_start = _to_minutes(slot.start)
     s_end = _to_minutes(slot.end)
@@ -67,7 +50,7 @@ def _avail_covers_slot(faculty_availability, slot):
                 continue
             a_start = _to_minutes(avail.start)
             a_end = _to_minutes(avail.end)
-            # Allow ±30 min tolerance on start boundary, exact on end
+            # ±30 min tolerance on start, exact on end.
             if a_start <= s_start + 30 and a_end >= s_end:
                 covered = True
                 break
@@ -88,28 +71,14 @@ class CSP:
 
     @staticmethod
     def same_time(t1, t2):
-        # Day codes aren't always directly comparable: "MW" (Mon+Wed) and a
-        # solo "W" (the PE once-a-week rule can produce this) both cover
-        # Wednesday but compare unequal as strings, which let a block get
-        # double-booked with an MW class and a same-time Wednesday-only
-        # class without either double-booking check ever catching it.
-        # Expand both to their real calendar days first and check for any
-        # shared day, same as faculty availability matching already does.
+        # Expands both day codes to real calendar days before comparing (MW vs solo W must still collide).
         days1 = set(_COMPOUND_DAYS.get(t1.day, [t1.day]))
         days2 = set(_COMPOUND_DAYS.get(t2.day, [t2.day]))
         return bool(days1 & days2) and not (t1.end <= t2.start or t1.start >= t2.end)
 
     @staticmethod
     def validate_faculty(faculty, subject, time, state):
-        """
-        The faculty-dependent half of the old single validate() — specialization,
-        availability, overload, faculty double-booking. Kept as its own
-        function (not folded into a "only called from the scheduler's
-        faculty-last step" assumption) because backend/services/schedule_apply.py
-        calls this directly for a human-picked faculty name with no prior
-        bid()-style specialization gate — the specialization check here is
-        load-bearing for that path, not a redundant safety net.
-        """
+        """Checks specialization, availability, overload, and faculty double-booking."""
         SYSTEM_METRICS["csp_checks"] += 1
 
         f = faculty
@@ -117,14 +86,7 @@ class CSP:
         t = time
         faculty_sched = state["faculty"]
 
-        # 1. faculty specialization — only enforced when the SUBJECT actually
-        # requires one. Most subjects (general ed, core courses) have no
-        # specialization tag at all — that means "any qualified faculty is
-        # fine," not "impossible to satisfy." An empty requirement list must
-        # never be treated as a requirement of zero overlap.
-        # Secretary-assigned subjects (Faculty.assigned_subjects) bypass
-        # just this one check -- a deliberate human priority override --
-        # every other hard constraint below still applies in full.
+        # 1. specialization match, unless the subject has none required or faculty is pre-assigned to it.
         if s.code not in (f.assigned_subjects or []):
             subject_set = set(x.lower() for x in to_tag_list(s.specializations))
             if subject_set:
@@ -133,14 +95,7 @@ class CSP:
                     if DEBUG: print("FAIL: specialization")
                     return False, "faculty-subject mismatch"
 
-        # 2. faculty availability (range check) -- skipped for NROTC/NSTP,
-        # same reasoning as the double-booking bypasses below: the real
-        # faculty data in this system was entered as Monday-Friday teaching
-        # availability, which was never meant to describe a mandated
-        # Saturday ROTC/NSTP formation. Treated as a separate institutional
-        # commitment a qualified specialist is drafted for regardless of
-        # their declared weekday calendar, not a slot they need to have
-        # personally cleared.
+        # 2. availability (skipped for ROTC/NSTP -- not a normal weekday slot).
         if s.code not in ROTC_NSTP_CODES:
             if f.availability and not _avail_covers_slot(f.availability, t):
                 return False, "faculty unavailable"
@@ -150,13 +105,7 @@ class CSP:
             if DEBUG: print("FAIL: overload")
             return False, "overload"
 
-        # 4. faculty double booking (fast, indexed) -- skipped for
-        # NROTC/NSTP, same reasoning as the room/block bypass in
-        # validate_room_time(): one instructor is expected to be the
-        # instructor-of-record for many blocks joining the same shared
-        # Saturday formation at once, not one block per faculty. The
-        # overload check above still applies, so a faculty's max_load
-        # naturally caps how many blocks can join their section.
+        # 4. double booking (skipped for ROTC/NSTP -- one instructor covers many blocks at once).
         if s.code not in ROTC_NSTP_CODES:
             for a in faculty_sched.get(f.faculty_code, []):
                 if CSP.same_time(a.time, t):
@@ -167,12 +116,7 @@ class CSP:
 
     @staticmethod
     def validate_room_time(subject, room, block, time, state):
-        """
-        The faculty-independent half of the old single validate() — room
-        tag, room capacity, lab rule, room double-booking, block
-        double-booking. Usable to enumerate valid room/timeslot candidates
-        before any specific faculty is known.
-        """
+        """Checks room tag, capacity, lab rule, room/block double-booking."""
         SYSTEM_METRICS["csp_checks"] += 1
 
         s = subject
@@ -182,9 +126,7 @@ class CSP:
         room_sched = state["room"]
         block_sched = state["block"]
 
-        # 1. room must match subject tag — only enforced when the subject
-        # actually requires one (e.g. "lab"). A subject with no room_tags
-        # can be held in any suitable room.
+        # 1. room tag match, unless the subject requires none.
         subject_room_set = set(x.lower() for x in to_tag_list(s.room_tags))
         if subject_room_set:
             room_set = set(x.lower() for x in to_tag_list(r.room_tag))
@@ -198,24 +140,13 @@ class CSP:
             if DEBUG: print("FAIL: room capacity")
             return False, "room too small"
 
-        # 3. lab rule -- real data only ever uses "lecture"/"laboratory" as
-        # subject_type (confirmed against every dev_data subject sheet),
-        # never the bare string "lab", and real room tags are "lab_room"/
-        # "lecture_room", never bare "lab" either -- so the old
-        # `s.subject_type == "lab" and "lab" not in r.room_tag` check here
-        # was dead code on BOTH sides, it could never fire against real
-        # data. cnp_scheduler.py's own get_timeslots_for_subject already
-        # gets the subject_type side right (`subject_type in ("laboratory",
-        # "lab")`) -- match that here, and check the real "lab_room" tag
-        # through to_tag_list like every other tag check in this function.
+        # 3. lab subjects need a lab_room.
         if (s.subject_type or "").strip().lower() in ("laboratory", "lab") \
                 and "lab_room" not in set(x.lower() for x in to_tag_list(r.room_tag)):
             if DEBUG: print("FAIL: invalid lab room")
             return False, "invalid lab room"
 
-        # 4. room double booking (fast, indexed) -- skipped for NROTC/NSTP,
-        # which are expected to co-occur with other blocks' sections in the
-        # same gym at the same time (see ROTC_NSTP_CODES above).
+        # 4. room/block double booking (skipped for ROTC/NSTP -- shared gym formation).
         if s.code not in ROTC_NSTP_CODES:
             for a in room_sched.get(r.room_code, []):
                 if CSP.same_time(a.time, t):
@@ -228,30 +159,16 @@ class CSP:
                     if DEBUG: print("FAIL: block double booked")
                     return False, "block double booked"
 
-        # 6. room-side subject whitelist — a shared-use venue (e.g. a gym)
-        # can restrict itself to only certain subject codes, independent of
-        # whatever room_tags the subject itself requires. Empty means no
-        # restriction from this room's side.
+        # 6. room-side subject whitelist, if the room has one.
         if r.authorized_subjects and s.code not in r.authorized_subjects:
             if DEBUG: print("FAIL: subject not authorized for room")
             return False, "subject not authorized for room"
-
-        # if not check_room_access(s, r):
-        #     return False, "cross-department blocked"
 
         return True, "valid"
 
     @staticmethod
     def validate(assign, state, context=None):
-        """
-        Full single-Assignment check — unchanged external behavior, still
-        used by backend/services/schedule_apply.py's manual-override/AI-accept
-        flow, which validates a fully-specified (faculty, room, time) pick
-        all at once. Calls validate_faculty() first so specialization stays
-        the first-checked constraint, matching this function's original
-        check order for the case that matters: a pick that's wrong on more
-        than one axis still reports the same first failure reason as before.
-        """
+        """Validates a fully-specified (faculty, room, time) assignment."""
         f = assign.faculty
         s = assign.subject
         r = assign.room

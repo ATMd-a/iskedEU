@@ -1,11 +1,4 @@
-// Formats a backend error response into one readable line. FastAPI sends
-// two different shapes depending on what rejected the request: a plain
-// string `detail` from an HTTPException (e.g. "Block already exists"), or
-// an ARRAY of per-field objects from Pydantic validation (a 422, e.g.
-// `[{"loc": ["body", "students"], "msg": "Input should be greater than 0"}]`).
-// Showing the array shape directly in an alert/toast renders as unreadable
-// raw JSON -- this picks out the field name and message from each entry
-// instead.
+// Formats a backend error response (string detail, or Pydantic's per-field array) into one readable line.
 export function getErrorMessage(err, fallback = 'Something went wrong.') {
   const detail = err?.response?.data?.detail
   if (!detail) return fallback

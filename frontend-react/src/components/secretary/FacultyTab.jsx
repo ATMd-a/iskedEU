@@ -15,11 +15,7 @@ export default function FacultyTab({ dept }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
-  // The Edit modal itself is the Schedule tab's shared EditFacultyModal
-  // (same component used in SchedulerFlow.jsx) -- it reads straight off
-  // the raw faculty record, so no separate editFormData transform is
-  // needed here, just which record is being edited.
-  const [editingFaculty, setEditingFaculty] = useState(null)
+  const [editingFaculty, setEditingFaculty] = useState(null)  // shared EditFacultyModal reads the raw record directly
   const fileInputRef = useRef(null)
 
   // Pagination
@@ -164,27 +160,27 @@ export default function FacultyTab({ dept }) {
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your faculty here.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
-          <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
+          <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-maroon-800 dark:text-maroon-400 border border-maroon-800 dark:border-maroon-500 rounded-lg hover:bg-maroon-50 dark:hover:bg-maroon-900/30 transition shadow-sm">
             <Download className="w-4 h-4" />
             Export
           </button>
           <button 
             onClick={handleDeleteAll}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-maroon-800 dark:text-maroon-400 border border-maroon-800 dark:border-maroon-500 rounded-lg hover:bg-maroon-50 dark:hover:bg-maroon-900/30 transition shadow-sm"
           >
             <Trash2 className="w-4 h-4" />
             Clear Data
           </button>
           <button 
             onClick={() => setShowImportModal(true)}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-maroon-800 dark:text-maroon-400 border border-maroon-800 dark:border-maroon-500 rounded-lg hover:bg-maroon-50 dark:hover:bg-maroon-900/30 transition shadow-sm"
           >
             <Upload className="w-4 h-4" />
             Import Excel
           </button>
           <button 
             onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-maroon-light dark:bg-maroon-700 rounded-lg hover:bg-maroon-light-hover dark:hover:bg-maroon-600 transition shadow-sm"
           >
             <Plus className="w-4 h-4" />
             Add Faculty
@@ -204,7 +200,7 @@ export default function FacultyTab({ dept }) {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search Faculty..." 
-              className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
+              className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
             />
           </div>
         </div>
@@ -273,7 +269,7 @@ export default function FacultyTab({ dept }) {
                       <button onClick={() => openEditModal(d)} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition">
                         <Pencil className="w-4 h-4" />
                       </button>
-                      <button onClick={() => handleDeleteFaculty(d)} className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition">
+                      <button onClick={() => handleDeleteFaculty(d)} className="text-gray-400 hover:text-maroon-600 dark:hover:text-maroon-400 transition">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
@@ -302,7 +298,7 @@ export default function FacultyTab({ dept }) {
             <button 
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
               disabled={currentPage >= totalPages || filteredFaculty.length === 0}
-              className="bg-red-800 dark:bg-red-700 hover:bg-red-900 dark:hover:bg-red-600 text-white text-xs font-medium px-4 py-2 rounded-lg transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-maroon-light dark:bg-maroon-700 hover:bg-maroon-light-hover dark:hover:bg-maroon-600 text-white text-xs font-medium px-4 py-2 rounded-lg transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Next
             </button>
@@ -331,7 +327,7 @@ export default function FacultyTab({ dept }) {
                   accept=".xlsx, .xls"
                   ref={fileInputRef}
                   onChange={handleImportExcel}
-                  className="w-full text-sm text-gray-500 dark:text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-red-50 file:text-red-700 hover:file:bg-red-100 dark:file:bg-red-900/30 dark:file:text-red-400 dark:hover:file:bg-red-900/50"
+                  className="w-full text-sm text-gray-500 dark:text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-maroon-50 file:text-maroon-700 hover:file:bg-maroon-100 dark:file:bg-maroon-900/30 dark:file:text-maroon-400 dark:hover:file:bg-maroon-900/50"
                 />
               </div>
             </div>

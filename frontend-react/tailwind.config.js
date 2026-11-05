@@ -16,6 +16,12 @@ export default {
           700: '#5a0000',
           800: '#4a0000',
           900: '#3b0000',
+          950: '#210000',
+          // Login screen's button color — the one maroon used for every solid
+          // brand fill (buttons, active tabs, badges) in LIGHT mode. Dark mode
+          // keeps the numbered shades above; this is light-mode only.
+          light: '#a30000',
+          'light-hover': '#8b0000',
         }
       }
     }

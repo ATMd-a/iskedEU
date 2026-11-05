@@ -1,9 +1,6 @@
-import csv
-import json
 from core.models import Faculty, Subject, Room, TimeRange, Block, Curriculum
 from data.faculty_rules import apply_type_rules, min_load_for
 #from services.llm_service import classify_subject
-from services.enrichment_service import enrich_subject
 import openpyxl
 
 def load_subjects_from_excel(file_path):
@@ -37,131 +34,6 @@ def load_subjects_from_excel(file_path):
         ))
 
     return subjects
-
-# def load_faculty(path="data/faculty.csv"):
-#     faculty = []
-#     with open(path, newline="") as f:
-#         reader = csv.DictReader(f)
-#         for row in reader:
-
-#             specializations = row["specializations"].split(",")
-
-#             availability = []
-#             for slot in row["availability"].split("|"):
-#                 day, time_range = slot.split(":", 1)
-#                 start, end = time_range.split("-")
-#                 availability.append(TimeRange(day=day, start=start, end=end))
-
-#             faculty.append(Faculty(
-#                 faculty_code=row["faculty_code"],   # ✅ NEW
-#                 name=row["name"],
-#                 dept_code=row["dept_code"],         # ✅ NEW
-#                 specialization=specializations,
-#                 max_load=int(row["max_load"]),
-#                 current_load=int(row["current_load"]),
-#                 availability=availability,
-#                 type=row["type"]                    # ✅ NEW
-#             ))
-
-#     return faculty
-
-
-# def load_subjects(path="data/subjects2.csv"):
-#     subjects = []
-
-#     with open(path, newline="") as f:
-#         reader = csv.DictReader(f)
-
-#         for row in reader:
-
-#             subjects.append(Subject(
-#                 code=row["code"],
-#                 name=row["name"],
-#                 specializations=[s.strip().lower() for s in row["specializations"].split("|") if s.strip()],
-#                 room_tags=[t.strip().lower() for t in row["room_tags"].split(",") if t.strip()],
-#                 units=int(row["units"]),
-#                 priority=row["priority"],
-#                 allow_cross_dept=bool(int(row["allow_cross_dept"])),
-#                 subject_type=row["subject_type"],
-#                 year=int(row.get("year", 0) or 0),   # NEW, defaults to 0 if missing
-#                 sem=int(row.get("sem", 0) or 0)       # NEW, defaults to 0 if missing
-#             ))
-
-#     return subjects
-
-# def load_rooms(path="data/rooms.csv"):
-#     rooms = []
-
-#     with open(path, newline="") as f:
-#         reader = csv.DictReader(f)
-
-#         for row in reader:
-
-#             rooms.append(Room(
-#                 room_code=row["room_code"],
-#                 name=row["name"],
-#                 dept_code=row["dept_code"],
-#                 building=row["building"],
-#                 capacity=int(row["capacity"]),
-#                 room_tag=[t.strip().lower() for t in row["room_tags"].split(",")],
-#             ))
-
-#     return rooms
-
-
-# def load_curricula(path="data/curriculum.csv"):
-#     raw = {}
-
-#     with open(path, newline="") as f:
-#         reader = csv.DictReader(f)
-#         for row in reader:
-#             code = row["curriculum_code"]
-
-#             key = (code, row["semester"])  # ✅ separate per semester
-
-#             if key not in raw:
-#                 raw[key] = {
-#                     "curriculum_code": code,
-#                     "dept_code": row["dept_code"],
-#                     "year_level": int(row["year_level"]),
-#                     "semester": int(row["semester"]),  # ✅ KEEP
-#                     "subject_codes": []
-#                 }
-
-#             # raw[key]["subject_codes"].append(row["subject_code"])
-#             codes = [c.strip() for c in row["subject_code"].split(",") if c.strip()]
-#             raw[key]["subject_codes"].extend(codes)
-
-#     curricula = []
-#     for data in raw.values():
-#         curricula.append(Curriculum(
-#             curriculum_code=data["curriculum_code"],
-#             dept_code=data["dept_code"],
-#             year_level=data["year_level"],
-#             semester=data["semester"],
-#             subject_codes=data["subject_codes"]
-#         ))
-
-#     return curricula
-
-
-# def load_blocks(path="data/blocks.csv"):
-#     blocks = []
-#     with open(path, newline="") as f:
-#         reader = csv.DictReader(f)
-#         for row in reader:
-#             blocks.append(Block(
-#                 block_code=row["block_code"],
-#                 dept_code=row["dept_code"], 
-#                 program=row["program"],       # ✅ NEW
-#                 year_level=int(row["year_level"]),
-#                 curriculum_code=row["curriculum_code"],
-#                 students=int(row["students"])
-#             ))
-
-#     return blocks
-
-
 
 
 def load_subjects_from_excel(file_path):
@@ -198,12 +70,7 @@ def load_subjects_from_excel(file_path):
             units = int(data.get("units") or 0)
             year = int(data.get("year") or 0)
             sem = int(data.get("sem") or 0)
-            # A blank/zero units, year, or sem cell doesn't just mean "this
-            # row is incomplete" — units<=0 silently becomes a fabricated
-            # 3-hour slot (see cnp_scheduler.py's _subject_requires_scheduling),
-            # and an invalid year/sem makes the subject land in a curriculum
-            # bucket no real block will ever reference, so it just vanishes
-            # with no error anywhere. Loud and skipped, not silently kept.
+            # skip invalid rows loudly instead of silently
             if units <= 0 or year <= 0 or sem not in (1, 2, 3):
                 print(f"[load_subjects_from_excel] SKIPPED '{sheet_name}' subject "
                       f"'{data.get('code')}': units={units}, year={year}, sem={sem} "
@@ -231,15 +98,7 @@ def load_subjects_from_excel(file_path):
 
 
 def _normalize_end_time(start_str: str, end_str: str) -> str:
-    """
-    Faculty availability is often written by hand with a 12-hour-style end
-    time and no AM/PM marker, e.g. "07:30-3:00" meaning 7:30 AM to 3:00 PM.
-    Read literally as 24-hour time, "3:00" is 3:00 AM — before the start
-    time — which makes the window invalid and fails every class-slot check
-    for that day. If the end hour would put the window before its own
-    start, and the hour is a plausible bare-PM value (1-7), reinterpret it
-    as PM instead of rejecting or silently breaking every match downstream.
-    """
+    """Reinterprets an ambiguous bare-hour end time (e.g. "3:00") as PM when it would otherwise precede the start."""
     try:
         sh, sm = map(int, start_str.split(":"))
         eh, em = map(int, end_str.split(":"))
@@ -280,9 +139,6 @@ def load_faculty_from_excel(file_path):
         )
         min_required = min_load_for(norm_type)
         if max_load < min_required:
-            # max_load is no longer type-driven -- every type's sheet value
-            # is used as-is -- but Full-time/Part-time still have a real
-            # minimum unit load (18/12), not just a scheduling convenience.
             print(f"[load_faculty_from_excel] SKIPPED faculty '{data.get('faculty_code')}': "
                   f"max_load is {max_load} for type '{norm_type}', must be at least {min_required}.")
             continue
@@ -322,20 +178,13 @@ def load_rooms_from_excel(file_path):
         cross_raw = data.get("cross_dept_allowed")
         cross_dept_allowed = str(cross_raw).strip() in ("1", "True", "true", "TRUE", "1.0")
 
-        # Default available — a blank/missing column shouldn't silently
-        # exclude every existing room from scheduling.
+        # default to available if the column is blank
         avail_raw = data.get("is_available")
         is_available = True if avail_raw is None or str(avail_raw).strip() == "" else \
             str(avail_raw).strip() in ("1", "True", "true", "TRUE", "1.0", "Yes", "yes", "YES")
 
         capacity = int(data.get("capacity") or 0)
         if capacity <= 0:
-            # A blank/zero capacity cell would otherwise silently pass
-            # CSP.validate_room_time's `capacity < students` check for
-            # NOTHING (no real block has students<=0 anymore), making this
-            # room permanently unusable with no error raised anywhere --
-            # skip it and say so loudly instead, same as every other
-            # loader.py row this file already rejects with a print.
             print(f"[load_rooms_from_excel] SKIPPED room '{data.get('room_code')}': "
                   f"capacity is {capacity}, must be greater than 0.")
             continue
@@ -353,11 +202,3 @@ def load_rooms_from_excel(file_path):
         ))
 
     return rooms
-
-
-# Module-level exports — same pattern as synthetic.py
-# faculty = load_faculty()
-# subjects = load_subjects()
-# rooms = load_rooms()
-# curricula = load_curricula()
-# blocks = load_blocks()

@@ -5,10 +5,6 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# FOR AI CLASSIFICATION AND ENRICHMENT
-#client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
-
-# For Deterministic way, testing
 client = None
 
 def get_client():
@@ -17,9 +13,6 @@ def get_client():
         client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
     return client
 
-# -------------------------
-# LLM USAGE TRACKING
-# -------------------------
 LLM_USAGE = {
     "calls": 0,
     "prompt_tokens": 0,
@@ -36,18 +29,12 @@ OUTPUT_COST_PER_1K = 0.00060
 LLM_CACHE = {}
 
 
-# -------------------------
-# COST ESTIMATION
-# -------------------------
 def estimate_cost(prompt_tokens: int, completion_tokens: int):
     input_cost = (prompt_tokens / 1000) * INPUT_COST_PER_1K
     output_cost = (completion_tokens / 1000) * OUTPUT_COST_PER_1K
     return input_cost + output_cost
 
 
-# -------------------------
-# STATS ENDPOINT SUPPORT
-# -------------------------
 def get_llm_stats():
     return {
         "usage": LLM_USAGE,
@@ -55,14 +42,10 @@ def get_llm_stats():
     }
 
 
-# -------------------------
-# MAIN CLASSIFICATION
-# -------------------------
 def classify_subject(name: str):
 
     global LLM_USAGE
 
-    # optional cache (saves money)
     if name in LLM_CACHE:
         return LLM_CACHE[name]
 
@@ -84,9 +67,6 @@ def classify_subject(name: str):
         temperature=0
     )
 
-    # -------------------------
-    # TRACK USAGE
-    # -------------------------
     if response.usage:
         LLM_USAGE["calls"] += 1
         LLM_USAGE["prompt_tokens"] += response.usage.prompt_tokens
@@ -100,13 +80,9 @@ def classify_subject(name: str):
 
         LLM_USAGE["estimated_cost"] += cost
 
-    # -------------------------
-    # PARSE RESPONSE
-    # -------------------------
     text = response.choices[0].message.content
     result = json.loads(text)
 
-    # cache it
     LLM_CACHE[name] = result
 
     return result

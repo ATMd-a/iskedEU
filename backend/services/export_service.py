@@ -144,20 +144,8 @@ def generate_export_zip(run_id, db):
     return zip_buffer
 
 
-# ---------------------------------------------------------------------------
-# Wall posters — printable, landscape, laid out as an actual weekly
-# timetable grid (days across, timeslots down the side) rather than a flat
-# list, so a printed poster reads the same way the Schedule Report's
-# on-screen grid does. Two shapes:
-#   - Single-target: one block or one room, one landscape page, normal
-#     printer paper.
-#   - "All": the same grid repeated once per block/room, one page each
-#     (unchanged behavior from before, just now a grid instead of a list).
-#   - Overall: the WHOLE department's timetable, every block/room/faculty
-#     at once — too dense for one page, so it's tiled across 4 landscape
-#     pages in a 2x2 layout meant to be printed and taped together into one
-#     big wall board.
-# ---------------------------------------------------------------------------
+# Wall posters — printable landscape weekly timetable grids. Single-target (one block/room),
+# "All" (one page per block/room), or Overall (whole department, tiled across 4 pages).
 
 _POSTER_DAY_EXPAND = {
     "MW": ["Monday", "Wednesday"],
@@ -168,12 +156,7 @@ _POSTER_DAY_EXPAND = {
 }
 _POSTER_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
-# The system's own standard timeslot grid (see ConflictsTab.jsx's
-# MANUAL_TIMESLOTS / core/cnp_scheduler.py's generate_timeslots_for_day) —
-# every real class's start time falls inside exactly one of these windows,
-# even though its own duration (derived from subject units) may be shorter
-# than the window. Posters bucket by window for a clean grid; the cell text
-# shows a class's own real start–end time, not the window's.
+# Standard timeslot windows posters bucket classes into for a clean grid.
 _POSTER_WINDOWS = [
     ("06:00", "07:30"), ("07:30", "09:00"), ("09:00", "10:30"), ("10:30", "12:00"),
     ("13:00", "14:30"), ("14:30", "16:00"), ("16:00", "18:00"), ("18:00", "20:00"),
@@ -198,10 +181,7 @@ def _window_index(time_start):
 
 
 def _expand_by_day(assignments, filter_attr=None, filter_value=None):
-    """
-    Optionally filters to one block/room, then expands each compound
-    meeting day (MW/TTH) into one (day, assignment) entry per real day.
-    """
+    """Optionally filters to one block/room, then expands each compound day (MW/TTH) into per-day entries."""
     out = []
     for a in assignments:
         if filter_attr and (getattr(a, filter_attr) or None) != filter_value:
@@ -212,12 +192,7 @@ def _expand_by_day(assignments, filter_attr=None, filter_value=None):
 
 
 def _build_grid(day_assignment_pairs):
-    """
-    { day: { window_index: [assignment, ...] } } — a list per cell (not a
-    single value) because the Overall poster can have several classes
-    running at the same day/window across different rooms/blocks; a
-    single-block or single-room poster will just always have 0 or 1.
-    """
+    """{ day: { window_index: [assignment, ...] } }"""
     grid = {}
     days_present = set()
     for day, a in day_assignment_pairs:
@@ -321,10 +296,7 @@ def _build_single_page_poster(title, subtitle, meta_line, grid, days, cell_fn):
 
 
 def generate_block_posters_pdf(assignments, dept_code, semester_label, generated_label, target_block=None):
-    """
-    target_block=None -> one landscape page per block (every block in
-    `assignments`). A specific block_code -> just that one page/PDF.
-    """
+    """target_block=None -> one landscape page per block; a code -> just that one."""
     meta_line = f"{semester_label}  ·  Generated {generated_label}"
     block_codes = [target_block] if target_block else sorted({a.block_code for a in assignments})
 
@@ -403,15 +375,7 @@ def generate_room_posters_pdf(assignments, dept_code, semester_label, generated_
     return buffer
 
 
-# ---------------------------------------------------------------------------
-# Overall Schedule poster — a different concept from the two above: not one
-# page per block/room, but the WHOLE department's timetable (every class,
-# every room, every block, at once) as a single giant board, split into a
-# 2x2 tile of landscape pages meant to be printed and taped together. Each
-# tile repeats the day header and time column of ITS OWN slice so it's
-# still readable as a standalone sheet before being taped up, plus a
-# corner label saying which sheet it is and which edge it tapes to.
-# ---------------------------------------------------------------------------
+# Overall Schedule poster: the whole department's timetable, tiled across 4 pages to tape together.
 
 _TILE_LAYOUT = [
     ("top-left", "tapes to the RIGHT edge of Sheet 2, and the BOTTOM edge of Sheet 3"),
@@ -432,21 +396,11 @@ def _overall_cell(entries):
 
 
 def generate_overall_schedule_poster(assignments, dept_code, semester_label, generated_label):
-    """
-    Returns a 4-page landscape PDF: the full department timetable (every
-    day, every standard timeslot, every simultaneous class) split into a
-    top-left / top-right / bottom-left / bottom-right quadrant, one per
-    page, meant to be printed and physically taped together into one big
-    wall board. Day columns split roughly in half for left/right, timeslot
-    rows split roughly in half for top/bottom.
-    """
+    """Returns a 4-page landscape PDF: the full department timetable split into 4 quadrants to tape together."""
     pairs = _expand_by_day(assignments)
     grid, days = _build_grid(pairs)
     if len(days) < 2:
-        # Still produce 4 pages (consistent shape for the frontend/caller)
-        # even if every class happens to land on one day — just split the
-        # single day's columns oddly rather than crashing on an empty half.
-        days = days + days  # harmless duplicate column header, real-world depts span 5-6 days
+        days = days + days  # always produce 4 pages, even for a single day
 
     mid_day = max(1, len(days) // 2)
     left_days, right_days = days[:mid_day], days[mid_day:]

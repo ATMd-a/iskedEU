@@ -3,10 +3,7 @@ import API from '../../api'
 import { Calendar } from 'lucide-react'
 import ScheduleReportView from './ScheduleReportView'
 
-// Secretary's Schedule Report tab — fetches this department's own runs and
-// hands the data to the shared ScheduleReportView. The admin side (Reports
-// > Schedule in AdminDashboard.jsx) renders the same ScheduleReportView
-// directly, fed from its own all-departments data plus a department filter.
+// Secretary's Schedule Report tab — fetches this dept's own runs for the shared ScheduleReportView.
 function ScheduleTab({ dept }) {
   const [runs, setRuns] = useState([])
   const [loading, setLoading] = useState(true)

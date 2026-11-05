@@ -23,9 +23,7 @@ export default function RoomTab({ dept }) {
   const [formData, setFormData] = useState(emptyRoomForm)
   const [editFormData, setEditFormData] = useState(emptyRoomForm)
 
-  // Real subject codes from this department's own uploaded curriculum, so
-  // typing into Authorized Subjects can suggest a real code instead of the
-  // secretary having to remember or re-type one exactly.
+  // real subject codes, so Authorized Subjects can suggest a consistent value
   const [subjectCodes, setSubjectCodes] = useState([])
   useEffect(() => {
     API.get(`/dept/${dept}/subjects`)
@@ -170,9 +168,7 @@ export default function RoomTab({ dept }) {
     })
   }
 
-  // Real room tags vary a lot beyond a simple Lab/Lecture split (gym, court,
-  // pool, chemistry_lab, etc.) — the filter options are built from whatever
-  // tags actually exist in this department's own room data.
+  // filter options built from whatever tags actually exist in this dept's room data
   const roomTagOptions = [...new Set(rooms.flatMap(r => r.room_tag || []))].sort()
 
   const filteredRooms = rooms.filter(r => {
@@ -213,27 +209,27 @@ export default function RoomTab({ dept }) {
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your rooms here.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
-          <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
+          <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-maroon-800 dark:text-maroon-400 border border-maroon-800 dark:border-maroon-500 rounded-lg hover:bg-maroon-50 dark:hover:bg-maroon-900/30 transition shadow-sm">
             <Download className="w-4 h-4" />
             Export
           </button>
           <button 
             onClick={handleDeleteAll}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-maroon-800 dark:text-maroon-400 border border-maroon-800 dark:border-maroon-500 rounded-lg hover:bg-maroon-50 dark:hover:bg-maroon-900/30 transition shadow-sm"
           >
             <Trash2 className="w-4 h-4" />
             Clear Data
           </button>
           <button 
             onClick={() => setShowImportModal(true)}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-maroon-800 dark:text-maroon-400 border border-maroon-800 dark:border-maroon-500 rounded-lg hover:bg-maroon-50 dark:hover:bg-maroon-900/30 transition shadow-sm"
           >
             <Upload className="w-4 h-4" />
             Import Excel
           </button>
           <button 
             onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-maroon-light dark:bg-maroon-700 rounded-lg hover:bg-maroon-light-hover dark:hover:bg-maroon-600 transition shadow-sm"
           >
             <Plus className="w-4 h-4" />
             Add Room
@@ -253,14 +249,14 @@ export default function RoomTab({ dept }) {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search Rooms..." 
-              className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
+              className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
             />
           </div>
           
           <select
             value={laboratoryFilter}
             onChange={e => setLaboratoryFilter(e.target.value)}
-            className="px-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white min-w-[150px] transition-colors"
+            className="px-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white min-w-[150px] transition-colors"
           >
             <option value="">All Room Types</option>
             {roomTagOptions.map(tag => <option key={tag} value={tag}>{tag}</option>)}
@@ -305,7 +301,7 @@ export default function RoomTab({ dept }) {
                       <button onClick={() => openEditModal(d)} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition">
                         <Pencil className="w-4 h-4" />
                       </button>
-                      <button onClick={() => handleDeleteRoom(d)} className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition">
+                      <button onClick={() => handleDeleteRoom(d)} className="text-gray-400 hover:text-maroon-600 dark:hover:text-maroon-400 transition">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
@@ -334,7 +330,7 @@ export default function RoomTab({ dept }) {
             <button 
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
               disabled={currentPage >= totalPages || filteredRooms.length === 0}
-              className="bg-red-800 dark:bg-red-700 hover:bg-red-900 dark:hover:bg-red-600 text-white text-xs font-medium px-4 py-2 rounded-lg transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-maroon-light dark:bg-maroon-700 hover:bg-maroon-light-hover dark:hover:bg-maroon-600 text-white text-xs font-medium px-4 py-2 rounded-lg transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Next
             </button>
@@ -348,15 +344,15 @@ export default function RoomTab({ dept }) {
           <div className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden">
             <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-[#333]">
               <h2 className="text-xl font-bold text-gray-900 dark:text-white">Import Rooms Excel</h2>
-              <button onClick={() => setShowImportModal(false)} className="px-5 py-2 border border-red-200 text-maroon-800 dark:border-red-900 dark:text-red-400 rounded-lg font-bold hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors text-sm">Close</button>
+              <button onClick={() => setShowImportModal(false)} className="px-5 py-2 border border-maroon-200 text-maroon-800 dark:border-maroon-900 dark:text-maroon-400 rounded-lg font-bold hover:bg-maroon-50 dark:hover:bg-maroon-900/20 transition-colors text-sm">Close</button>
             </div>
             <div className="p-6">
-              <div className="border-2 border-dashed border-red-300 dark:border-red-900/50 rounded-2xl p-10 flex flex-col items-center bg-red-50/50 dark:bg-red-900/5 mb-6">
+              <div className="border-2 border-dashed border-maroon-300 dark:border-maroon-900/50 rounded-2xl p-10 flex flex-col items-center bg-maroon-50/50 dark:bg-maroon-900/5 mb-6">
                 <UploadCloud className="w-10 h-10 text-maroon-800 mb-3" />
                 <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1">Click to Upload</h3>
                 <p className="text-sm text-gray-500 mb-4">Excel file (.xlsx)</p>
                 <input type="file" accept=".xlsx, .xls" className="hidden" ref={fileInputRef} onChange={handleImportExcel} />
-                <button onClick={() => fileInputRef.current?.click()} className="bg-maroon-800 hover:bg-maroon-900 text-white px-6 py-2.5 rounded-lg font-bold shadow-sm transition">
+                <button onClick={() => fileInputRef.current?.click()} className="bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 text-white px-6 py-2.5 rounded-lg font-bold shadow-sm transition">
                   Browse Files
                 </button>
               </div>
@@ -423,17 +419,17 @@ export default function RoomTab({ dept }) {
                   <input type="text" list="room-subject-codes" value={formData.authorized_subjects} onChange={e => setFormData({ ...formData, authorized_subjects: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. NROTC1, NSTP1" />
                 </div>
                 <div className="flex items-center gap-2">
-                  <input type="checkbox" id="cross_dept_allowed" checked={formData.cross_dept_allowed} onChange={e => setFormData({ ...formData, cross_dept_allowed: e.target.checked })} className="w-4 h-4 accent-red-700" />
+                  <input type="checkbox" id="cross_dept_allowed" checked={formData.cross_dept_allowed} onChange={e => setFormData({ ...formData, cross_dept_allowed: e.target.checked })} className="w-4 h-4 accent-maroon-700" />
                   <label htmlFor="cross_dept_allowed" className="text-sm text-gray-700 dark:text-gray-300">Cross-dept allowed</label>
                 </div>
                 <div className="flex items-center gap-2">
-                  <input type="checkbox" id="is_available" checked={formData.is_available} onChange={e => setFormData({ ...formData, is_available: e.target.checked })} className="w-4 h-4 accent-red-700" />
+                  <input type="checkbox" id="is_available" checked={formData.is_available} onChange={e => setFormData({ ...formData, is_available: e.target.checked })} className="w-4 h-4 accent-maroon-700" />
                   <label htmlFor="is_available" className="text-sm text-gray-700 dark:text-gray-300">Available</label>
                 </div>
               </div>
               <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-[#333]">
                 <button type="button" onClick={() => { setShowAddModal(false); setFormData(emptyRoomForm) }} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#222] rounded-lg transition">Cancel</button>
-                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm">Save Room</button>
+                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-maroon-light dark:bg-maroon-700 rounded-lg hover:bg-maroon-light-hover dark:hover:bg-maroon-600 transition shadow-sm">Save Room</button>
               </div>
             </form>
           </div>
@@ -475,17 +471,17 @@ export default function RoomTab({ dept }) {
                   <input type="text" list="room-subject-codes" value={editFormData.authorized_subjects} onChange={e => setEditFormData({ ...editFormData, authorized_subjects: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. NROTC1, NSTP1" />
                 </div>
                 <div className="flex items-center gap-2">
-                  <input type="checkbox" id="edit_cross_dept_allowed" checked={editFormData.cross_dept_allowed} onChange={e => setEditFormData({ ...editFormData, cross_dept_allowed: e.target.checked })} className="w-4 h-4 accent-red-700" />
+                  <input type="checkbox" id="edit_cross_dept_allowed" checked={editFormData.cross_dept_allowed} onChange={e => setEditFormData({ ...editFormData, cross_dept_allowed: e.target.checked })} className="w-4 h-4 accent-maroon-700" />
                   <label htmlFor="edit_cross_dept_allowed" className="text-sm text-gray-700 dark:text-gray-300">Cross-dept allowed</label>
                 </div>
                 <div className="flex items-center gap-2">
-                  <input type="checkbox" id="edit_is_available" checked={editFormData.is_available} onChange={e => setEditFormData({ ...editFormData, is_available: e.target.checked })} className="w-4 h-4 accent-red-700" />
+                  <input type="checkbox" id="edit_is_available" checked={editFormData.is_available} onChange={e => setEditFormData({ ...editFormData, is_available: e.target.checked })} className="w-4 h-4 accent-maroon-700" />
                   <label htmlFor="edit_is_available" className="text-sm text-gray-700 dark:text-gray-300">Available</label>
                 </div>
               </div>
               <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-[#333]">
                 <button type="button" onClick={() => { setShowEditModal(false); setEditingRoom(null) }} className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#222] rounded-lg transition">Cancel</button>
-                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm">Save Changes</button>
+                <button type="submit" className="px-4 py-2 text-sm font-medium text-white bg-maroon-light dark:bg-maroon-700 rounded-lg hover:bg-maroon-light-hover dark:hover:bg-maroon-600 transition shadow-sm">Save Changes</button>
               </div>
             </form>
           </div>

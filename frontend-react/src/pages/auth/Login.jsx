@@ -108,8 +108,8 @@ export default function Login() {
         {/* Right Section: Login Form */}
         <div className="w-full md:w-[45%] p-8 md:pr-24 md:pl-12 flex flex-col justify-center">
           
-          <div className="w-full max-w-md bg-[#fafafa] dark:bg-[#1a1a1a] rounded-xl shadow-2xl border border-gray-300 dark:border-gray-700 mb-8 overflow-hidden transition-colors duration-300">
-            <div className="px-8 py-5 border-b border-gray-300 dark:border-gray-700">
+          <div className="w-full max-w-md bg-[#fafafa] dark:bg-[#1a1a1a] rounded-xl shadow-2xl border border-gray-300 dark:border-[#333] mb-8 overflow-hidden transition-colors duration-300">
+            <div className="px-8 py-5 border-b border-gray-300 dark:border-[#333]">
               <h2 className="text-gray-800 dark:text-gray-200 text-sm font-medium">Log in to your department account</h2>
             </div>
             
@@ -120,7 +120,7 @@ export default function Login() {
                   type="text"
                   value={username}
                   onChange={e => setUsername(e.target.value)}
-                  className="w-full px-4 py-2.5 bg-white dark:bg-[#111] border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-1 focus:ring-red-700 dark:text-white transition-colors text-sm"
+                  className="w-full px-4 py-2.5 bg-white dark:bg-[#111] border border-gray-300 dark:border-[#333] rounded-md focus:outline-none focus:ring-1 focus:ring-maroon-700 dark:text-white transition-colors text-sm"
                   required
                 />
               </div>
@@ -131,13 +131,13 @@ export default function Login() {
                   type="password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 bg-white dark:bg-[#111] border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-1 focus:ring-red-700 dark:text-white transition-colors text-sm"
+                  className="w-full px-4 py-2.5 bg-white dark:bg-[#111] border border-gray-300 dark:border-[#333] rounded-md focus:outline-none focus:ring-1 focus:ring-maroon-700 dark:text-white transition-colors text-sm"
                   required
                 />
               </div>
 
               {error && (
-                <div className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 rounded-md px-4 py-2 text-sm">
+                <div className="bg-maroon-50 dark:bg-maroon-900/30 border border-maroon-200 dark:border-maroon-800 text-maroon-700 dark:text-maroon-400 rounded-md px-4 py-2 text-sm">
                   {error}
                 </div>
               )}
@@ -145,7 +145,7 @@ export default function Login() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-[#a30000] hover:bg-[#8b0000] disabled:opacity-50 text-white font-medium py-2.5 rounded-md transition text-sm mt-4"
+                className="w-full bg-maroon-light hover:bg-maroon-light-hover disabled:opacity-50 text-white font-medium py-2.5 rounded-md transition text-sm mt-4"
               >
                 {loading ? 'Signing in...' : 'Login'}
               </button>

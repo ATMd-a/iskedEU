@@ -11,13 +11,7 @@ class ReflectionAgent:
     """
 
     def review(self, assignments, conflicts, metrics, faculty_by_dept=None):
-        # Deterministic, not left to the LLM (which is non-deterministic and
-        # falls back on failure) -- a real institutional rule: a Full-time
-        # faculty member isn't genuinely full-time under 18 units. Computed
-        # from the full roster (not just `assignments`) specifically so a
-        # Full-time faculty member with ZERO assignments this run -- the
-        # worst case -- still gets caught, not just ones who got at least
-        # one subject.
+        # flags Full-time faculty under the 18-unit minimum, computed from the full roster
         underloaded_flags = []
         for dept, faculty_list in (faculty_by_dept or {}).items():
             under = [f for f in faculty_list if f.type == "Full-time" and f.current_load < 18]

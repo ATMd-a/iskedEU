@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, Boolean, DateTime, ForeignKey, Text, JSON, UniqueConstraint
+from sqlalchemy import Column, String, Integer, Boolean, DateTime, ForeignKey, JSON, UniqueConstraint
 from sqlalchemy.sql import func
 from database import Base
 
@@ -79,17 +79,7 @@ class ScheduleRun(Base):
 
 
 class ScheduleRunLock(Base):
-    """
-    Single-row table (id is always 1) marking whether a schedule run is
-    actively being generated/refined right now. Set at the start of
-    run_schedule/run_second_pass, cleared in a `finally` so a crash never
-    leaves it stuck locked. reset/schedule_data and reset/all check this
-    before deleting anything -- without it, a reset landing mid-run
-    deletes the very ScheduleRun/ScheduleAssignment/ScheduleConflict rows
-    that run is still building, and its deferred background insights task
-    (BackgroundTasks, see admin_router.py) then operates on a run_id that
-    no longer exists.
-    """
+    """Single-row table marking whether a schedule run is actively being generated/refined right now."""
     __tablename__ = "schedule_run_lock"
 
     id = Column(Integer, primary_key=True)
@@ -107,35 +97,16 @@ class ScheduleAssignment(Base):
     block_code = Column(String)
     subject_code = Column(String)
     faculty_name = Column(String)
-    # Kept alongside faculty_name (not a replacement) — exports and the
-    # Schedule Report display show the faculty's name, but
-    # services/schedule_apply.py's build_state_from_run() needs the code:
-    # CSP.validate_faculty()'s double-booking check is keyed by
-    # faculty_code (matching how the live scheduler itself indexes
-    # state["faculty"]), so a state rebuilt from persisted rows has to use
-    # the same key or every double-booking check against it silently
-    # passes no matter what.
-    faculty_code = Column(String, nullable=True)
+    faculty_code = Column(String, nullable=True)  # keyed lookups (double-booking checks) use the code, not the name
     room_name = Column(String)
-    # Kept alongside room_name (not a replacement) — exports and the
-    # Conflicts tab's manual room-assignment flow look rooms up by name,
-    # but the Schedule Report display shows the shorter code instead.
-    # Also the key build_state_from_run() must use for state["room"], for
-    # the same reason as faculty_code above.
-    room_code = Column(String, nullable=True)
+    room_code = Column(String, nullable=True)  # same reasoning as faculty_code
     time_day = Column(String)
     time_start = Column(String)
     time_end = Column(String)
     is_ge = Column(Boolean, default=False)
     faculty_dept_code = Column(String, nullable=True)
-    # Set to the OTHER block's code on both rows of a GE parent/child merge
-    # (one shared class covering two linked blocks); null for every normal,
-    # unlinked, or Major-split assignment.
-    merged_block_code = Column(String, nullable=True)
-    # Captured at generation time (from Subject.subject_type) so the
-    # Schedule Report can color-code Laboratory/Lecture/GE without having to
-    # re-look up each subject after the fact.
-    subject_type = Column(String, nullable=True)
+    merged_block_code = Column(String, nullable=True)  # the other block's code, for a GE parent/child merge
+    subject_type = Column(String, nullable=True)  # for Schedule Report color-coding
 
 
 class ScheduleConflict(Base):
@@ -147,13 +118,10 @@ class ScheduleConflict(Base):
     block_code = Column(String, nullable=True)
     subject_code = Column(String, nullable=True)
     reason = Column(String)
-    resolutions = Column(JSON, nullable=True)   # NEW
-    details = Column(JSON, nullable=True)        # NEW
+    resolutions = Column(JSON, nullable=True)
+    details = Column(JSON, nullable=True)
     is_ge = Column(Boolean, default=False)
     resolved = Column(Boolean, default=False)
-    resolved_faculty = Column(String, nullable=True)
-    resolved_room = Column(String, nullable=True)
-    resolved_time = Column(String, nullable=True)
 
 class DeptPattern(Base):
     __tablename__ = "dept_patterns"
@@ -161,7 +129,6 @@ class DeptPattern(Base):
     id = Column(Integer, primary_key=True)
     dept_code = Column(String, unique=True, nullable=False)
     pattern = Column(String, default="standard")  # "standard" or "lecture_lab_split"
-    is_ge_provider = Column(Boolean, default=False)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
 

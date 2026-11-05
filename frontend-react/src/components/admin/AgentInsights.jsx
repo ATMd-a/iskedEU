@@ -9,7 +9,7 @@ function ConfidenceBadge({ level }) {
   const colors = {
     high: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300',
     medium: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300',
-    low: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
+    low: 'bg-maroon-100 text-maroon-800 dark:bg-maroon-900/40 dark:text-maroon-300',
   }
   return (
     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ml-2 ${colors[level] || 'bg-gray-100 text-gray-600 dark:bg-[#333] dark:text-gray-300'}`}>
@@ -18,9 +18,7 @@ function ConfidenceBadge({ level }) {
   )
 }
 
-// Shown wherever an agent's result came from its deterministic fallback
-// (core/llm.py's Ollama/OpenAI/Anthropic chain all failed) instead of a
-// real LLM call, so this never gets mistaken for genuine AI reasoning.
+// Shown when an agent's result came from its deterministic fallback, not a real LLM call.
 function FallbackBadge() {
   return (
     <span
@@ -86,7 +84,7 @@ export default function AgentInsights({ data, onRefresh }) {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-bold text-maroon-700 dark:text-red-400 flex items-center gap-2">
+      <h2 className="text-lg font-bold text-maroon-700 dark:text-maroon-400 flex items-center gap-2">
         <Bot className="w-5 h-5" /> AI Agent Insights
       </h2>
 
@@ -123,7 +121,7 @@ export default function AgentInsights({ data, onRefresh }) {
             {reflection.flags?.length > 0 && (
               <ul className="mt-3 space-y-1.5">
                 {reflection.flags.map((f, i) => (
-                  <li key={i} className="text-sm text-red-700 dark:text-red-400 flex items-start gap-2">
+                  <li key={i} className="text-sm text-maroon-700 dark:text-maroon-400 flex items-start gap-2">
                     <Flag className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                     {f}
                   </li>
@@ -154,7 +152,7 @@ export default function AgentInsights({ data, onRefresh }) {
                 <button
                   onClick={handleSecondPass}
                   disabled={runningSecondPass}
-                  className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-maroon-700 dark:bg-red-700 rounded-lg hover:bg-maroon-800 dark:hover:bg-red-600 disabled:opacity-60 transition shadow-sm"
+                  className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-maroon-light dark:bg-maroon-700 rounded-lg hover:bg-maroon-light-hover dark:hover:bg-maroon-600 disabled:opacity-60 transition shadow-sm"
                 >
                   {runningSecondPass ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                   {runningSecondPass ? 'Running second pass...' : 'Run Second Pass'}
@@ -167,7 +165,7 @@ export default function AgentInsights({ data, onRefresh }) {
             )}
 
             {secondPassError && (
-              <p className="text-sm text-red-600 dark:text-red-400 mt-2">{secondPassError}</p>
+              <p className="text-sm text-maroon-600 dark:text-maroon-400 mt-2">{secondPassError}</p>
             )}
 
             {secondPassResult && (
@@ -218,7 +216,7 @@ export default function AgentInsights({ data, onRefresh }) {
                   reason: {r.conflict?.reason}
                 </div>
                 {(r.options || []).map((o, j) => (
-                  <div key={j} className="border-l-4 border-maroon-200 dark:border-red-900 pl-3 mb-2">
+                  <div key={j} className="border-l-4 border-maroon-200 dark:border-maroon-900 pl-3 mb-2">
                     <div className="flex items-center">
                       <span className="font-medium text-sm text-gray-800 dark:text-gray-200">{o.title}</span>
                       <ConfidenceBadge level={o.confidence} />
@@ -237,7 +235,7 @@ export default function AgentInsights({ data, onRefresh }) {
       <SectionCard icon={ScrollText} iconColor="text-gray-500 dark:text-gray-400" title={`Agent Reasoning Log (${trace.length} events)`}>
         <button
           onClick={() => setShowTrace(!showTrace)}
-          className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-maroon-600 dark:hover:text-red-400 transition -mt-1"
+          className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-maroon-600 dark:hover:text-maroon-400 transition -mt-1"
         >
           {showTrace ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           {showTrace ? 'Hide details' : 'Show details'}

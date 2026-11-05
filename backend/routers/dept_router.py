@@ -1,12 +1,12 @@
-from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from database import get_db
 from models_db import Program, FacultyData, RoomData, DeptReady, BlockData, User, DeptScheduleConfig, AuditLog
-from auth import get_current_user, require_secretary
+from auth import get_current_user
 from data.loader import load_subjects_from_excel, load_faculty_from_excel, load_rooms_from_excel
-from agents.departmental_assistant_agent import DepartmentalAssistantAgent
+from services.audit import log_audit
 import os, shutil
 
 from dataclasses import asdict, is_dataclass
@@ -58,6 +58,11 @@ def upload_subjects_all(dept: str, file: UploadFile = File(...),
         total_count += len(subjects)
         programs_loaded.append(program)
 
+    log_audit(
+        db, current_user, "Subjects Uploaded",
+        f"Uploaded {total_count} subject(s) across program(s): {', '.join(programs_loaded)}.",
+        dept_code=dept,
+    )
     db.commit()
 
     return {"status": "uploaded", "count": total_count, "programs": programs_loaded}
@@ -85,12 +90,7 @@ class DeptResetConfirmRequest(BaseModel):
 
 
 def _require_dept_confirm(confirm: str, dept: str):
-    # Previously the only "confirmation" for wiping an entire department's
-    # subjects/faculty/rooms/blocks in one shot was a plain window.confirm()
-    # OK/Cancel dialog in the React component — weaker than even the typed-
-    # phrase pattern on the admin-level resets, and just as bypassable by
-    # calling the API directly. Requiring the department's own code closes
-    # that gap and doubles as a check that the caller means THIS department.
+    # server-side enforcement that the caller means THIS department
     if (confirm or "").strip().upper() != dept.upper():
         raise HTTPException(
             status_code=400,
@@ -108,6 +108,7 @@ def delete_all_subjects(dept: str, req: DeptResetConfirmRequest, db: Session = D
 
     # Delete all programs/subjects for the department
     db.query(Program).filter_by(dept_code=dept).delete()
+    log_audit(db, current_user, "Subjects Deleted (All)", f"Deleted all subjects/programs for {dept}.", dept_code=dept)
     db.commit()
 
     return {"status": "deleted_all_subjects"}
@@ -125,6 +126,7 @@ def delete_program(dept: str, program: str, db: Session = Depends(get_db),
     row = db.query(Program).filter_by(dept_code=dept, program_code=program).first()
     if row:
         db.delete(row)
+        log_audit(db, current_user, "Program Deleted", f"Deleted program '{program}' from {dept}.", dept_code=dept)
         db.commit()
     return {"status": "deleted", "program": program}
 
@@ -151,6 +153,7 @@ def upload_faculty(dept: str, file: UploadFile = File(...),
     else:
         row = FacultyData(dept_code=dept, data=faculty_json)
         db.add(row)
+    log_audit(db, current_user, "Faculty Uploaded", f"Uploaded {len(faculty)} faculty record(s) for {dept}.", dept_code=dept)
     db.commit()
 
     # reset ready status — faculty changed, needs re-confirmation
@@ -184,6 +187,7 @@ def upload_rooms(dept: str, file: UploadFile = File(...),
     else:
         row = RoomData(dept_code=dept, data=rooms_json)
         db.add(row)
+    log_audit(db, current_user, "Rooms Uploaded", f"Uploaded {len(rooms)} room record(s) for {dept}.", dept_code=dept)
     db.commit()
 
     # reset ready status — rooms changed, needs re-confirmation
@@ -196,24 +200,7 @@ def upload_rooms(dept: str, file: UploadFile = File(...),
 
 
 def _annotate_cross_department(dept: str, faculty_list: list[dict], db: Session) -> list[dict]:
-    """
-    Flags each faculty member as 'cross_department' against every OTHER
-    department, on two independent real signals -- neither requires a
-    schedule run to have happened:
-      1. The exact same name is also listed in another department's own
-         roster (a deliberate cross-listing of one real person, e.g. a
-         dean who also teaches elsewhere -- the scheduler's own
-         double-booking check already keys on this same name match
-         globally across a run, so this is purely a visibility label,
-         not new scheduling logic).
-      2. Their specialization tags overlap another department's curriculum
-         needs (a "could also teach there" signal), checked against that
-         department's real, currently-loaded subjects.
-    Computed fresh per call rather than stored -- cheap at this data scale
-    (a handful of departments, each a few hundred subjects at most), and
-    consistent with how the scheduler itself always re-reads live state
-    rather than caching it.
-    """
+    """Flags each faculty member as 'cross_department' if their name is listed elsewhere, or their specialization overlaps another department's curriculum."""
     from routers.admin_router import rebuild_subjects, get_all_dept_codes
 
     other_names = {}      # dept_code -> set of faculty names
@@ -286,11 +273,6 @@ def create_faculty(dept: str, req: CreateFacultyRequest,
     norm_type, max_load, availability = apply_type_rules(
         req.type, req.max_load or 0, req.availability or []
     )
-    # max_load is no longer type-driven -- every type (including Full-time
-    # /Part-time now) uses whatever the secretary actually entered -- but
-    # Full-time/Part-time are real employment statuses with a real minimum
-    # unit load (18/12), not just a scheduling convenience, so that floor
-    # is still enforced; every other type just needs >0.
     min_required = min_load_for(norm_type)
     if max_load < min_required:
         raise HTTPException(
@@ -316,6 +298,7 @@ def create_faculty(dept: str, req: CreateFacultyRequest,
         row.data = roster
     else:
         db.add(FacultyData(dept_code=dept, data=roster))
+    log_audit(db, current_user, "Faculty Created", f"Added faculty '{faculty_code}' ({req.name.strip()}) to {dept}.", dept_code=dept)
     db.commit()
 
     return new_faculty
@@ -364,6 +347,7 @@ def edit_faculty(dept: str, faculty_code: str, req: EditFacultyRequest,
         "assigned_subjects": [c.strip() for c in (req.assigned_subjects or []) if c.strip()],
     }
     row.data = roster
+    log_audit(db, current_user, "Faculty Updated", f"Updated faculty '{faculty_code}' in {dept}.", dept_code=dept)
     db.commit()
 
     return roster[idx]
@@ -385,6 +369,7 @@ def delete_one_faculty(dept: str, faculty_code: str,
         raise HTTPException(status_code=404, detail=f"Faculty '{faculty_code}' not found in {dept}")
 
     row.data = new_data
+    log_audit(db, current_user, "Faculty Deleted", f"Deleted faculty '{faculty_code}' from {dept}.", dept_code=dept)
     db.commit()
     return {"status": "deleted", "faculty_code": faculty_code}
 
@@ -399,6 +384,7 @@ def delete_faculty(dept: str, req: DeptResetConfirmRequest, db: Session = Depend
     ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
     if ready_row:
         ready_row.is_ready = False
+    log_audit(db, current_user, "Faculty Deleted (All)", f"Deleted the entire faculty roster for {dept}.", dept_code=dept)
     db.commit()
     return {"status": "deleted"}
 
@@ -457,6 +443,7 @@ def create_room(dept: str, req: CreateRoomRequest,
         row.data = roster
     else:
         db.add(RoomData(dept_code=dept, data=roster))
+    log_audit(db, current_user, "Room Created", f"Added room '{room_code}' ({req.name.strip()}) to {dept}.", dept_code=dept)
     db.commit()
 
     return new_room
@@ -499,6 +486,7 @@ def edit_room(dept: str, room_code: str, req: EditRoomRequest,
         "authorized_subjects": [c.strip() for c in (req.authorized_subjects or []) if c.strip()],
     }
     row.data = roster
+    log_audit(db, current_user, "Room Updated", f"Updated room '{room_code}' in {dept}.", dept_code=dept)
     db.commit()
 
     return roster[idx]
@@ -520,6 +508,7 @@ def delete_one_room(dept: str, room_code: str,
         raise HTTPException(status_code=404, detail=f"Room '{room_code}' not found in {dept}")
 
     row.data = new_data
+    log_audit(db, current_user, "Room Deleted", f"Deleted room '{room_code}' from {dept}.", dept_code=dept)
     db.commit()
     return {"status": "deleted", "room_code": room_code}
 
@@ -534,6 +523,7 @@ def delete_rooms(dept: str, req: DeptResetConfirmRequest, db: Session = Depends(
     ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
     if ready_row:
         ready_row.is_ready = False
+    log_audit(db, current_user, "Rooms Deleted (All)", f"Deleted all rooms for {dept}.", dept_code=dept)
     db.commit()
     return {"status": "deleted"}
 
@@ -569,11 +559,7 @@ def add_block_manual(dept: str, req: ManualBlockData, db: Session = Depends(get_
         db.commit()
         db.refresh(row)
 
-    # add_blocks_batch/add_blocks_auto already dedupe against existing
-    # codes before creating — this single-block path never did, letting a
-    # secretary create two blocks sharing a block_code (even in the same
-    # semester), which breaks update_block/delete_block's lookup-by-code
-    # logic (both assume block_code is effectively unique per semester).
+    # block_code must be unique per semester (update_block/delete_block assume this)
     existing_codes = {
         (b.get("block_code", "").upper(), b.get("semester"))
         for b in row.data
@@ -590,6 +576,7 @@ def add_block_manual(dept: str, req: ManualBlockData, db: Session = Depends(get_
     from sqlalchemy.orm.attributes import flag_modified
     row.data = new_data
     flag_modified(row, "data")
+    log_audit(db, current_user, "Block Created", f"Added block '{req.block_code}' ({req.program}) to {dept}.", dept_code=dept)
     db.commit()
     return {"status": "added"}
 
@@ -605,12 +592,7 @@ class BatchBlockRequest(BaseModel):
 
 @router.post("/{dept}/blocks/batch")
 def add_blocks_batch(dept: str, req: BatchBlockRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """
-    Creates several auto-lettered blocks (A, B, C...) for one program/year in
-    a single call — one request instead of one per block, for when a
-    secretary just needs "4 blocks" and doesn't care about individual codes
-    yet (they can always rename/edit afterward).
-    """
+    """Creates several auto-lettered blocks (A, B, C...) for one program/year in a single call."""
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
@@ -650,6 +632,7 @@ def add_blocks_batch(dept: str, req: BatchBlockRequest, db: Session = Depends(ge
     from sqlalchemy.orm.attributes import flag_modified
     row.data = existing + created
     flag_modified(row, "data")
+    log_audit(db, current_user, "Blocks Created (Batch)", f"Added {len(created)} block(s) for {program} ({dept}): {', '.join(b['block_code'] for b in created)}.", dept_code=dept)
     db.commit()
     return {"status": "added", "blocks": created}
 
@@ -667,13 +650,7 @@ class AutoBlockRequest(BaseModel):
 
 @router.post("/{dept}/blocks/auto")
 def add_blocks_auto(dept: str, req: AutoBlockRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """
-    The secretary enters ONE number — how many students are enrolled for
-    this program/year — and the system works out how many blocks that
-    needs (each capped at MAX_STUDENTS_PER_BLOCK) and creates them,
-    auto-lettered, with enrollment spread as evenly as possible across them
-    instead of maxing each one out before starting the next.
-    """
+    """Splits total_students into auto-lettered blocks, each capped at MAX_STUDENTS_PER_BLOCK, spread evenly."""
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
@@ -723,6 +700,7 @@ def add_blocks_auto(dept: str, req: AutoBlockRequest, db: Session = Depends(get_
     from sqlalchemy.orm.attributes import flag_modified
     row.data = existing + created
     flag_modified(row, "data")
+    log_audit(db, current_user, "Blocks Created (Auto)", f"Added {len(created)} block(s) for {program} ({dept}): {', '.join(b['block_code'] for b in created)}.", dept_code=dept)
     db.commit()
     return {"status": "added", "blocks": created}
 
@@ -743,11 +721,7 @@ def update_block(dept: str, block_code: str, req: BlockUpdateRequest, semester: 
         raise HTTPException(status_code=404, detail=f"No blocks found for '{dept}'.")
 
     new_data = list(row.data)
-    # block_code alone isn't unique -- the same code has one row per
-    # semester (e.g. a "1 block per year level, per semester" dev-seed
-    # produces "BSCRIM-1A" twice, once for sem 1 and once for sem 2). When
-    # the caller tells us which semester, match that exact row; otherwise
-    # fall back to the first match for older callers that don't send it.
+    # block_code is unique per semester, not globally -- match the exact semester when given
     match = next(
         (b for b in new_data if b.get("block_code") == block_code
          and (semester is None or int(b.get("semester", 1) or 1) == semester)),
@@ -764,6 +738,7 @@ def update_block(dept: str, block_code: str, req: BlockUpdateRequest, semester: 
     from sqlalchemy.orm.attributes import flag_modified
     row.data = new_data
     flag_modified(row, "data")
+    log_audit(db, current_user, "Block Updated", f"Updated block '{block_code}' in {dept}.", dept_code=dept)
     db.commit()
     return {"status": "updated"}
 
@@ -778,9 +753,6 @@ def delete_block(dept: str, block_code: str, semester: int | None = None,
     if not row:
         raise HTTPException(status_code=404, detail=f"No blocks found for '{dept}'.")
 
-    # Same non-uniqueness as update_block above: without a semester, this
-    # used to delete every row sharing that code -- silently removing both
-    # semesters' blocks when the user meant to delete just one.
     def _keep(b):
         if b.get("block_code") != block_code:
             return True
@@ -789,12 +761,7 @@ def delete_block(dept: str, block_code: str, semester: int | None = None,
     new_data = [b for b in row.data if _keep(b)]
     if len(new_data) == len(row.data):
         raise HTTPException(status_code=404, detail=f"Block '{block_code}' not found.")
-    # A block being linked to by other blocks as their parent would leave a
-    # dangling parent_block reference — clear it rather than silently
-    # leaving those blocks pointing at a block that no longer exists. Only
-    # clear it on blocks from the SAME semester as the one actually
-    # deleted — a sem-2 "BSCRIM-1A" pointing at this parent is still valid
-    # if only the sem-1 "BSCRIM-1A" was removed.
+    # clear dangling parent_block references, scoped to the same semester deleted
     for b in new_data:
         if b.get("parent_block") == block_code and (
             semester is None or int(b.get("semester", 1) or 1) == semester
@@ -804,6 +771,7 @@ def delete_block(dept: str, block_code: str, semester: int | None = None,
     from sqlalchemy.orm.attributes import flag_modified
     row.data = new_data
     flag_modified(row, "data")
+    log_audit(db, current_user, "Block Deleted", f"Deleted block '{block_code}' from {dept}.", dept_code=dept)
     db.commit()
     return {"status": "deleted"}
 
@@ -818,6 +786,7 @@ def delete_blocks(dept: str, req: DeptResetConfirmRequest, db: Session = Depends
     ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
     if ready_row:
         ready_row.is_ready = False
+    log_audit(db, current_user, "Blocks Deleted (All)", f"Deleted all blocks for {dept}.", dept_code=dept)
     db.commit()
     return {"status": "deleted"}
 class ReadinessCheckRequest(BaseModel):
@@ -827,19 +796,7 @@ class ReadinessCheckRequest(BaseModel):
 @router.post("/{dept}/schedule/readiness_check")
 def readiness_check(dept: str, req: ReadinessCheckRequest, db: Session = Depends(get_db),
                     current_user: User = Depends(get_current_user)):
-    """
-    A fast, deterministic dry-run — NOT the real scheduler — that tells a
-    secretary, before they even mark Ready, whether every major (non-GE)
-    subject in the blocks they've configured has at least one qualified
-    faculty member and one fitting room within THIS department's own
-    rosters. GE subjects are out of scope: they depend on a cross-department
-    faculty pool this department doesn't control, so checking them against
-    this dept's own roster alone would always look broken.
-
-    Checks every block currently on file for this department (the Blocks
-    screen's real, secretary-entered enrollment — no more hardcoded block
-    size) for the requested semester.
-    """
+    """Dry-run check: does every Major (non-GE) subject have a qualified faculty and fitting room in this dept's own rosters?"""
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
@@ -879,9 +836,6 @@ def readiness_check(dept: str, req: ReadinessCheckRequest, db: Session = Depends
             and (s.get("priority") or "").strip().lower() != "ge"
         ]
 
-        # A parent block's real seat requirement for a Major subject is just
-        # its own enrollment — a linked child is scheduled as its own,
-        # separate section (see the scheduler), not combined here.
         for block in year_blocks:
             block_size = int(block.get("students", 0) or 0)
             block_code = block.get("block_code", "?")
@@ -935,10 +889,6 @@ def set_ready(dept: str, req: ReadyRequest | None = None, db: Session = Depends(
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
 
-    # A department with no faculty uploaded can still be marked Ready, but
-    # every subject would then get zero bids and the scheduler would fail
-    # with a wall of NO_BIDS conflicts and no obvious cause. Catch it here
-    # instead, at the one normal entry point for flipping Ready on.
     faculty_row = db.query(FacultyData).filter_by(dept_code=dept).first()
     if not faculty_row or not faculty_row.data:
         raise HTTPException(
@@ -948,11 +898,6 @@ def set_ready(dept: str, req: ReadyRequest | None = None, db: Session = Depends(
                    f"subject will fail to schedule with a NO_BIDS conflict."
         )
 
-    # Same reasoning as the faculty guard above: a department marked Ready
-    # with zero blocks on file would make the scheduler produce nothing for
-    # it, and finish instantly with no visible error. Blocks now carry real,
-    # secretary-entered enrollment (see the Blocks screen / BlockData) —
-    # there's no longer a hardcoded count to fall back on.
     blocks_row = db.query(BlockData).filter_by(dept_code=dept).first()
     if not blocks_row or not blocks_row.data:
         raise HTTPException(
@@ -968,6 +913,7 @@ def set_ready(dept: str, req: ReadyRequest | None = None, db: Session = Depends(
     else:
         ready_row = DeptReady(dept_code=dept, is_ready=True)
         db.add(ready_row)
+    log_audit(db, current_user, "Department Marked Ready", f"Marked {dept} ready for schedule generation.", dept_code=dept)
     db.commit()
 
     return {"status": "ready", "dept": dept}
@@ -992,23 +938,9 @@ def set_not_ready(dept: str, db: Session = Depends(get_db),
     ready_row = db.query(DeptReady).filter_by(dept_code=dept).first()
     if ready_row:
         ready_row.is_ready = False
+        log_audit(db, current_user, "Department Marked Not Ready", f"Marked {dept} not ready (resumed editing).", dept_code=dept)
         db.commit()
     return {"status": "not_ready", "dept": dept}
-
-class AssistantChatRequest(BaseModel):
-    message: str
-    context: dict | None = None
-
-
-@router.post("/{dept}/assistant/chat")
-def assistant_chat(dept: str, req: AssistantChatRequest,
-                    current_user: User = Depends(get_current_user)):
-    dept = dept.upper()
-    if current_user.role != "admin" and current_user.dept_code != dept:
-        raise HTTPException(status_code=403, detail="Not your department")
-    agent = DepartmentalAssistantAgent(dept)
-    return agent.chat(req.message, context=req.context)
-
 
 @router.get("/{dept}/status")
 def dept_status(dept: str, db: Session = Depends(get_db),
@@ -1037,11 +969,7 @@ def dept_status(dept: str, db: Session = Depends(get_db),
 
 
 def _assignment_category(subject_type, is_ge, subject_code=""):
-    """Buckets an assignment into one of the three categories the Schedule
-    Report color-codes by. PE/ROTC/NSTP is carved out of General Education
-    first since secretaries think of it as its own distinct kind of class,
-    not interchangeable with English/Math-style GE; everything else is
-    either Major (non-GE) or General Education."""
+    """Buckets an assignment into PE/ROTC/NSTP, General Education, or Major for Schedule Report color-coding."""
     if (subject_code or "").strip().upper() in PE_CODES or (subject_code or "").strip().upper() in ROTC_NSTP_CODES:
         return "PE/ROTC/NSTP"
     if is_ge:
@@ -1059,17 +987,23 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
 
     from models_db import ScheduleRun, ScheduleAssignment, ScheduleConflict
 
-    # block_code -> program, so the Overall report can color-code by
-    # program/track without needing a separate lookup per assignment.
+    # block_code -> program, for Overall report color-coding
     blocks_row = db.query(BlockData).filter_by(dept_code=dept).first()
     block_program_map = {b.get("block_code"): b.get("program") for b in (blocks_row.data if blocks_row else [])}
 
-    # This dept's own rooms, by both code and name -- an assignment carries
-    # room_code (globally unique, dept-prefixed) but falls back to room_name
-    # when code is missing, so both need to be checked.
+    # this dept's own rooms, by both code and name (assignments fall back to name when code is missing)
     rooms_row = db.query(RoomData).filter_by(dept_code=dept).first()
     own_room_codes = {r.get("room_code") for r in (rooms_row.data if rooms_row else []) if r.get("room_code")}
     own_room_names = {r.get("name") for r in (rooms_row.data if rooms_row else []) if r.get("name")}
+
+    # room_code/name -> the department that actually owns that room, across every department
+    room_dept_map = {}
+    for rooms_row_any in db.query(RoomData).all():
+        for r in (rooms_row_any.data or []):
+            if r.get("room_code"):
+                room_dept_map[r["room_code"]] = rooms_row_any.dept_code
+            if r.get("name"):
+                room_dept_map.setdefault(r["name"], rooms_row_any.dept_code)
 
     runs = db.query(ScheduleRun).order_by(ScheduleRun.created_at.desc()).all()
     result = []
@@ -1078,20 +1012,12 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
             run_id=run.id, dept_code=dept).all()
         conflicts = db.query(ScheduleConflict).filter_by(
             run_id=run.id, dept_code=dept).all()
-        # This dept's own faculty can win a bid on ANY department's subject
-        # via plain specialization-tag overlap (no GE/own-pool distinction
-        # anymore) — those rows carry a different dept_code, so they'd never
-        # show up in `assignments` above. Pull them separately, keyed by the
-        # faculty's home department, regardless of whose block it is.
+        # this dept's own faculty teaching another dept's block, keyed by faculty's home department
         cross_dept_assignments = db.query(ScheduleAssignment).filter_by(
             run_id=run.id, faculty_dept_code=dept).filter(
             ScheduleAssignment.dept_code != dept).all()
 
-        # The mirror image of cross_dept_assignments: a DIFFERENT
-        # department's block landed in one of THIS department's own rooms
-        # (room.cross_dept_allowed made that possible). Those rows carry
-        # dept_code != dept and never surface in `assignments` above, so a
-        # secretary had no way to see who's actually using their rooms.
+        # another dept's block placed in one of THIS dept's own rooms
         rooms_used_by_others = [
             a for a in db.query(ScheduleAssignment).filter_by(run_id=run.id).filter(
                 ScheduleAssignment.dept_code != dept).all()
@@ -1109,6 +1035,7 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
                     "subject": a.subject_code,
                     "faculty": a.faculty_name,
                     "room": a.room_code or a.room_name,
+                    "room_dept": room_dept_map.get(a.room_code) or room_dept_map.get(a.room_name),
                     "time": f"{a.time_day} {a.time_start}-{a.time_end}",
                     "category": _assignment_category(a.subject_type, a.is_ge, a.subject_code),
                     "program": block_program_map.get(a.block_code) or a.block_code
@@ -1120,6 +1047,7 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
                     "subject": a.subject_code,
                     "faculty": a.faculty_name,
                     "room": a.room_code or a.room_name,
+                    "room_dept": room_dept_map.get(a.room_code) or room_dept_map.get(a.room_name),
                     "time": f"{a.time_day} {a.time_start}-{a.time_end}",
                     "dept": a.dept_code,
                     "category": _assignment_category(a.subject_type, a.is_ge, a.subject_code),
@@ -1132,6 +1060,7 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
                     "subject": a.subject_code,
                     "faculty": a.faculty_name,
                     "room": a.room_code or a.room_name,
+                    "room_dept": room_dept_map.get(a.room_code) or room_dept_map.get(a.room_name),
                     "time": f"{a.time_day} {a.time_start}-{a.time_end}",
                     "dept": a.dept_code,
                     "category": _assignment_category(a.subject_type, a.is_ge, a.subject_code),
@@ -1147,10 +1076,7 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
                     "resolutions": c.resolutions,
                     "details": c.details,
                     "is_ge": c.is_ge,
-                    "resolved": c.resolved,
-                    "resolved_faculty": c.resolved_faculty,
-                    "resolved_room": c.resolved_room,
-                    "resolved_time": c.resolved_time
+                    "resolved": c.resolved
                 } for c in conflicts
             ]
         })
@@ -1232,32 +1158,19 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
     from models_db import ScheduleConflict
     from agents.conflict_resolution_agent import ConflictResolutionAgent
     from routers.admin_router import rebuild_faculty, rebuild_rooms
-    from core.models import Subject as SubjectModel, Block as BlockModel
+    from core.models import Block as BlockModel
     from services import schedule_apply
 
     conflict = db.query(ScheduleConflict).filter_by(id=conflict_id, dept_code=dept).first()
     if not conflict:
         raise HTTPException(status_code=404, detail="Conflict not found")
 
-    # Already generated — reuse the cached STRATEGY text (title/description/
-    # trade_offs/confidence/action_type) instead of spending another LLM
-    # call on the same conflict. The concrete (faculty, room, time) attached
-    # to each option is a different matter: it was only ever a snapshot of
-    # what was free at generation time, and the schedule underneath it keeps
-    # moving (new runs, other conflicts getting Accepted, faculty/room edits)
-    # — returning that snapshot forever is exactly what let a secretary see
-    # a confidently-worded "Will assign" for a slot someone else already
-    # took. Every call below re-derives `candidate` fresh via the cheap,
-    # deterministic find_candidate_slot search (no LLM involved), so the
-    # expensive part stays cached while the part that actually goes stale
-    # never does.
+    # reuse cached strategy text, but re-derive each option's concrete candidate fresh (schedule state may have moved on)
     result = conflict.resolutions
 
     subject_obj = schedule_apply.load_subject(db, dept, conflict.subject_code)
 
-    # Prefer the real, current block (real enrollment — see BlockData); fall
-    # back to whatever the conflict's own diagnostic snapshot recorded, for
-    # a conflict from before a block existed on file or was later deleted.
+    # prefer the real, current block; fall back to the conflict's diagnostic snapshot
     block_obj = schedule_apply.load_block(db, dept, conflict.block_code) if conflict.block_code else None
     if not block_obj and conflict.block_code:
         block_size = (conflict.details or {}).get("block_size")
@@ -1272,11 +1185,7 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
     own_faculty_pool = rebuild_faculty(faculty_row.data if faculty_row else [])
     own_room_pool = rebuild_rooms(rooms_row.data if rooms_row else [])
 
-    # Every OTHER department's faculty pool, kept separate from own_faculty_pool
-    # -- this is what lets the agent's list_cross_dept_faculty tool (and the
-    # candidate-attachment step below) propose a specific named faculty
-    # member from a different department, for the "room free, no own
-    # faculty" case.
+    # every OTHER department's faculty pool, for the "room free, no own faculty" case
     other_depts_faculty_pool = []
     for f_row in db.query(FacultyData).filter(FacultyData.dept_code != dept).all():
         other_depts_faculty_pool.extend(rebuild_faculty(f_row.data or []))
@@ -1293,21 +1202,8 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
             other_depts_faculty_pool=other_depts_faculty_pool
         )
 
-    # Each strategic option ("relax specialization", "try a cross-department
-    # room", ...) is just text from the LLM/fallback — it never names a real
-    # faculty/room/time. Search for one concrete, schedulable candidate per
-    # option using the SAME hard constraints the real scheduler runs, so
-    # "Accept" in the UI can apply something guaranteed valid instead of
-    # just recording a note. Options where nothing fits are left without a
-    # candidate — the UI disables Accept for those and points at Manual
-    # Overdrive instead.
-    #
-    # Run unconditionally — even when `result`'s strategy text came from
-    # the cache above — against a freshly built `state` of what's actually
-    # busy right now. A candidate cached from an earlier call is only ever
-    # a snapshot of that moment; re-deriving it fresh on every call (cheap,
-    # deterministic, no LLM) means a slot someone else took in the
-    # meantime correctly disappears instead of being offered forever.
+    # Attach a concrete, schedulable candidate to each option, re-derived fresh every call.
+    # Options where nothing fits are left without one — the UI points at Manual Overdrive instead.
     if subject_obj and block_obj:
         state, _ = schedule_apply.build_state_from_run(db, conflict.run_id)
         all_rooms_pool = list(own_room_pool)
@@ -1335,11 +1231,7 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
                 {"faculty": faculty.name, "room": room.name, "time": schedule_apply.format_time(t)}
                 if (faculty and room and t) else None
             )
-            # The one explicit, mechanical safeguard behind "borrowing a
-            # faculty member from another department always needs a
-            # secretary's sign-off" — Auto-Resolve checks this flag rather
-            # than relying solely on the agent remembering to never put
-            # this option in a position it would get auto-applied from.
+            # borrowing a faculty member from another dept always needs a secretary's sign-off
             opt["requires_secretary_approval"] = (action == "cross_dept_faculty")
 
     conflict.resolutions = result
@@ -1354,26 +1246,11 @@ class ConflictResolutionRequest(BaseModel):
     time: str
     title: str = "Manual Override"
     relax_specialization: bool = False
-    # True for Manual Overdrive's "Run Validation Check" — runs the exact
-    # same hard-constraint check, including room/faculty double-booking
-    # against the live schedule, but writes nothing. A separate follow-up
-    # call with dry_run=False (the "Accept" button) is what actually
-    # commits it, so a secretary can see "this would work" before
-    # anything real happens.
-    dry_run: bool = False
+    dry_run: bool = False  # True = validate only, write nothing (Manual Overdrive's "Run Validation Check")
 
 @router.post("/{dept}/schedule/resolve")
 def resolve_conflict(dept: str, req: ConflictResolutionRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """
-    Validates the chosen (faculty, room, timeslot) against the same hard
-    constraints the real scheduler enforces (core/csp.py) — this is the
-    "Run Validation Check" the Manual Overdrive button runs (dry_run=True,
-    nothing written), and it's also what an AI-suggestion "Accept" and
-    Manual Overdrive's own "Accept" apply under the hood (dry_run=False).
-    Only a real, non-dry-run pass writes an actual ScheduleAssignment and
-    marks the conflict resolved; a failure returns why, instead of
-    silently pretending to work.
-    """
+    """Validates a (faculty, room, timeslot) pick against the real hard constraints; applies it unless dry_run."""
     dept = dept.upper()
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
@@ -1394,8 +1271,6 @@ def resolve_conflict(dept: str, req: ConflictResolutionRequest, db: Session = De
     )
 
     if req.dry_run:
-        # Nothing was written -- there's no outcome to record and no audit
-        # entry to make, just whether this pick would actually hold up.
         return {"status": "success" if success else "failed", "valid": success,
                 "errors": errors, "assignment": assignment}
 
@@ -1414,13 +1289,12 @@ def resolve_conflict(dept: str, req: ConflictResolutionRequest, db: Session = De
     if not success:
         return {"status": "failed", "valid": False, "errors": errors}
 
-    db.add(AuditLog(
+    log_audit(
+        db, current_user, "Conflict Resolution",
+        (f"Resolved {conflict_record.subject_code} / {conflict_record.block_code} via "
+         f"'{req.title}': {req.faculty}, {req.room}, {req.time}."),
         dept_code=dept,
-        actor=current_user.role.capitalize(),
-        action_type="Conflict Resolution",
-        description=(f"Resolved {conflict_record.subject_code} / {conflict_record.block_code} via "
-                      f"'{req.title}': {req.faculty}, {req.room}, {req.time}.")
-    ))
+    )
     db.commit()
 
     return {"status": "success", "valid": True, "assignment": assignment}
@@ -1454,11 +1328,7 @@ def add_subject_manual(dept: str, req: ManualSubjectRequest, db: Session = Depen
         "name": req.name,
         "units": req.units,
         "additional_units": req.additional_units,
-        # Store as a real list, matching the shape Excel-uploaded subjects
-        # already have -- req.specializations/room_tags arrive as a plain
-        # comma-joined string from the form, and storing that raw would
-        # make every later specialization/room-tag match iterate it
-        # character by character instead of tag by tag.
+        # stored as a real list, matching Excel-uploaded subjects (not the raw comma-joined form string)
         "specializations": to_tag_list(req.specializations),
         "room_tags": to_tag_list(req.room_tags),
         "priority": req.priority,
@@ -1477,27 +1347,19 @@ def add_subject_manual(dept: str, req: ManualSubjectRequest, db: Session = Depen
     else:
         row = Program(dept_code=dept, program_code=program_code, subjects=[new_subj], year_levels=[], block_counts={})
         db.add(row)
-        
+
+    log_audit(db, current_user, "Subject Created", f"Added subject '{req.code}' ({req.name}) to {program_code} in {dept}.", dept_code=dept)
     db.commit()
     return {"status": "added", "subject": req.code}
 
 
-# GE subjects are shared system-wide -- the same course appears, byte for
-# byte, in every department's curriculum, not as an independent per-
-# department copy -- with ownership split between the two departments
-# that actually author this category: CED owns the physical/civic-
-# formation roster (PE activity GE requirements, ROTC/NSTP, and the
-# "Euthenics" EU1xx pair -- "The University and I" / "The Family"); CAS
-# owns every other GE subject (English, Math, Filipino, Social Science,
-# Humanities, etc). Only the owning department (or an admin) may edit a
-# GE subject's details at all, and doing so propagates to every
-# department's curriculum -- see _ge_owner_dept() below.
+# GE subjects are shared system-wide; CED owns PE/ROTC/NSTP/Euthenics, CAS owns the rest.
+# Only the owning department (or an admin) may edit a GE subject's details.
 _GE_CED_CODES = PE_CODES | ROTC_NSTP_CODES | {"EU111", "EU112"}
 
 
 def _ge_owner_dept(code, priority):
-    """None for a non-GE subject (no ownership restriction applies);
-    otherwise "CED" or "CAS" depending on which GE roster the code is from."""
+    """None for a non-GE subject; otherwise "CED" or "CAS"."""
     if (priority or "").strip().lower() != "ge":
         return None
     return "CED" if (code or "").strip().upper() in _GE_CED_CODES else "CAS"
@@ -1533,9 +1395,6 @@ def update_subject(dept: str, program: str, code: str, req: SubjectUpdateRequest
     if idx is None:
         raise HTTPException(status_code=404, detail=f"Subject '{code}' not found in {program}.")
 
-    # A GE subject can only be edited by the department that owns that
-    # GE roster, even though the department making this request has its
-    # own curriculum copy of the row -- GE details aren't locally owned.
     ge_owner = _ge_owner_dept(code, subjects[idx].get("priority"))
     if ge_owner and current_user.role != "admin" and dept != ge_owner:
         raise HTTPException(
@@ -1543,11 +1402,7 @@ def update_subject(dept: str, program: str, code: str, req: SubjectUpdateRequest
             detail=f"'{code}' is a shared GE subject owned by {ge_owner} — only {ge_owner} can edit its details."
         )
 
-    # Shared, catalog-level fields -- what the subject actually IS, same
-    # fact regardless of which curriculum it's viewed from. year/sem are
-    # deliberately excluded: that's where THIS curriculum places the
-    # subject, which can legitimately differ program to program, so only
-    # the program being edited gets its year/sem touched.
+    # catalog-level fields shared across curricula; year/sem stay per-program (excluded here)
     shared_fields = {
         "name": req.name,
         "units": req.units,
@@ -1557,9 +1412,7 @@ def update_subject(dept: str, program: str, code: str, req: SubjectUpdateRequest
         "priority": req.priority,
         "subject_type": req.subject_type,
         "requires_scheduling": req.requires_scheduling,
-        # Retired in favor of a direct subject_type selector -- cleared
-        # (not just left stale) so the display fallback that infers Lab/Lec
-        # hours from subject_type+units takes over cleanly.
+        # cleared, not left stale -- retired in favor of the subject_type selector
         "lab_hours": None,
         "lec_hours": None,
     }
@@ -1569,13 +1422,7 @@ def update_subject(dept: str, program: str, code: str, req: SubjectUpdateRequest
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(row, "subjects")
 
-    # A GE subject is the exact same course in every department's
-    # curriculum, not an independent per-department copy -- so editing
-    # one syncs it SYSTEM-WIDE, across every department, not just this
-    # one's other programs. A non-GE subject (e.g. a cross-listed Major
-    # course like CCMS's CP101) still only syncs within this same
-    # department, since other departments' curricula don't carry it at
-    # all under normal circumstances.
+    # a GE subject syncs system-wide; a non-GE subject only syncs within this department
     candidate_rows = db.query(Program).all() if ge_owner else \
         db.query(Program).filter(Program.dept_code == dept).all()
 
@@ -1592,6 +1439,8 @@ def update_subject(dept: str, program: str, code: str, req: SubjectUpdateRequest
         flag_modified(other_row, "subjects")
         other_programs_updated.append(f"{other_row.dept_code}/{other_row.program_code}")
 
+    sync_note = f" (synced to {', '.join(other_programs_updated)})" if other_programs_updated else ""
+    log_audit(db, current_user, "Subject Updated", f"Updated subject '{code}' in {program} ({dept}){sync_note}.", dept_code=dept)
     db.commit()
     return {"status": "updated", "subject": code, "also_updated_in": other_programs_updated}
 
@@ -1616,6 +1465,7 @@ def delete_subject(dept: str, program: str, code: str,
     row.subjects = new_subjects
     from sqlalchemy.orm.attributes import flag_modified
     flag_modified(row, "subjects")
+    log_audit(db, current_user, "Subject Deleted", f"Deleted subject '{code}' from {program} ({dept}).", dept_code=dept)
     db.commit()
     return {"status": "deleted", "subject": code}
 
@@ -1631,13 +1481,7 @@ def get_dept_subjects(dept: str, db: Session = Depends(get_db),
     all_subjects = []
     for prog in programs:
         for s in (prog.subjects or []):
-            # Manually-added subjects (see /subjects/manual below) carry a
-            # real lab_hours/lec_hours split entered by the secretary.
-            # Excel-uploaded subjects never have these fields at all, so
-            # only fall back to inferring lab/lec purely from subject_type
-            # when the real split genuinely isn't there — otherwise a
-            # subject entered as "2 lab / 3 lec" would incorrectly show up
-            # as "5 lab / 0 lec" just because its subject_type is Laboratory.
+            # only infer lab/lec from subject_type when no real split was entered manually
             lab_hours = s.get("lab_hours")
             lec_hours = s.get("lec_hours")
             if lab_hours is not None or lec_hours is not None:
@@ -1697,6 +1541,7 @@ def save_schedule_config(dept: str, req: ScheduleConfigRequest,
             sunday_subjects=req.sunday_subjects
         )
         db.add(row)
+    log_audit(db, current_user, "Schedule Config Updated", f"Updated schedule day/weekend config for {dept}.", dept_code=dept)
     db.commit()
     return {"status": "saved"}
 

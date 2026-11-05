@@ -17,23 +17,18 @@ import ConflictsTab from '../../components/secretary/ConflictsTab'
 import AuditTab from '../../components/shared/AuditTab'
 import SchedulerFlow from '../../components/secretary/SchedulerFlow'
 import logo from '../../assets/logoisked.png'
-
-const DEPT_NAMES = {
-  'CCMS': 'College of Computing and Multimedia Studies',
-  'CASCED': 'College of Arts and Sciences / College of Education',
-}
+import { getDeptName } from '../../utils/deptNames'
 
 export default function SecretaryDashboard() {
   const { user, logout } = useAuth()
   const dept = user?.dept || 'CCMS'
-  const deptFullName = DEPT_NAMES[dept?.toUpperCase()] || dept?.toUpperCase()
+  const deptFullName = getDeptName(dept)
 
   const [tab, setTab] = useState('Home')
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [isDarkMode, setIsDarkMode] = useState(false)
 
-  // --- Home tab: real counts, real recent activity, real setup status —
-  // replaces what used to be hardcoded "0"s and a hardcoded activity feed.
+  // Home tab: counts, recent activity, setup status
   const [homeCounts, setHomeCounts] = useState({ subjects: 0, blocks: 0, faculty: 0, rooms: 0 })
   const [homeStatus, setHomeStatus] = useState(null) // { faculty_uploaded, rooms_uploaded, ready, programs }
   const [homeActivity, setHomeActivity] = useState([])
@@ -106,10 +101,10 @@ export default function SecretaryDashboard() {
       <div className="flex h-screen bg-gray-50 dark:bg-[#111111] overflow-hidden transition-colors duration-300">
         
         {/* SIDEBAR */}
-        <div className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-maroon-800 dark:bg-[#1a1a1a] text-white transition-all duration-300 flex flex-col shrink-0 z-20 border-r border-transparent dark:border-[#222]`}>
+        <div className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-maroon-800 text-white transition-all duration-300 flex flex-col shrink-0 z-20 border-r border-transparent`}>
           {/* Logo / Header */}
-          <div className="h-16 flex items-center px-4 gap-3 border-b border-maroon-700 dark:border-[#333]">
-            <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-1 hover:bg-maroon-700 dark:hover:bg-[#333] rounded transition">
+          <div className="h-16 flex items-center px-4 gap-3 border-b border-maroon-700">
+            <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-1 hover:bg-maroon-700 rounded transition">
               <Menu className="w-5 h-5 text-white" />
             </button>
             {sidebarOpen && (
@@ -324,11 +319,11 @@ function SidebarItem({ icon: Icon, label, active, onClick, expanded }) {
 function ActionCard({ title, description, onClick }) {
   return (
     <button onClick={onClick} className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-gray-200 dark:border-[#333] p-5 shadow-sm hover:shadow-md hover:border-maroon-300 dark:hover:border-gray-500 transition text-left flex gap-4 items-start group min-h-[120px]">
-      <div className="bg-red-800 text-white p-1.5 rounded shrink-0 group-hover:bg-red-700 transition">
+      <div className="bg-maroon-light dark:bg-maroon-800 text-white p-1.5 rounded shrink-0 group-hover:bg-maroon-light-hover dark:group-hover:bg-maroon-700 transition">
         <Plus className="w-5 h-5" strokeWidth={3} />
       </div>
       <div>
-        <h3 className="font-bold text-gray-900 dark:text-white text-sm mb-1 group-hover:text-red-800 dark:group-hover:text-red-400 transition">{title}</h3>
+        <h3 className="font-bold text-gray-900 dark:text-white text-sm mb-1 group-hover:text-maroon-800 dark:group-hover:text-maroon-400 transition">{title}</h3>
         <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed pr-2">{description}</p>
       </div>
     </button>
@@ -353,16 +348,14 @@ function ReadinessCheckItem({ ok, label, onClick }) {
       ) : (
         <XCircle className="w-4 h-4 text-gray-300 dark:text-gray-600 shrink-0" />
       )}
-      <span className={`text-sm ${ok ? 'text-gray-700 dark:text-gray-300' : 'text-gray-400 dark:text-gray-500'} group-hover:text-maroon-700 dark:group-hover:text-red-400 transition`}>
+      <span className={`text-sm ${ok ? 'text-gray-700 dark:text-gray-300' : 'text-gray-400 dark:text-gray-500'} group-hover:text-maroon-700 dark:group-hover:text-maroon-400 transition`}>
         {label}
       </span>
     </button>
   )
 }
 
-// Renders a past DB timestamp as a friendly relative time ("5m ago", "3h
-// ago", "2d ago"), falling back to a plain date once that stops being
-// useful at a glance.
+// Renders a timestamp as a relative time ("5m ago"), falling back to a plain date once it's old.
 function homeTimeAgo(dateStr) {
   if (!dateStr) return ''
   const then = new Date(dateStr.includes('T') || dateStr.endsWith('Z') ? dateStr : dateStr.replace(' ', 'T') + 'Z')

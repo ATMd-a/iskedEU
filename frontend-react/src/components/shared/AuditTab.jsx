@@ -8,13 +8,18 @@ export default function AuditTab({ dept }) {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(0)
   const limit = 10
+  // no `dept` prop means the admin-wide view: hits the system-wide endpoint, shows a Dept column
+  const isAdminWide = !dept
 
   useEffect(() => {
     const fetchLogs = async () => {
       try {
         setLoading(true)
         const skip = page * limit
-        const res = await API.get(`/dept/${dept}/audit-logs?skip=${skip}&limit=${limit}`)
+        const url = isAdminWide
+          ? `/admin/audit-logs?skip=${skip}&limit=${limit}`
+          : `/dept/${dept}/audit-logs?skip=${skip}&limit=${limit}`
+        const res = await API.get(url)
         setLogs(res.data.items || [])
         setTotal(res.data.total || 0)
       } catch (err) {
@@ -41,7 +46,7 @@ export default function AuditTab({ dept }) {
     return (
       <div className="flex justify-center items-center h-[400px]">
         <div className="text-gray-500 animate-pulse flex flex-col items-center">
-          <AlertTriangle className="w-10 h-10 mb-4 opacity-50 text-red-500" />
+          <AlertTriangle className="w-10 h-10 mb-4 opacity-50 text-maroon-500" />
           Loading Audit Trail...
         </div>
       </div>
@@ -55,12 +60,14 @@ export default function AuditTab({ dept }) {
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Audit Trail</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-2 max-w-2xl leading-relaxed">
-            Audit trail tracks all activities from this department
+            {isAdminWide
+              ? 'Audit trail tracks every CRUD and scheduling action, across all departments'
+              : 'Audit trail tracks all activities from this department'}
           </p>
         </div>
         <button 
           onClick={handleExport}
-          className="bg-red-800 hover:bg-red-900 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition-colors shadow-sm flex items-center gap-2"
+          className="bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition-colors shadow-sm flex items-center gap-2"
         >
           <Download className="w-4 h-4" />
           Export
@@ -77,6 +84,7 @@ export default function AuditTab({ dept }) {
               <tr>
                 <th className="px-6 py-4 font-semibold w-48">Time</th>
                 <th className="px-6 py-4 font-semibold w-48">Actor</th>
+                {isAdminWide && <th className="px-6 py-4 font-semibold w-32">Dept</th>}
                 <th className="px-6 py-4 font-semibold w-48">Type</th>
                 <th className="px-6 py-4 font-semibold min-w-[300px]">Description</th>
               </tr>
@@ -87,6 +95,7 @@ export default function AuditTab({ dept }) {
                   <tr key={log.id} className="hover:bg-gray-50 dark:hover:bg-[#222] transition-colors">
                     <td className="px-6 py-4 text-gray-500 dark:text-gray-400">{formatTime(log.time)}</td>
                     <td className="px-6 py-4 text-gray-800 dark:text-gray-200 font-medium">{log.actor}</td>
+                    {isAdminWide && <td className="px-6 py-4 text-gray-600 dark:text-gray-300">{log.dept || '—'}</td>}
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-300">{log.type}</td>
                     <td className="px-6 py-4 text-gray-500 dark:text-gray-400 whitespace-normal">
                       {log.description}
@@ -95,7 +104,7 @@ export default function AuditTab({ dept }) {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={4} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
+                  <td colSpan={isAdminWide ? 5 : 4} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
                     No activities recorded yet.
                   </td>
                 </tr>
@@ -120,7 +129,7 @@ export default function AuditTab({ dept }) {
             <button 
               onClick={() => setPage(p => p + 1)}
               disabled={(page + 1) * limit >= total}
-              className="px-4 py-2 text-sm font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors shadow-sm disabled:opacity-50"
+              className="px-4 py-2 text-sm font-bold text-white bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 transition-colors shadow-sm disabled:opacity-50"
             >
               Next
             </button>

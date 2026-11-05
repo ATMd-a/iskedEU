@@ -15,13 +15,7 @@ class _InsightState(TypedDict):
 
 
 class OrchestratorAgent:
-    """
-    LLM-powered supervisor. Reads all department data pre-run, produces the
-    Scheduling Brief with bottleneck analysis, delegates section sequencing
-    to run_cnp's priority sort, and triggers the Reflection Agent post-run.
-    Conflict resolution suggestions are generated on demand elsewhere (see
-    dept_router.py's resolve_ai endpoint), not as part of this run.
-    """
+    """Runs the schedule, and generates the pre-run Brief and post-run Reflection."""
 
     def __init__(self):
         self.reflection_agent = ReflectionAgent()
@@ -63,14 +57,7 @@ class OrchestratorAgent:
             return {"brief": f"[fallback] {stats}", "bottlenecks": bottlenecks, "source": "fallback"}
 
     def run(self, subjects, faculty, rooms, blocks, curricula, semester):
-        """
-        Fast path only — runs the actual CNP scheduler and returns
-        immediately. The Scheduling Brief and Reflection are both LLM
-        calls (each ~100s+ on a local Ollama model) and are NOT generated
-        here anymore; call generate_insights() separately for those, ideally
-        as a background task, so a slow LLM provider doesn't block the
-        request that's waiting on the actual schedule.
-        """
+        """Runs the CNP scheduler and returns immediately; call generate_insights() separately for the LLM parts."""
         start = time.time()
         print("🧠 Orchestrator: Starting scheduling run")
 
@@ -87,14 +74,7 @@ class OrchestratorAgent:
 
     def generate_insights(self, subjects, faculty, rooms, blocks, curricula, semester,
                            result, conflicts, metrics):
-        """
-        The slow, LLM-backed half of a run: the pre-run Scheduling Brief and
-        the post-run Reflection, run as a 2-node LangGraph (brief -> reflection).
-        Split out from run() so it can be executed after the response for the
-        actual schedule has already gone out (see admin_router.py's use of
-        BackgroundTasks) instead of making the caller wait through two
-        ~100s+ LLM calls before seeing their schedule.
-        """
+        """Runs the Brief and Reflection LLM calls as a 2-node LangGraph. Meant to run as a background task."""
         def brief_node(state):
             return {"brief": self._build_brief(subjects, faculty, rooms, blocks, curricula, semester)}
 
@@ -110,11 +90,5 @@ class OrchestratorAgent:
 
         final_state = graph.compile().invoke({"brief": None, "reflection": None})
 
-        # AI resolution suggestions are NOT generated here. A run can
-        # produce hundreds of conflicts, and generating suggestions for
-        # every one of them eagerly — one real LLM call each — would turn
-        # this into a task lasting tens of minutes to hours. They're
-        # generated on demand per conflict instead — see dept_router.py's
-        # resolve_ai endpoint (now its own ReAct loop, see
-        # agents/conflict_resolution_agent.py).
+        # resolutions are generated on demand per conflict, not here (see dept_router.py's resolve_ai)
         return {"brief": final_state["brief"], "resolutions": [], "reflection": final_state["reflection"]}

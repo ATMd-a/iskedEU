@@ -2,16 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import API from '../../api'
 import { AlertTriangle, ChevronRight, MessageSquare, Check, RotateCw, AlertCircle, Ban } from 'lucide-react'
 
-// Auto-Resolve trusts the agent's own ordering rather than re-ranking across
-// every option itself — the agent already reasons about which fix actually
-// applies to this specific conflict (see conflict_resolution_agent.py's
-// _ACTION_TYPE_GUIDANCE, which explicitly tells it to put its best, most-
-// intended fix first since this is exactly what reads it). So: take
-// options[0]. The one thing never trusted to the agent's ordering alone is
-// requires_secretary_approval (set server-side, not by the LLM) — a
-// cross_dept_faculty option means borrowing a person from another
-// department, which always needs a secretary's sign-off no matter where it
-// lands in the list, so it's never returned here even if it's first.
+// Takes the agent's top option, unless it needs secretary approval.
 function pickBestCandidateOption(options) {
   const first = (options || [])[0]
   if (!first) return null
@@ -21,9 +12,7 @@ function pickBestCandidateOption(options) {
   return first
 }
 
-// A requires_secretary_approval option sitting in options[0] with a real
-// candidate is a genuine answer, just gated — distinct from "the agent
-// found nothing," so Auto-Resolve's log should say which happened.
+// Top option has a real candidate but needs secretary approval (distinct from "found nothing").
 function pendingApprovalOption(options) {
   const first = (options || [])[0]
   if (!first || !first.requires_secretary_approval) return null
@@ -31,8 +20,7 @@ function pendingApprovalOption(options) {
   return (c && c.faculty && c.room && c.time) ? first : null
 }
 
-// Same fixed weekly pattern the scheduler itself uses (core/cnp_scheduler.py's
-// TIMESLOTS_BY_DAY) — kept in sync manually since there's no endpoint for it.
+// Same fixed weekly pattern the scheduler uses — kept in sync manually, no endpoint for it.
 const MANUAL_TIMESLOTS = [
   'MW 06:00-07:30', 'MW 07:30-09:00', 'MW 09:00-10:30', 'MW 10:30-12:00',
   'MW 13:00-14:30', 'MW 14:30-16:00', 'MW 16:00-18:00', 'MW 18:00-20:00',
@@ -42,10 +30,7 @@ const MANUAL_TIMESLOTS = [
   'F 13:00-14:30', 'F 14:30-16:00', 'F 16:00-18:00', 'F 18:00-20:00',
 ]
 
-// Mirrors core/csp.py's _COMPOUND_DAYS — "MW"/"TTH" aren't atomic days, they're
-// two real calendar days each, so a slot landing on just "W" (the PE
-// once-a-week rule) or any other day sharing a letter still has to be
-// checked against an "MW" pick.
+// Expands compound day codes (MW/TTH) to their real calendar days.
 const COMPOUND_DAYS = { MW: ['M', 'W'], TTH: ['T', 'TH'], F: ['F'], SAT: ['SAT'], SUN: ['SUN'] }
 
 // "MW 07:30-09:00" -> { day: 'MW', start: '07:30', end: '09:00' }
@@ -55,13 +40,7 @@ function parseSlotString(s) {
   return { day, start, end }
 }
 
-// Mirrors core/csp.py's CSP.same_time — two slots conflict only if they
-// share a real calendar day AND their time ranges actually overlap, NOT
-// just if their day+time strings happen to match exactly. A room booked
-// "MW 15:30-17:00" is just as busy at "MW 16:00-18:00" as it would be at
-// an exact duplicate, since the two ranges overlap 16:00-17:00 — matching
-// only identical strings let a genuinely double-booked pick still show up
-// as "available" in the Manual Overdrive dropdown.
+// Two slots conflict if they share a real calendar day AND their time ranges overlap.
 function slotsOverlap(a, b) {
   if (!a.day || !b.day || !a.start || !b.start) return false
   const daysA = COMPOUND_DAYS[a.day] || [a.day]
@@ -84,27 +63,17 @@ export default function ConflictsTab({ dept }) {
   const [manualTime, setManualTime] = useState('')
   const [resolving, setResolving] = useState(false)
   const [generatingAI, setGeneratingAI] = useState(false)
-  // Result of the last Accept / Run Validation Check attempt for the
-  // currently selected conflict — {status, valid, errors, assignment}.
+  // last Accept / Run Validation Check result: {status, valid, errors, assignment}
   const [resolveResult, setResolveResult] = useState(null)
-  // True once "Run Validation Check" has passed for the CURRENT
-  // manualFaculty/manualRoom/manualTime combo (a dry run — nothing
-  // written yet). Reset to false on any change to that combo, or once
-  // Accept actually applies it, so a stale "looks good" can never be
-  // Accepted against a pick that's since changed.
+  // true once "Run Validation Check" passed for the current combo (dry run, nothing written yet)
   const [manualValidated, setManualValidated] = useState(false)
 
-  // Auto-Resolve batch state — deliberately separate from resolving/
-  // resolveResult/generatingAI above, since those are scoped to whatever
-  // single conflict the secretary has open and must not be repainted by a
-  // background batch pass working through a different (or every) conflict.
+  // Auto-Resolve batch state, separate from the single-conflict state above.
   const [autoResolvePhase, setAutoResolvePhase] = useState('idle') // 'idle' | 'confirm' | 'running' | 'summary'
   const [autoResolveProgress, setAutoResolveProgress] = useState({ total: 0, index: 0, currentLabel: null })
   const [autoResolveLog, setAutoResolveLog] = useState([])
   const [autoResolveCancelRequested, setAutoResolveCancelRequested] = useState(false)
-  // A ref, not state, because the loop below needs a live read of "has
-  // Cancel been clicked yet" between awaits — state captured in the loop's
-  // closure at start time would never reflect a click that happens mid-run.
+  // ref (not state) for a live read of "Cancel clicked?" between awaits in the loop below
   const autoResolveCancelRef = useRef(false)
 
   const fetchRuns = async () => {
@@ -143,39 +112,23 @@ export default function ConflictsTab({ dept }) {
   const latestRun = runs.length > 0 ? runs[0] : null
   const conflicts = latestRun?.conflicts || []
 
-  // The selected conflict's block, across both its own department's
-  // assignments and (if relevant) this dept's faculty teaching for other
-  // departments' blocks — whichever list actually has that block.
+  // the selected conflict's block, across own assignments and cross-dept teaching
   const blockSchedule = selectedConflict?.block
     ? [...(latestRun?.assignments || []), ...(latestRun?.cross_dept_assignments || [])]
         .filter(a => a.block === selectedConflict.block)
     : []
 
-  // Every assignment that could possibly occupy one of THIS department's
-  // rooms right now: its own assignments, its faculty teaching elsewhere
-  // (irrelevant to room occupancy but harmless to include), and — the one
-  // easy to miss — other departments' blocks that landed in one of this
-  // department's own rooms via cross_dept_allowed. Room double-booking is
-  // a global constraint (see schedule_apply.py's build_state_from_run),
-  // so all three need checking, not just this dept's own assignments.
+  // every assignment that could occupy one of THIS department's rooms right now
   const allKnownAssignments = [
     ...(latestRun?.assignments || []),
     ...(latestRun?.cross_dept_assignments || []),
     ...(latestRun?.rooms_used_by_others || [])
   ]
 
-  // Faculty double-booking is only ever a concern across THIS dept's own
-  // assignments plus its own faculty teaching elsewhere (cross_dept_
-  // assignments is keyed on faculty_dept_code, so it already covers that
-  // case) — rooms_used_by_others is a different department's own faculty
-  // in one of OUR rooms, never ours, so it's deliberately left out here.
+  // faculty double-booking: this dept's own assignments plus its faculty teaching elsewhere
   const facultyAssignments = [...(latestRun?.assignments || []), ...(latestRun?.cross_dept_assignments || [])]
 
-  // Manual Overdrive's room <select> stores the room's NAME (matches
-  // what POST /schedule/resolve expects), but a persisted assignment's
-  // "room" field is room_code when one was recorded, falling back to
-  // name otherwise (see dept_router.py's get_dept_runs) — so matching
-  // needs to check both forms of the same room's identity.
+  // an assignment's "room" field may be room_code or name -- check both forms
   const manualRoomCode = roomOptions.find(r => r.name === manualRoom)?.room_code
   const roomBusySlots = manualRoom
     ? allKnownAssignments
@@ -183,18 +136,11 @@ export default function ConflictsTab({ dept }) {
         .map(a => parseSlotString(a.time))
     : []
 
-  // Faculty assignments are keyed by name already (no code/name split like
-  // rooms have), so matching is a direct comparison.
   const facultyBusySlots = manualFaculty
     ? facultyAssignments.filter(a => a.faculty === manualFaculty).map(a => parseSlotString(a.time))
     : []
 
-  // Only show a timeslot once BOTH the picked room and the picked faculty
-  // are genuinely free for its full duration — checked by real overlap
-  // (slotsOverlap), not exact string equality, so a booking like
-  // "MW 15:30-17:00" correctly rules out "MW 16:00-18:00" too. Whichever
-  // of room/faculty hasn't been picked yet simply contributes no
-  // exclusions.
+  // only show a slot once both the picked room and faculty are free for its full duration
   const availableManualTimeslots = MANUAL_TIMESLOTS.filter(t => {
     const slot = parseSlotString(t)
     const roomFree = !roomBusySlots.some(b => slotsOverlap(slot, b))
@@ -202,10 +148,6 @@ export default function ConflictsTab({ dept }) {
     return roomFree && facultyFree
   })
 
-  // Reasons match exactly what the backend actually records (core/cnp_scheduler.py):
-  // NO_BIDS / *_NOT_FOUND mean nothing can be assigned without a data change —
-  // NO_VALID_SLOT means a qualified faculty+room exist but every combination
-  // was already taken, so it's more likely fixable by reshuffling.
   const getSeverity = (reason) => {
     if (reason === 'NO_VALID_SLOT') return 'High'
     return 'Critical'
@@ -218,27 +160,14 @@ export default function ConflictsTab({ dept }) {
     SUBJECT_NOT_FOUND: 'Subject not found in curriculum'
   }
 
-  // Department tab = this department's own major/curriculum subjects.
-  // Cross Department tab = GE subjects, which draw on faculty pooled
-  // across departments (see the GE-provider feature) rather than only
-  // this department's own roster. A conflict that's actually been resolved
-  // (real assignment created, not just a note) drops off this list — it's
-  // no longer a conflict, it's on the schedule now.
+  // Department = own major/curriculum subjects; Cross Department = GE subjects (cross-dept faculty pool)
   const unresolvedConflicts = conflicts.filter(c => !c.resolved)
   const departmentConflicts = unresolvedConflicts.filter(c => !c.is_ge)
   const crossDepartmentConflicts = unresolvedConflicts.filter(c => c.is_ge)
 
   const displayedConflicts = tabType === 'Department' ? departmentConflicts : crossDepartmentConflicts
 
-  // Validates the (faculty, room, time) pick against the real scheduler's
-  // hard constraints and, only if it actually passes AND dryRun is false,
-  // applies it — creates a real assignment and marks the conflict
-  // resolved. Used by AI "Accept" (dryRun always false — the candidate
-  // was already a validated backend search result, not a free-form human
-  // guess, so there's nothing to preview), and by Manual Overdrive's two
-  // buttons: "Run Validation Check" (dryRun=true — check only, nothing
-  // written) and its own "Accept" (dryRun=false, only enabled after a
-  // check has passed for this exact combo).
+  // Validates the (faculty, room, time) pick; applies it unless dryRun.
   const applyResolution = async (faculty, room, time, title, relaxSpecialization = false, dryRun = false) => {
     if (!selectedConflict?.id || !faculty || !room || !time) return
     setResolving(true)
@@ -267,23 +196,11 @@ export default function ConflictsTab({ dept }) {
     }
   }
 
-  // AI suggestions are generated on demand, not eagerly for every conflict
-  // during scheduling (that would mean hundreds of LLM calls up front).
-  // Every open re-calls resolve_ai rather than trusting a locally-cached
-  // `conflict.resolutions` forever — the backend reuses its own cached
-  // strategy text (no repeat LLM cost) but always re-derives the concrete
-  // candidate against the CURRENT schedule state, so a slot that became
-  // stale (another conflict's Accept took it, a new run happened, data
-  // changed) gets corrected instead of being shown forever. Skipping this
-  // call client-side whenever `conflict.resolutions` already existed was
-  // exactly what made the Conflicts tab look permanently stuck on an old
-  // answer even after reopening or refreshing.
+  // Always re-calls resolve_ai on open (never trusts a stale cached candidate).
   const handleSelectConflict = async (conflict) => {
     setSelectedConflict(conflict)
     setResolveResult(null)
     setManualValidated(false)
-    // An already-resolved conflict is done — its candidate no longer
-    // matters, so there's nothing worth re-deriving.
     if (!conflict.id || conflict.resolved) return
 
     setGeneratingAI(true)
@@ -305,13 +222,7 @@ export default function ConflictsTab({ dept }) {
     }
   }
 
-  // Processes every currently-unresolved conflict in the active tab one at
-  // a time — never in parallel. Each /schedule/resolve call independently
-  // re-reads live ScheduleAssignment state and re-validates before
-  // committing (see schedule_apply.py), so resolving strictly sequentially
-  // means each later conflict's check already reflects every earlier one
-  // just committed in this same pass, instead of two conflicts racing onto
-  // the same faculty/room/timeslot.
+  // Processes conflicts one at a time, never in parallel, so each check reflects what the last one just committed.
   const runAutoResolve = async () => {
     const targets = [...displayedConflicts].sort((a, b) => a.id - b.id)
     autoResolveCancelRef.current = false
@@ -327,11 +238,6 @@ export default function ConflictsTab({ dept }) {
       setAutoResolveProgress({ total: targets.length, index: i + 1, currentLabel: label })
 
       try {
-        // Always re-call resolve_ai rather than trusting a stale cached
-        // `conflict.resolutions` — see handleSelectConflict's comment.
-        // This matters even more here: each earlier conflict in THIS
-        // same auto-resolve pass may have just taken the exact slot a
-        // later conflict's stale candidate was pointing at.
         const res = await API.post(`/dept/${dept}/schedule/conflicts/${conflict.id}/resolve_ai`)
         const resolutions = res.data
 
@@ -369,8 +275,7 @@ export default function ConflictsTab({ dept }) {
           }])
         }
       } catch (err) {
-        // Caught per-iteration so one bad conflict (network error, a
-        // 4xx, etc.) never aborts the rest of the batch.
+        // caught per-iteration so one bad conflict never aborts the rest of the batch
         setAutoResolveLog(prev => [...prev, {
           conflictId: conflict.id, label, outcome: 'failed',
           detail: err?.response?.data?.detail || 'Request failed.'
@@ -391,7 +296,7 @@ export default function ConflictsTab({ dept }) {
     return (
       <div className="flex justify-center items-center h-[400px]">
         <div className="text-gray-500 animate-pulse flex flex-col items-center">
-          <AlertTriangle className="w-10 h-10 mb-4 opacity-50 text-red-500" />
+          <AlertTriangle className="w-10 h-10 mb-4 opacity-50 text-maroon-500" />
           Loading Conflicts...
         </div>
       </div>
@@ -401,7 +306,7 @@ export default function ConflictsTab({ dept }) {
   if (!latestRun) {
     return (
       <div className="flex flex-col items-center justify-center h-[400px] text-gray-500 bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-xl shadow-sm">
-        <AlertTriangle className="w-16 h-16 mb-4 opacity-30 text-red-500" />
+        <AlertTriangle className="w-16 h-16 mb-4 opacity-30 text-maroon-500" />
         <h2 className="text-xl font-semibold text-gray-700 dark:text-gray-300">No Conflicts Available</h2>
         <p className="mt-2 text-sm text-gray-500">Please generate a schedule from the Scheduler tab first.</p>
       </div>
@@ -418,9 +323,7 @@ export default function ConflictsTab({ dept }) {
         </p>
       </div>
 
-      {/* Auto-Resolve end-of-run summary — a page-level banner (not inside
-          the sidebar) so it stays visible no matter what's selected in the
-          detail panel. */}
+      {/* Auto-Resolve end-of-run summary banner */}
       {autoResolvePhase === 'summary' && (() => {
         const resolved = autoResolveLog.filter(l => l.outcome === 'resolved')
         const failed = autoResolveLog.filter(l => l.outcome === 'failed')
@@ -440,7 +343,7 @@ export default function ConflictsTab({ dept }) {
               <span className="px-3 py-1.5 text-xs font-bold rounded-full bg-green-50 text-green-700 border border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-800">
                 Resolved: {resolved.length}
               </span>
-              <span className="px-3 py-1.5 text-xs font-bold rounded-full bg-red-50 text-red-700 border border-red-200 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800">
+              <span className="px-3 py-1.5 text-xs font-bold rounded-full bg-maroon-50 text-maroon-700 border border-maroon-200 dark:bg-maroon-900/20 dark:text-maroon-400 dark:border-maroon-800">
                 Failed: {failed.length}
               </span>
               <span className="px-3 py-1.5 text-xs font-bold rounded-full bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800">
@@ -448,7 +351,7 @@ export default function ConflictsTab({ dept }) {
               </span>
             </div>
             {failed.length > 0 && (
-              <div className="text-sm text-red-700 dark:text-red-400">
+              <div className="text-sm text-maroon-700 dark:text-maroon-400">
                 <div className="font-semibold mb-1">Failed:</div>
                 <ul className="list-disc list-inside space-y-0.5">
                   {failed.map((f, i) => <li key={i}><span className="font-semibold">{f.label}</span> — {f.detail}</li>)}
@@ -481,14 +384,14 @@ export default function ConflictsTab({ dept }) {
             <button
               onClick={() => setTabType('Department')}
               disabled={autoResolvePhase === 'running'}
-              className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50 ${tabType === 'Department' ? 'bg-red-800 text-white shadow' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-[#222]'}`}
+              className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50 ${tabType === 'Department' ? 'bg-maroon-light dark:bg-maroon-800 text-white shadow' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-[#222]'}`}
             >
               Department
             </button>
             <button
               onClick={() => setTabType('Cross Department')}
               disabled={autoResolvePhase === 'running'}
-              className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50 ${tabType === 'Cross Department' ? 'bg-red-800 text-white shadow' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-[#222]'}`}
+              className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50 ${tabType === 'Cross Department' ? 'bg-maroon-light dark:bg-maroon-800 text-white shadow' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-[#222]'}`}
             >
               Cross Department
             </button>
@@ -499,14 +402,14 @@ export default function ConflictsTab({ dept }) {
             <button
               onClick={() => setAutoResolvePhase('confirm')}
               disabled={displayedConflicts.length === 0 || resolving || generatingAI}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-red-800 dark:text-red-400 border border-red-300 dark:border-red-800 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors disabled:opacity-50"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold text-maroon-800 dark:text-maroon-400 border border-maroon-300 dark:border-maroon-800 rounded-xl hover:bg-maroon-50 dark:hover:bg-maroon-900/20 transition-colors disabled:opacity-50"
             >
               Auto-Resolve Remaining ({displayedConflicts.length})
             </button>
           )}
 
           {autoResolvePhase === 'confirm' && (
-            <div className="bg-white dark:bg-[#1a1a1a] border border-red-200 dark:border-red-900/30 rounded-xl shadow-sm p-4 space-y-3">
+            <div className="bg-white dark:bg-[#1a1a1a] border border-maroon-200 dark:border-maroon-900/30 rounded-xl shadow-sm p-4 space-y-3">
               <h4 className="text-sm font-bold text-gray-800 dark:text-white">
                 Auto-resolve {displayedConflicts.length} {tabType} conflict{displayedConflicts.length === 1 ? '' : 's'}?
               </h4>
@@ -526,7 +429,7 @@ export default function ConflictsTab({ dept }) {
                 </button>
                 <button
                   onClick={runAutoResolve}
-                  className="flex-1 px-3 py-2 text-sm font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors"
+                  className="flex-1 px-3 py-2 text-sm font-bold text-white bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 transition-colors"
                 >
                   Start Auto-Resolve
                 </button>
@@ -535,9 +438,9 @@ export default function ConflictsTab({ dept }) {
           )}
 
           {autoResolvePhase === 'running' && (
-            <div className="bg-white dark:bg-[#1a1a1a] border border-red-200 dark:border-red-900/30 rounded-xl shadow-sm p-4 space-y-3">
+            <div className="bg-white dark:bg-[#1a1a1a] border border-maroon-200 dark:border-maroon-900/30 rounded-xl shadow-sm p-4 space-y-3">
               <div className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
-                <RotateCw className="w-4 h-4 animate-spin text-red-600" />
+                <RotateCw className="w-4 h-4 animate-spin text-maroon-600" />
                 Processing {autoResolveProgress.index} of {autoResolveProgress.total}
                 {autoResolveProgress.currentLabel ? ` — ${autoResolveProgress.currentLabel}` : ''}
               </div>
@@ -546,7 +449,7 @@ export default function ConflictsTab({ dept }) {
                   {autoResolveLog.map((l, i) => (
                     <li key={i} className={
                       l.outcome === 'resolved' ? 'text-green-700 dark:text-green-400' :
-                      l.outcome === 'failed' ? 'text-red-700 dark:text-red-400' :
+                      l.outcome === 'failed' ? 'text-maroon-700 dark:text-maroon-400' :
                       'text-amber-700 dark:text-amber-400'
                     }>
                       <span className="font-semibold">{l.label}</span> — {l.outcome}
@@ -575,7 +478,7 @@ export default function ConflictsTab({ dept }) {
                 <div 
                   key={conflict.id || idx}
                   onClick={() => handleSelectConflict(conflict)}
-                  className={`bg-white dark:bg-[#1a1a1a] p-4 rounded-xl border transition-all cursor-pointer shadow-sm group ${isSelected ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-200 dark:border-[#333] hover:border-red-300'}`}
+                  className={`bg-white dark:bg-[#1a1a1a] p-4 rounded-xl border transition-all cursor-pointer shadow-sm group ${isSelected ? 'border-maroon-500 ring-1 ring-maroon-500' : 'border-gray-200 dark:border-[#333] hover:border-maroon-300'}`}
                 >
                   <div className="flex justify-between items-start">
                     <div>
@@ -584,11 +487,11 @@ export default function ConflictsTab({ dept }) {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-full border ${
-                        severity === 'Critical' ? 'bg-red-50 text-red-600 border-red-200 dark:bg-red-900/20 dark:border-red-800' : 'bg-orange-50 text-orange-600 border-orange-200 dark:bg-orange-900/20 dark:border-orange-800'
+                        severity === 'Critical' ? 'bg-maroon-50 text-maroon-600 border-maroon-200 dark:bg-maroon-900/20 dark:border-maroon-800' : 'bg-orange-50 text-orange-600 border-orange-200 dark:bg-orange-900/20 dark:border-orange-800'
                       }`}>
                         {severity}
                       </span>
-                      <ChevronRight className={`w-4 h-4 transition-colors ${isSelected ? 'text-red-500' : 'text-gray-300 group-hover:text-red-400'}`} />
+                      <ChevronRight className={`w-4 h-4 transition-colors ${isSelected ? 'text-maroon-500' : 'text-gray-300 group-hover:text-maroon-400'}`} />
                     </div>
                   </div>
                 </div>
@@ -604,9 +507,9 @@ export default function ConflictsTab({ dept }) {
         </div>
 
         {/* Main Panel */}
-        <div className="flex-1 w-full bg-white dark:bg-[#1a1a1a] rounded-2xl border border-red-200 dark:border-red-900/30 shadow-sm p-6 relative overflow-hidden">
+        <div className="flex-1 w-full bg-white dark:bg-[#1a1a1a] rounded-2xl border border-maroon-200 dark:border-maroon-900/30 shadow-sm p-6 relative overflow-hidden">
           {/* Top colored accent line */}
-          <div className="absolute top-0 left-0 w-full h-1 bg-red-100 dark:bg-red-900/30"></div>
+          <div className="absolute top-0 left-0 w-full h-1 bg-maroon-100 dark:bg-maroon-900/30"></div>
 
           {!selectedConflict ? (
             <div className="h-full flex flex-col items-center justify-center text-gray-400 py-20">
@@ -623,7 +526,7 @@ export default function ConflictsTab({ dept }) {
                   <p className="text-sm text-gray-500 mt-1">{selectedConflict.resolved ? 'Resolved' : 'Unassigned'}</p>
                 </div>
                 <span className={`px-3 py-1 text-xs font-bold uppercase tracking-wider rounded-full border ${
-                    getSeverity(selectedConflict.reason) === 'Critical' ? 'bg-red-50 text-red-600 border-red-200 dark:bg-red-900/20 dark:border-red-800' : 'bg-orange-50 text-orange-600 border-orange-200 dark:bg-orange-900/20 dark:border-orange-800'
+                    getSeverity(selectedConflict.reason) === 'Critical' ? 'bg-maroon-50 text-maroon-600 border-maroon-200 dark:bg-maroon-900/20 dark:border-maroon-800' : 'bg-orange-50 text-orange-600 border-orange-200 dark:bg-orange-900/20 dark:border-orange-800'
                   }`}>
                     {getSeverity(selectedConflict.reason)}
                 </span>
@@ -634,11 +537,10 @@ export default function ConflictsTab({ dept }) {
                 {reasonLabels[selectedConflict.reason] || selectedConflict.reason}
               </p>
 
-              {/* Cause — derived from the actual faculty/room data considered for this
-                  subject at scheduling time, not a generic message */}
-              <div className="bg-red-50 dark:bg-red-900/10 border border-red-100 dark:border-red-900/20 rounded-xl p-5">
-                <h4 className="text-xs font-bold text-red-800 dark:text-red-400 uppercase tracking-wider mb-3">What caused this</h4>
-                <p className="text-sm text-red-700 dark:text-red-300 leading-relaxed">
+              {/* Cause */}
+              <div className="bg-maroon-50 dark:bg-maroon-900/10 border border-maroon-100 dark:border-maroon-900/20 rounded-xl p-5">
+                <h4 className="text-xs font-bold text-maroon-800 dark:text-maroon-400 uppercase tracking-wider mb-3">What caused this</h4>
+                <p className="text-sm text-maroon-700 dark:text-maroon-300 leading-relaxed">
                   {selectedConflict.details?.cause || 'No cause data available for this conflict.'}
                 </p>
               </div>
@@ -666,10 +568,7 @@ export default function ConflictsTab({ dept }) {
                 </div>
               </div>
 
-              {/* Schedule Overview — this block's current schedule, same
-                  table shape as the Schedule Report's Overall tab but
-                  scoped to just this block, with the just-applied class
-                  highlighted so it's obvious what actually changed. */}
+              {/* Schedule Overview — the just-applied class is highlighted */}
               <div>
                 <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">
                   {selectedConflict.block}'s Current Schedule
@@ -726,9 +625,9 @@ export default function ConflictsTab({ dept }) {
                 </div>
                 <div className="space-y-4">
                   {selectedConflict.resolutions?.options?.map((opt, idx) => (
-                    <div key={idx} className="border border-gray-200 dark:border-[#333] rounded-xl p-5 hover:border-red-200 dark:hover:border-red-900/50 transition-colors relative">
+                    <div key={idx} className="border border-gray-200 dark:border-[#333] rounded-xl p-5 hover:border-maroon-200 dark:hover:border-maroon-900/50 transition-colors relative">
                       {idx === 0 && (
-                        <div className="absolute top-4 right-4 px-2 py-0.5 text-[10px] font-bold text-red-600 bg-red-50 border border-red-200 rounded-full dark:bg-red-900/20 dark:text-red-400 dark:border-red-800">
+                        <div className="absolute top-4 right-4 px-2 py-0.5 text-[10px] font-bold text-maroon-600 bg-maroon-50 border border-maroon-200 rounded-full dark:bg-maroon-900/20 dark:text-maroon-400 dark:border-maroon-800">
                           Recommended
                         </div>
                       )}
@@ -761,7 +660,7 @@ export default function ConflictsTab({ dept }) {
                         <button
                           onClick={() => applyResolution(opt.candidate?.faculty, opt.candidate?.room, opt.candidate?.time, opt.title, opt.action_type === 'relax_specialization')}
                           disabled={resolving || selectedConflict.resolved || !opt.candidate || autoResolvePhase === 'running'}
-                          className="px-6 py-2 text-sm font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors shadow-sm disabled:opacity-50"
+                          className="px-6 py-2 text-sm font-bold text-white bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 transition-colors shadow-sm disabled:opacity-50"
                         >
                           {selectedConflict.resolved ? 'Accepted' : 'Accept'}
                         </button>
@@ -789,15 +688,12 @@ export default function ConflictsTab({ dept }) {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1.5">Faculty</label>
-                    <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white"
+                    <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white"
                       value={manualFaculty} onChange={e => {
                         setManualFaculty(e.target.value)
                         setManualValidated(false)
                         setResolveResult(null)
-                        // This faculty may already be busy at whatever
-                        // timeslot was picked for the PREVIOUS faculty —
-                        // clear it instead of keeping a now-unlisted pick.
-                        setManualTime('')
+                        setManualTime('')  // may no longer be valid for the new faculty
                       }}>
                       <option value="">Select Faculty...</option>
                       {facultyOptions.map(f => (
@@ -807,16 +703,12 @@ export default function ConflictsTab({ dept }) {
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1.5">Room</label>
-                    <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white"
+                    <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white"
                       value={manualRoom} onChange={e => {
                         setManualRoom(e.target.value)
                         setManualValidated(false)
                         setResolveResult(null)
-                        // The timeslot picked for a DIFFERENT room may not
-                        // even be in this room's available list anymore —
-                        // clear it instead of silently keeping a now-unlisted
-                        // selection.
-                        setManualTime('')
+                        setManualTime('')  // may no longer be valid for the new room
                       }}>
                       <option value="">Select Room...</option>
                       {roomOptions.map(r => (
@@ -826,13 +718,13 @@ export default function ConflictsTab({ dept }) {
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1.5">Timeslot</label>
-                    <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white"
+                    <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white"
                       value={manualTime} onChange={e => { setManualTime(e.target.value); setManualValidated(false); setResolveResult(null) }}>
                       <option value="">{(manualRoom || manualFaculty) ? 'Select Timeslot (available only)...' : 'Select Timeslot...'}</option>
                       {availableManualTimeslots.map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
                     {(manualRoom || manualFaculty) && availableManualTimeslots.length === 0 && (
-                      <p className="text-xs text-red-600 dark:text-red-400 mt-1">No slot is free for both this faculty and this room — try a different one.</p>
+                      <p className="text-xs text-maroon-600 dark:text-maroon-400 mt-1">No slot is free for both this faculty and this room — try a different one.</p>
                     )}
                   </div>
                 </div>
@@ -844,7 +736,7 @@ export default function ConflictsTab({ dept }) {
                   <button
                     onClick={() => applyResolution(manualFaculty, manualRoom, manualTime, 'Manual Override', true, true)}
                     disabled={resolving || selectedConflict.resolved || !manualFaculty || !manualRoom || !manualTime || autoResolvePhase === 'running'}
-                    className="px-6 py-2.5 text-sm font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
+                    className="px-6 py-2.5 text-sm font-bold text-white bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
                   >
                     <RotateCw className={`w-4 h-4 ${resolving ? 'animate-spin' : ''}`} />
                     {resolving ? 'Checking…' : 'Run Validation Check'}
@@ -861,10 +753,7 @@ export default function ConflictsTab({ dept }) {
                   )}
                 </div>
 
-                {/* Validation result — shown for both Manual Overdrive and an
-                    AI Accept, since both go through applyResolution(). While
-                    manualValidated is true, this is only a dry-run preview —
-                    nothing's written until the Accept button above is used. */}
+                {/* Validation result, shared by Manual Overdrive and AI Accept */}
                 {resolveResult && (
                   resolveResult.status === 'success' ? (
                     <div className="mt-4 flex items-start gap-2 text-sm text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/10 border border-green-200 dark:border-green-900/30 rounded-xl p-4">
@@ -878,7 +767,7 @@ export default function ConflictsTab({ dept }) {
                       </span>
                     </div>
                   ) : (
-                    <div className="mt-4 flex items-start gap-2 text-sm text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-900/30 rounded-xl p-4">
+                    <div className="mt-4 flex items-start gap-2 text-sm text-maroon-700 dark:text-maroon-400 bg-maroon-50 dark:bg-maroon-900/10 border border-maroon-200 dark:border-maroon-900/30 rounded-xl p-4">
                       <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                       <div>
                         <div className="font-semibold mb-1">Not valid:</div>

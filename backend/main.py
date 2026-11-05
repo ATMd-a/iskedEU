@@ -20,11 +20,7 @@ load_dotenv()
 
 app = FastAPI(title="iSkedEU")
 
-# Dev origins always allowed; a real deployment's actual domain(s) come from
-# FRONTEND_ORIGIN (comma-separated for more than one, e.g. a bare domain
-# plus its www. variant) -- this env var already existed in
-# docker-compose.yml but was never actually read here, so CORS silently
-# stayed hardcoded to localhost regardless of what it was set to.
+# Dev origins always allowed; real deployment domains come from FRONTEND_ORIGIN (comma-separated).
 _extra_origins = [o.strip() for o in os.environ.get("FRONTEND_ORIGIN", "").split(",") if o.strip()]
 
 app.add_middleware(
@@ -53,12 +49,7 @@ app.include_router(dev_router)
 
 
 def _patch_missing_columns():
-    """
-    Adds any columns that exist on the SQLAlchemy models but not yet on the
-    live table, using ALTER TABLE ... ADD COLUMN. Safe to run every startup:
-    it only adds what's missing and never touches existing columns or rows.
-    Works for both SQLite and Postgres.
-    """
+    """Adds any model columns missing from the live tables, via ALTER TABLE. Safe to run every startup."""
     inspector = inspect(engine)
     existing_tables = set(inspector.get_table_names())
 
@@ -78,23 +69,12 @@ def _patch_missing_columns():
 
 @app.on_event("startup")
 def startup():
-    # create_all only adds tables that don't exist yet — it never patches
-    # columns onto a table that's already there. Since this app's models
-    # have grown over time (audit_logs, block_data, and two new columns on
-    # schedule_conflicts), a database created from an older version of the
-    # code will be missing those and every schedule run will fail at the
-    # final save-to-db step. This patches an existing database up to match
-    # the current models, without touching any existing data.
     Base.metadata.create_all(bind=engine)
     _patch_missing_columns()
 
     db = SessionLocal()
     try:
-        # Only the admin account is fixed/prototype. Department secretary
-        # accounts are NOT hardcoded here — use the "Seed 10 Department
-        # Accounts" developer button on the Admin Settings tab instead.
-        # That covers the real department list (CAFA, CAS, CBA, CCMS,
-        # CCJC, CED, CENG, CIHTM, CME, CNAHS) instead of two placeholders.
+        # secretary accounts aren't seeded here — use the "Seed 10 Department Accounts" dev button instead
         admin = db.query(User).filter_by(username="admin").first()
         if not admin:
             admin = User(username="admin", role="admin", dept_code=None)

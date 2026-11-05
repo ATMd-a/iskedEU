@@ -7,11 +7,7 @@ from core.llm import call_llm_json, LLMError
 from core.models import to_tag_list
 from services import outcome_memory
 
-# Bounds the worst case to MAX_REACT_STEPS reasoning calls + 1 implicit finish
-# — this still runs only on demand (one conflict opened by a human), the same
-# budget discipline as the rest of this codebase's LLM usage: never let an
-# agent's own loop turn a single human click into an unbounded number of
-# ~100s+ LLM round trips.
+# Max reasoning steps before forcing a finish.
 MAX_REACT_STEPS = 3
 
 
@@ -105,20 +101,7 @@ class ReactState(TypedDict):
     result: Optional[dict]
 
 
-# dept_router.py's resolve_ai endpoint only knows how to turn TWO specific
-# action_type values into a real, schedulable (faculty, room, time) candidate
-# the UI can actually "Accept" — it runs find_candidate_slot() against this
-# department's own pool (relax_specialization) or against every other
-# department's rooms too (cross_dept_room); anything else is left with no
-# candidate, forcing a Manual Override. Early on this was a free-text field
-# ("action_type": str, no constraint), so a capable model would invent its
-# own natural values (e.g. "schedule") that named a real faculty member in
-# the title/description but could never attach to a real candidate — a
-# worse outcome than the old generic fallback, which at least had one
-# working cross_dept_room option. Constraining the vocabulary here keeps
-# the model's specific, grounded reasoning in the human-readable fields
-# while making the machine-actionable field something the rest of the
-# system can actually execute.
+# action_type must be one of a fixed vocabulary the UI knows how to execute (see resolve_ai endpoint).
 _ACTION_TYPE_GUIDANCE = (
     "Every option's action_type MUST be exactly one of these four values — never invent "
     "your own:\n"
@@ -205,17 +188,7 @@ def _reason_node(state: ReactState) -> ReactState:
     user_prompt = "\n".join(context_lines) + "\n\nScratchpad so far:\n" + _format_scratchpad(state["scratchpad"])
 
     if remaining <= 0:
-        # Out of tool-call budget. Previously this case just reused
-        # whatever the model's PRIOR response happened to be, from a
-        # prompt that still offered a tool-call shape alongside finish —
-        # if the model picked the tool-call shape one round too many
-        # (e.g. ignoring "0 tool calls left"), its answer got silently
-        # discarded here and the agent fell through to the generic
-        # _FALLBACK_OPTIONS, even on a fully capable model (confirmed
-        # live against GPT-4o-mini, not just the local Ollama model).
-        # Issuing one dedicated, finish-ONLY prompt — no tool option
-        # presented at all — removes that wrong-shape failure mode
-        # entirely, so a real answer is always attempted before giving up.
+        # out of budget — issue a finish-only prompt, no tool option offered
         system_prompt = (
             "You are the Conflict Resolution Agent in a university scheduling system. "
             "You have used all your tool calls for this conflict — do not request another "
@@ -323,14 +296,7 @@ _FALLBACK_OPTIONS = [
 
 
 class ConflictResolutionAgent:
-    """
-    Runs a bounded ReAct loop (reason -> act -> observe, repeat up to
-    MAX_REACT_STEPS times) over a small toolset backed by this department's
-    real faculty/room data and outcome memory, then hands 2-3 resolution
-    options to a human. Never resolves anything on its own. Still only
-    invoked on demand, once per conflict a human actually opens — see
-    dept_router.py's resolve_ai endpoint.
-    """
+    """Runs a bounded ReAct loop over a faculty/room toolset and hands 2-3 resolution options to a human."""
 
     def resolve(self, conflict, subject=None, block=None, faculty_by_dept=None, rooms_by_dept=None,
                 other_depts_faculty_pool=None):

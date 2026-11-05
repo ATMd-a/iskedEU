@@ -18,14 +18,7 @@ export default function BlocksTab({ dept }) {
   const [editingBlock, setEditingBlock] = useState(null)
   const [editFormData, setEditFormData] = useState({ students: '', parent_block: '' })
 
-  // Blocks only make sense against a real curriculum (a block's subjects
-  // come entirely from its program's uploaded curriculum) -- so "Add
-  // Block" is driven by picking one of THIS department's actual uploaded
-  // programs, not free-typing a program code that might not exist. Same
-  // auto-generation flow as the Scheduler setup wizard's Blocks step
-  // (pick curriculum + year, enter total students, the right number of
-  // 40-capped blocks get created automatically) rather than hand-typing
-  // one block code at a time.
+  // "Add Block" picks from this dept's uploaded programs, then auto-generates 40-capped blocks
   const [curricula, setCurricula] = useState([])
   const [curriculaLoading, setCurriculaLoading] = useState(true)
   const [formData, setFormData] = useState({
@@ -70,9 +63,6 @@ export default function BlocksTab({ dept }) {
   }, [dept])
 
   const handleDeleteAll = () => {
-    // The server requires the department code itself as confirmation —
-    // the dialog's typed text is sent through verbatim so a correct
-    // request passes on the first try instead of bouncing off a 400.
     setConfirmState({
       title: `Delete ALL blocks for ${dept}?`,
       message: 'This cannot be undone.',
@@ -122,9 +112,7 @@ export default function BlocksTab({ dept }) {
   const handleEditBlock = async (e) => {
     e.preventDefault()
     try {
-      // A block_code isn't unique on its own — the same code has one row
-      // per semester (e.g. "BSCRIM-1A" for sem 1 and sem 2), so the
-      // semester has to be passed to update the right one.
+      // block_code is unique per semester, not globally -- pass the semester to update the right row
       await API.put(`/dept/${dept}/blocks/${editingBlock.block_code}`, {
         students: parseInt(editFormData.students, 10) || 0,
         parent_block: editFormData.parent_block
@@ -146,8 +134,6 @@ export default function BlocksTab({ dept }) {
       onConfirm: async () => {
         setConfirmState(null)
         try {
-          // Without the semester this would delete every row sharing
-          // that code, wiping both semesters' blocks at once.
           await API.delete(`/dept/${dept}/blocks/${block.block_code}`, { params: { semester: block.semester } })
           fetchBlocks()
           setToast({ type: 'success', message: `Block "${block.block_code}" deleted.` })
@@ -198,13 +184,13 @@ export default function BlocksTab({ dept }) {
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your blocks here.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
-          <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
+          <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-maroon-800 dark:text-maroon-400 border border-maroon-800 dark:border-maroon-500 rounded-lg hover:bg-maroon-50 dark:hover:bg-maroon-900/30 transition shadow-sm">
             <Download className="w-4 h-4" />
             Export
           </button>
           <button
             onClick={handleDeleteAll}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-maroon-800 dark:text-maroon-400 border border-maroon-800 dark:border-maroon-500 rounded-lg hover:bg-maroon-50 dark:hover:bg-maroon-900/30 transition shadow-sm"
           >
             <Trash2 className="w-4 h-4" />
             Clear Data
@@ -220,7 +206,7 @@ export default function BlocksTab({ dept }) {
             }}
             disabled={curriculaLoading || curricula.length === 0}
             title={curricula.length === 0 ? 'Upload a curriculum first' : undefined}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-maroon-light dark:bg-maroon-700 rounded-lg hover:bg-maroon-light-hover dark:hover:bg-maroon-600 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus className="w-4 h-4" />
             Add Block
@@ -240,13 +226,13 @@ export default function BlocksTab({ dept }) {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search Blocks..."
-              className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
+              className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
             />
           </div>
           <select
             value={semesterFilter}
             onChange={(e) => setSemesterFilter(e.target.value)}
-            className="px-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
+            className="px-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
           >
             <option value="all">All Semesters</option>
             <option value="1">Semester 1</option>
@@ -296,7 +282,7 @@ export default function BlocksTab({ dept }) {
                       <button onClick={() => openEditModal(d)} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition">
                         <Pencil className="w-4 h-4" />
                       </button>
-                      <button onClick={() => handleDeleteBlock(d)} className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition">
+                      <button onClick={() => handleDeleteBlock(d)} className="text-gray-400 hover:text-maroon-600 dark:hover:text-maroon-400 transition">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
@@ -325,7 +311,7 @@ export default function BlocksTab({ dept }) {
             <button
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
               disabled={currentPage >= totalPages || filteredBlocks.length === 0}
-              className="bg-red-800 dark:bg-red-700 hover:bg-red-900 dark:hover:bg-red-600 text-white text-xs font-medium px-4 py-2 rounded-lg transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-maroon-light dark:bg-maroon-700 hover:bg-maroon-light-hover dark:hover:bg-maroon-600 text-white text-xs font-medium px-4 py-2 rounded-lg transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Next
             </button>
@@ -342,13 +328,13 @@ export default function BlocksTab({ dept }) {
               <div className="flex gap-3">
                 <button
                   onClick={() => setShowAddModal(false)}
-                  className="px-5 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222] transition-colors"
+                  className="px-5 py-2 border border-gray-300 dark:border-[#444] rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222] transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleAddBlock}
-                  className="px-5 py-2 bg-maroon-800 hover:bg-maroon-900 text-white rounded-lg font-bold shadow-sm transition-colors"
+                  className="px-5 py-2 bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 text-white rounded-lg font-bold shadow-sm transition-colors"
                 >
                   Save
                 </button>
@@ -366,7 +352,7 @@ export default function BlocksTab({ dept }) {
                     required
                     value={formData.program}
                     onChange={e => setFormData({ ...formData, program: e.target.value, year_level: '' })}
-                    className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white"
+                    className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-maroon-500 focus:border-maroon-500 outline-none transition-all dark:text-white"
                   >
                     {curricula.map(c => (
                       <option key={c.program_code} value={c.program_code}>{c.program_code}</option>
@@ -379,7 +365,7 @@ export default function BlocksTab({ dept }) {
                     required
                     value={formData.year_level}
                     onChange={e => setFormData({ ...formData, year_level: e.target.value })}
-                    className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white"
+                    className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-maroon-500 focus:border-maroon-500 outline-none transition-all dark:text-white"
                   >
                     <option value="" disabled>Select year</option>
                     {(() => {
@@ -397,7 +383,7 @@ export default function BlocksTab({ dept }) {
                     required
                     value={formData.semester}
                     onChange={e => setFormData({ ...formData, semester: e.target.value })}
-                    className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white"
+                    className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-maroon-500 focus:border-maroon-500 outline-none transition-all dark:text-white"
                   >
                     <option value={1}>Semester 1</option>
                     <option value={2}>Semester 2</option>
@@ -405,7 +391,7 @@ export default function BlocksTab({ dept }) {
                 </div>
                 <div>
                   <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Total Students</label>
-                  <input required type="number" min="1" placeholder="e.g. 120" value={formData.total_students} onChange={e => setFormData({ ...formData, total_students: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
+                  <input required type="number" min="1" placeholder="e.g. 120" value={formData.total_students} onChange={e => setFormData({ ...formData, total_students: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-maroon-500 focus:border-maroon-500 outline-none transition-all dark:text-white" />
                 </div>
               </div>
             </form>
@@ -426,15 +412,15 @@ export default function BlocksTab({ dept }) {
             <form onSubmit={handleEditBlock} className="p-8 space-y-6">
               <div>
                 <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Number of Students</label>
-                <input required type="number" min="0" value={editFormData.students} onChange={e => setEditFormData({ ...editFormData, students: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
+                <input required type="number" min="0" value={editFormData.students} onChange={e => setEditFormData({ ...editFormData, students: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-maroon-500 focus:border-maroon-500 outline-none transition-all dark:text-white" />
               </div>
               <div>
                 <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Parent Block</label>
-                <input type="text" placeholder="Optional — links this block to another" value={editFormData.parent_block} onChange={e => setEditFormData({ ...editFormData, parent_block: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all dark:text-white" />
+                <input type="text" placeholder="Optional — links this block to another" value={editFormData.parent_block} onChange={e => setEditFormData({ ...editFormData, parent_block: e.target.value })} className="w-full p-4 bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-[#333] rounded-xl focus:ring-2 focus:ring-maroon-500 focus:border-maroon-500 outline-none transition-all dark:text-white" />
               </div>
               <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => { setShowEditModal(false); setEditingBlock(null) }} className="px-5 py-2 border border-gray-300 dark:border-gray-600 rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222] transition-colors">Cancel</button>
-                <button type="submit" className="px-5 py-2 bg-maroon-800 hover:bg-maroon-900 text-white rounded-lg font-bold shadow-sm transition-colors">Save</button>
+                <button type="button" onClick={() => { setShowEditModal(false); setEditingBlock(null) }} className="px-5 py-2 border border-gray-300 dark:border-[#444] rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222] transition-colors">Cancel</button>
+                <button type="submit" className="px-5 py-2 bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 text-white rounded-lg font-bold shadow-sm transition-colors">Save</button>
               </div>
             </form>
           </div>

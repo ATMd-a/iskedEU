@@ -20,18 +20,7 @@ def _default():
 
 
 class _MetricsProxy:
-    """
-    Dict-like facade so every existing call site (SYSTEM_METRICS["x"] += 1,
-    scattered across cnp_scheduler.py, csp.py, faculty_agent.py,
-    enrichment_service.py, ...) keeps working unchanged, but the counters
-    behind it are thread-local instead of one process-wide dict. The admin's
-    "Run Schedule" endpoint is a plain sync function, which FastAPI/Starlette
-    dispatches to a thread-pool thread per request -- with a single shared
-    dict, two schedule runs overlapping in time (two admin sessions, or any
-    near-simultaneous trigger) would increment and read the same counters,
-    corrupting each other's reported bid/conflict/assignment numbers. Each
-    thread now gets its own private counters instead.
-    """
+    """Dict-like facade over thread-local counters, so overlapping schedule runs don't corrupt each other's metrics."""
 
     def _data(self):
         if not hasattr(_local, "data"):
@@ -55,12 +44,7 @@ SYSTEM_METRICS = _MetricsProxy()
 
 
 def reset_metrics():
-    """
-    Starts this thread's counters fresh. Thread-pool threads are reused
-    across requests, so without this a run could inherit stale counts left
-    over from a previous, unrelated run that happened to land on the same
-    thread -- see run_cnp()'s call to this at the top of every run.
-    """
+    """Starts this thread's counters fresh."""
     _local.data = _default()
 
 

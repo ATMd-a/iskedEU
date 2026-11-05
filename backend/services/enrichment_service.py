@@ -2,16 +2,10 @@ import time
 from services.llm_service import classify_subject
 from services.metrics import SYSTEM_METRICS
 
-# -------------------------
-# NORMALIZE
-# -------------------------
 def normalize(text: str) -> str:
     return text.strip().lower() if text else ""
 
 
-# -------------------------
-# ENRICH ONE SUBJECT
-# -------------------------
 def enrich_subject(subject):
 
     SYSTEM_METRICS["llm_calls"] += 1
@@ -31,9 +25,6 @@ def enrich_subject(subject):
     return subject
 
 
-# -------------------------
-# ENRICH ALL SUBJECTS
-# -------------------------
 def enrich_all_subjects(subjects):
 
     SYSTEM_METRICS["llm_start"] = SYSTEM_METRICS["llm_start"] or time.time()
@@ -45,9 +36,6 @@ def enrich_all_subjects(subjects):
     return result
 
 
-# -------------------------
-# ✅ ADD THIS (FIX YOUR ERROR)
-# -------------------------
 def get_enrichment_stats():
 
     llm_time = None

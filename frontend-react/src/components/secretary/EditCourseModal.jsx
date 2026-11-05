@@ -3,15 +3,9 @@ import { X, ChevronDown } from 'lucide-react'
 import API from '../../api'
 
 export default function EditCourseModal({ course, onClose, onSave, dept }) {
-  // Collapsed by default -- Prerequisites and Move-this-course are rarely
-  // needed, so they're tucked behind this toggle instead of always taking
-  // up space.
-  const [showAdvance, setShowAdvance] = useState(false)
+  const [showAdvance, setShowAdvance] = useState(false)  // collapsed by default, rarely needed
 
-  // Real specialization/room tag values already used across this
-  // department's own uploaded curriculum, so typing here can suggest a
-  // real, consistent value instead of the secretary having to remember or
-  // re-type one exactly.
+  // real tag values already in use, so typing here can suggest a consistent value
   const [specSuggestions, setSpecSuggestions] = useState([])
   const [roomTagSuggestions, setRoomTagSuggestions] = useState([])
   useEffect(() => {
@@ -37,11 +31,7 @@ export default function EditCourseModal({ course, onClose, onSave, dept }) {
     units: course.units || '',
     additional_units: course.additional_units || '',
     subject_type: course.subject_type === 'Laboratory' ? 'Laboratory' : 'Lecture',
-    // The stored field names are plural (specializations/room_tags) and
-    // come back as either a real array (Excel-uploaded subjects) or a
-    // plain comma-joined string (manually-edited ones) -- normalize both
-    // to the comma-joined string this form already works with, so Edit
-    // actually shows what's on file instead of appearing blank.
+    // normalize array or comma-joined string into the comma-joined string this form uses
     specialization: Array.isArray(course.specializations) ? course.specializations.join(', ') : (course.specializations || ''),
     room_tag: Array.isArray(course.room_tags) ? course.room_tags.join(', ') : (course.room_tags || ''),
     prerequisites: course.prerequisites || ''
@@ -55,8 +45,7 @@ export default function EditCourseModal({ course, onClose, onSave, dept }) {
     onSave(formData)
   }
 
-  // Tags (specialization, room tag, prerequisites) are all stored as a
-  // comma-joined string in local state, rendered as removable chips.
+  // tags stored as a comma-joined string, rendered as removable chips
   const handleAddTag = (field, tag) => {
     const current = formData[field] ? formData[field].split(',').map(s => s.trim()) : []
     if (tag && !current.includes(tag)) {
@@ -74,7 +63,7 @@ export default function EditCourseModal({ course, onClose, onSave, dept }) {
   const renderTags = (field) => {
     const current = formData[field] ? formData[field].split(',').map(s => s.trim()).filter(Boolean) : []
     return current.map(tag => (
-      <span key={tag} className="inline-flex items-center gap-1 bg-maroon-800 text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
+      <span key={tag} className="inline-flex items-center gap-1 bg-maroon-light dark:bg-maroon-800 text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
         {tag}
         <button type="button" onClick={() => handleRemoveTag(field, tag)}><X className="w-3 h-3" /></button>
       </span>
@@ -92,7 +81,7 @@ export default function EditCourseModal({ course, onClose, onSave, dept }) {
             <button onClick={onClose} className="px-6 py-2 border border-gray-300 dark:border-[#444] rounded-lg font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#222]">
               Cancel
             </button>
-            <button onClick={handleSave} className="bg-maroon-800 hover:bg-maroon-900 text-white px-6 py-2 rounded-lg font-bold">
+            <button onClick={handleSave} className="bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 text-white px-6 py-2 rounded-lg font-bold">
               Save
             </button>
           </div>
@@ -107,7 +96,7 @@ export default function EditCourseModal({ course, onClose, onSave, dept }) {
             <div className="relative w-full">
               <select
                 name="category" value={formData.category} onChange={handleChange}
-                className="w-full appearance-none px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white font-semibold"
+                className="w-full appearance-none px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white font-semibold"
               >
                 <option value="">-Select-</option>
                 <option value="Major">Major</option>

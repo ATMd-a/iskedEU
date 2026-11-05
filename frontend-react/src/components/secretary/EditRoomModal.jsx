@@ -5,9 +5,7 @@ import API from '../../api'
 export default function EditRoomModal({ room, onClose, onSave, mode = 'edit', dept }) {
   const isCreate = mode === 'create'
 
-  // Real subject codes from this department's own uploaded curriculum, so
-  // typing into Authorized Subjects can suggest a real code instead of the
-  // secretary having to remember or re-type one exactly.
+  // real subject codes, so Authorized Subjects can suggest a consistent value
   const [subjectCodes, setSubjectCodes] = useState([])
   useEffect(() => {
     if (!dept) return
@@ -38,7 +36,7 @@ export default function EditRoomModal({ room, onClose, onSave, mode = 'edit', de
   const renderTags = () => {
     const current = roomTag ? roomTag.split(',').map(s => s.trim()).filter(Boolean) : []
     return current.map(tag => (
-      <span key={tag} className="inline-flex items-center gap-1 bg-maroon-800 text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
+      <span key={tag} className="inline-flex items-center gap-1 bg-maroon-light dark:bg-maroon-800 text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
         {tag}
         <button type="button" onClick={() => handleRemoveTag(tag)}><X className="w-3 h-3" /></button>
       </span>
@@ -96,7 +94,7 @@ export default function EditRoomModal({ room, onClose, onSave, mode = 'edit', de
             <button
               onClick={handleSave}
               disabled={isCreate && (!roomCode.trim() || !name.trim())}
-              className="bg-maroon-800 hover:bg-maroon-900 text-white px-6 py-2 rounded-lg font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 text-white px-6 py-2 rounded-lg font-bold disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Save
             </button>
@@ -211,7 +209,7 @@ export default function EditRoomModal({ room, onClose, onSave, mode = 'edit', de
                 className={`w-full px-4 py-2 border rounded-lg font-semibold appearance-none ${
                   isAvailable
                     ? 'border-gray-300 dark:border-[#444] bg-white dark:bg-[#111] dark:text-white'
-                    : 'border-red-300 dark:border-red-900/50 bg-red-50 dark:bg-red-900/10 text-red-700 dark:text-red-400'
+                    : 'border-maroon-300 dark:border-maroon-900/50 bg-maroon-50 dark:bg-maroon-900/10 text-maroon-700 dark:text-maroon-400'
                 }`}
               >
                 <option value="yes">Yes — available for scheduling</option>

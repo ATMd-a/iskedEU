@@ -1,14 +1,4 @@
-"""
-Shared logic for actually applying a conflict resolution to a schedule run —
-used by both the AI-suggestion "Accept" flow and the Manual Overdrive "Run
-Validation Check" flow in the Conflicts tab. Neither of those buttons did
-anything real before this: Accept only saved a note to outcome memory, and
-Manual Overdrive's "Run Validation Check" button was actually wired to the
-exact same no-op. This module validates a concrete (faculty, room, timeslot)
-pick against the SAME hard constraints the real scheduler uses (core/csp.py),
-and — only if valid — writes a real ScheduleAssignment row and marks the
-conflict resolved.
-"""
+"""Validates and applies a concrete (faculty, room, timeslot) conflict resolution, using the real scheduler's constraints."""
 import dataclasses
 
 from sqlalchemy import text
@@ -58,9 +48,7 @@ def format_time(t):
 
 
 def subject_units_lookup(db):
-    """subject_code -> units, across every program on file (subject codes
-    are effectively global, so first one found is good enough for load
-    accounting here)."""
+    """subject_code -> units, across every program on file."""
     lookup = {}
     for prog in db.query(Program).all():
         for s in (prog.subjects or []):
@@ -70,23 +58,7 @@ def subject_units_lookup(db):
 
 
 def build_state_from_run(db, run_id):
-    """
-    Reconstructs a CSP.validate-compatible state dict from every
-    ScheduleAssignment already committed for this run, across ALL
-    departments — double-booking a faculty member or room is a global
-    constraint, not scoped to one department's tab.
-
-    Keyed by faculty_code/room_code, NOT faculty_name/room_name — CSP's
-    own double-booking checks (validate_faculty/validate_room_time) always
-    look a candidate up by its code, matching how the live scheduler
-    itself indexes its in-memory state (cnp_scheduler.py keys state by
-    faculty.faculty_code/room.room_code too). Keying this reconstructed
-    state by name instead silently broke every double-booking check run
-    against it — room_sched.get(r.room_code, []) was looking up a key
-    that was never there, since every real key was a name, so it always
-    came back empty and let an already-booked room/faculty look free
-    (exactly what let the AI suggest a slot that was really taken).
-    """
+    """Reconstructs a CSP.validate-compatible state dict from every ScheduleAssignment in this run, keyed by faculty_code/room_code."""
     rows = db.query(ScheduleAssignment).filter_by(run_id=run_id).all()
     state = {"faculty": {}, "room": {}, "block": {}}
     for r in rows:
@@ -135,11 +107,7 @@ def load_block(db, dept, block_code):
 
 def load_faculty_by_name(db, dept, name):
     from routers.admin_router import rebuild_faculty, get_all_dept_codes
-    # A cross-department AI suggestion (cross_dept_room, cross_dept_faculty)
-    # can name a faculty member who belongs to a DIFFERENT department than
-    # the conflict itself -- searching only `dept` made Accept fail with
-    # "not found" for exactly those suggestions. Own department first (the
-    # common case), then every other department.
+    # search own department first, then every other (cross-dept suggestions can name any department)
     depts = [dept] + [d for d in get_all_dept_codes(db) if d != dept]
     for d in depts:
         for pool in ("own", "ge"):
@@ -152,8 +120,6 @@ def load_faculty_by_name(db, dept, name):
 
 def load_room_by_name(db, dept, name):
     from routers.admin_router import rebuild_rooms, get_all_dept_codes
-    # Same cross-department reasoning as load_faculty_by_name above --
-    # cross_dept_room's whole point is naming a room from another dept.
     depts = [dept] + [d for d in get_all_dept_codes(db) if d != dept]
     for d in depts:
         row = db.query(RoomData).filter_by(dept_code=d).first()
@@ -164,21 +130,8 @@ def load_room_by_name(db, dept, name):
 
 
 def validate_and_apply(db, conflict, faculty_name, room_name, time_str, relax_specialization=False, apply=True):
-    """
-    Validates a concrete (faculty, room, timeslot) pick against the real
-    hard constraints, and — only if valid AND apply=True — persists a
-    ScheduleAssignment and marks the conflict resolved. Returns
-    (success, errors, assignment_dict) either way, so apply=False (the
-    Manual Overdrive "Run Validation Check" button) can show the exact
-    same "here's what would be assigned" preview the real Accept/apply
-    path shows, without writing anything until a separate explicit Accept.
-
-    relax_specialization mirrors the same flag find_candidate_slot() was
-    searched with — an AI "relax specialization" option is only ever a
-    valid candidate under a relaxed specialization check, so re-validating
-    it here with the full, strict check would always fail the very thing
-    the option exists to do.
-    """
+    """Validates a (faculty, room, timeslot) pick; if valid and apply=True, persists it and resolves the conflict.
+    Returns (success, errors, assignment_dict) either way, so apply=False can preview without writing."""
     dept = conflict.dept_code
     errors = []
 
@@ -202,16 +155,7 @@ def validate_and_apply(db, conflict, faculty_name, room_name, time_str, relax_sp
     if errors:
         return False, errors, None
 
-    # Two departments (or two browser tabs) resolving a conflict at the
-    # same moment is a real race, not a hypothetical one -- cross_dept_room
-    # specifically means searching EVERY department's rooms, so two
-    # unrelated resolutions can land on the exact same free room+time at
-    # once. Without this, both would read the schedule as free, both pass
-    # validation, and both commit a real double-booking with no error to
-    # either secretary. A transaction-scoped advisory lock keyed on the run
-    # serializes just the read-validate-write critical section below --
-    # auto-released on commit or rollback, no cleanup needed, and it never
-    # blocks work on a DIFFERENT run or the read-only resolve_ai preview.
+    # serializes concurrent resolutions against the same run to prevent a double-booking race
     db.execute(text("SELECT pg_advisory_xact_lock(:run_id)"), {"run_id": conflict.run_id})
 
     state, run_rows = build_state_from_run(db, conflict.run_id)
@@ -244,46 +188,20 @@ def validate_and_apply(db, conflict, faculty_name, room_name, time_str, relax_sp
     )
     db.add(new_row)
     conflict.resolved = True
-    conflict.resolved_faculty = faculty.name
-    conflict.resolved_room = room.name
-    conflict.resolved_time = format_time(time_range)
     db.commit()
 
     return True, [], preview
 
 
 def find_candidate_slot(subject, block, faculty_pool, room_pool, state, relax_specialization=False):
-    """
-    Applies the same CNP shape the real scheduler uses (core/cnp_scheduler.py's
-    _schedule_one) to pick a candidate, instead of just taking the first
-    legal (faculty, room, time) triple the pool happens to enumerate first:
-    faculty bid via faculty_agent.bid() and are tried best-utility-first;
-    room/time combinations are scored via the same score_slot() heuristic
-    (time-of-day, same-day gap) and tried best-scoring-first. The first
-    pairing that holds up under the same hard constraints the real scheduler
-    enforces (core/csp.py) wins — so an "Accept" built from this names the
-    genuinely best available option, not an arbitrary one, while staying
-    just as guaranteed-schedulable as before.
-
-    Ranking is intentionally a best-effort preference, not a second hard
-    gate: under relax_specialization, a faculty member with no real
-    specialization overlap still gets a shot (bid() returns None for them,
-    so they're appended at utility 0 — tried only after anyone with a
-    genuine match or an explicit assignment), exactly mirroring what
-    "relax specialization" is supposed to allow.
-    """
+    """Picks the best available (faculty, room, time) candidate, ranked and validated the same way the real scheduler does."""
     from agents.faculty_agent import bid as faculty_bid
     from core.heuristics import score_slot
 
     search_subject = dataclasses.replace(subject, specializations=[]) if relax_specialization else subject
     timeslots = get_timeslots_for_subject(subject, {}, "standard")
 
-    # Step 1: rank every faculty by the same deterministic utility formula
-    # the real scheduler bids with — ranked against the REAL subject (so
-    # relaxation doesn't distort who's a genuine match), while eligibility
-    # under relaxed mode is enforced later by CSP.validate_faculty on the
-    # (possibly specialization-stripped) search_subject, not by bid()'s own
-    # hard gate.
+    # Step 1: rank faculty by utility against the real subject.
     bids = []
     for faculty in faculty_pool:
         b = faculty_bid(faculty, subject)
@@ -295,9 +213,7 @@ def find_candidate_slot(subject, block, faculty_pool, room_pool, state, relax_sp
     if not bids:
         return None, None, None
 
-    # Step 2: enumerate every valid room+timeslot, independent of which
-    # faculty ends up teaching it, scored the same way a fresh scheduling
-    # decision would be (time-of-day preference, same-day gap avoidance).
+    # Step 2: enumerate valid room+timeslot candidates, scored by score_slot().
     candidate_slots = []
     for room in room_pool:
         for day, start, end in timeslots:

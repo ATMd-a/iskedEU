@@ -22,9 +22,9 @@ function Toast({ toast, onClose }) {
   const isError = toast.type !== 'success'
   return (
     <div
-      className={`fixed top-6 right-6 z-[100] flex items-start gap-3 max-w-sm p-4 rounded-xl shadow-lg border animate-in fade-in slide-in-from-top-2 duration-200 ${
+      className={`fixed bottom-6 right-6 z-[100] flex items-start gap-3 max-w-sm p-4 rounded-xl shadow-lg border animate-in fade-in slide-in-from-bottom-4 duration-200 ${
         isError
-          ? 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-800 dark:text-red-300'
+          ? 'bg-maroon-50 dark:bg-maroon-900/20 border-maroon-200 dark:border-maroon-800 text-maroon-800 dark:text-maroon-300'
           : 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-800 dark:text-green-300'
       }`}
     >

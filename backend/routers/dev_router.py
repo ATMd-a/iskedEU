@@ -1,37 +1,6 @@
 """
-Developer-only setup tools for admins.
-
-These are NOT part of the normal secretary/admin workflow — they exist to
-fast-forward through manual setup while developing/testing: creating the
-real department accounts, and bulk-loading sample data from files sitting
-on disk instead of clicking through file pickers one department at a time.
-
-Where to put your data:
-
-    backend/dev_data/<DEPT_CODE>/
-
-For example:
-
-    backend/dev_data/CAS/CAS-Faculty.xlsx
-    backend/dev_data/CAS/CAS-Rooms.xlsx
-    backend/dev_data/CAS/BSPSY.xlsx
-    backend/dev_data/CAS/BSBIO.xlsx
-    backend/dev_data/CENG/CENG-Faculty.xlsx
-    backend/dev_data/CENG/CENG-Rooms.xlsx
-    backend/dev_data/CENG/BSCE.xlsx
-    ...
-
-This lives under backend/, which is already mounted into the running
-container via docker-compose's `./backend:/app` volume — so you don't need
-to touch docker-compose.yml or rebuild anything, just drop the folders in
-and click the buttons.
-
-File naming rule inside each department folder:
-  - any .xlsx file with "FACULTY" in its name -> that department's faculty file
-  - any .xlsx file with "ROOM" in its name    -> that department's rooms file
-  - every other .xlsx file                     -> a curriculum/subjects file
-    (one workbook, one sheet per program - same format as a normal
-    "Upload Subjects" file)
+Developer-only setup tools for admins: seeds department accounts and bulk-loads
+sample data from backend/dev_data/<DEPT_CODE>/ (files named *FACULTY*/*ROOM*/other).
 """
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
@@ -53,9 +22,7 @@ from data.loader import load_subjects_from_excel, load_faculty_from_excel, load_
 
 router = APIRouter(prefix="/admin/dev", tags=["dev"])
 
-# The real 10 departments. This is the single source of truth for what
-# "Seed 10 Department Accounts" creates — there is no other hardcoded
-# department list anywhere else in the app anymore.
+# The 10 departments "Seed 10 Department Accounts" creates.
 DEPARTMENTS = [
     ("CAFA", "College of Architecture and Fine Arts"),
     ("CAS", "College of Arts and Sciences"),
@@ -83,12 +50,7 @@ def _dept_folder(code: str) -> Path:
 
 
 def _default_block_rows(program_year_counts, semester: int, default_students: int = 40):
-    """
-    Auto-lettered, evenly-sized blocks (A, B, C...) for dev-seeding
-    convenience — real per-block enrollment/parent-linking is expected to
-    be entered manually afterward via the Blocks screen.
-    program_year_counts: [(program_code, year, count), ...].
-    """
+    """Auto-lettered, evenly-sized blocks for dev seeding. program_year_counts: [(program_code, year, count), ...]."""
     rows = []
     for program_code, year, count in program_year_counts:
         for i in range(int(count)):
@@ -169,11 +131,7 @@ def seed_accounts(db: Session = Depends(get_db), current_user: User = Depends(re
 
 @router.post("/seed_curricula")
 def seed_curricula(db: Session = Depends(get_db), current_user: User = Depends(require_admin_dev)):
-    """
-    Button 2 — loads every curriculum/subjects file for every department
-    from backend/dev_data/<CODE>/, in one click. Mirrors exactly what
-    POST /dept/{dept}/upload/subjects does for a single manual upload.
-    """
+    """Loads every curriculum/subjects file for every department from backend/dev_data/<CODE>/."""
     if not DEV_DATA_DIR.exists():
         raise HTTPException(status_code=400, detail=f"dev_data folder not found at {DEV_DATA_DIR}")
 
@@ -217,11 +175,7 @@ def seed_curricula(db: Session = Depends(get_db), current_user: User = Depends(r
 
 @router.post("/seed_faculty_rooms")
 def seed_faculty_rooms(db: Session = Depends(get_db), current_user: User = Depends(require_admin_dev)):
-    """
-    Button 3 — loads each department's faculty file and rooms file from
-    backend/dev_data/<CODE>/, in one click. Mirrors exactly what
-    POST /dept/{dept}/upload/faculty and /upload/rooms do individually.
-    """
+    """Loads each department's faculty and rooms files from backend/dev_data/<CODE>/."""
     if not DEV_DATA_DIR.exists():
         raise HTTPException(status_code=400, detail=f"dev_data folder not found at {DEV_DATA_DIR}")
 
@@ -247,12 +201,7 @@ def seed_faculty_rooms(db: Session = Depends(get_db), current_user: User = Depen
                 else:
                     row = FacultyData(dept_code=code, data=faculty_json)
                     db.add(row)
-                # Flush (not commit) so a second FACULTY file for the same
-                # dept in this same loop sees the row just added above
-                # instead of racing it into a duplicate-key insert — with
-                # autoflush=False (database.py) the query above wouldn't
-                # otherwise see this uncommitted row.
-                db.flush()
+                db.flush()  # avoids a duplicate-key race within this same loop
                 dept_result["faculty_count"] = len(faculty)
                 changed = True
 
@@ -272,8 +221,7 @@ def seed_faculty_rooms(db: Session = Depends(get_db), current_user: User = Depen
         db.commit()
 
         if changed:
-            # Faculty/rooms changed — same rule as a manual upload: needs
-            # re-confirmation before the department counts as Ready again.
+            # needs re-confirmation before the department counts as Ready again
             ready_row = db.query(DeptReady).filter_by(dept_code=code).first()
             if ready_row:
                 ready_row.is_ready = False
@@ -289,15 +237,7 @@ def seed_faculty_rooms(db: Session = Depends(get_db), current_user: User = Depen
 
 @router.post("/seed_ccms_blocks")
 def seed_ccms_blocks(db: Session = Depends(get_db), current_user: User = Depends(require_admin_dev)):
-    """
-    CCMS-only dev button — loads just CCMS's curriculum, faculty and rooms
-    from backend/dev_data/CCMS/ (the other 9 departments are untouched),
-    then spreads a total of 24 blocks across every (program, year level)
-    combination in CCMS's curriculum as evenly as possible, and marks CCMS
-    Ready. Meant for a fast, small, 1st-semester-only test run of CCMS
-    alone instead of the full 10-department "Seed 10 Department Accounts"
-    + "Load All..." + "Mark All Ready" pipeline.
-    """
+    """Loads just CCMS's curriculum/faculty/rooms, spreads 24 blocks across its programs, and marks it Ready."""
     code = "CCMS"
     folder = _dept_folder(code)
     if not folder.is_dir():
@@ -340,7 +280,7 @@ def seed_ccms_blocks(db: Session = Depends(get_db), current_user: User = Depends
                 row.data = faculty_json
             else:
                 db.add(FacultyData(dept_code=code, data=faculty_json))
-            db.flush()  # see comment in seed_faculty_rooms — avoids a duplicate-key race within this same loop
+            db.flush()  # avoids a duplicate-key race within this same loop
             faculty_count = len(faculty)
 
         elif "ROOM" in name_upper:
@@ -375,9 +315,6 @@ def seed_ccms_blocks(db: Session = Depends(get_db), current_user: User = Depends
             block_summary.setdefault(p.program_code, {})[y] = count
     _replace_block_rows(db, code, _default_block_rows(program_year_counts, SEMESTER))
 
-    # Don't mark Ready if CCMS still has no faculty at all (no file in this
-    # run AND none already in the DB) — that's exactly what produces a wall
-    # of NO_BIDS conflicts with no obvious cause.
     existing_faculty = db.query(FacultyData).filter_by(dept_code=code).first()
     if not existing_faculty or not existing_faculty.data:
         raise HTTPException(
@@ -409,19 +346,7 @@ def seed_ccms_blocks(db: Session = Depends(get_db), current_user: User = Depends
 
 @router.post("/seed_default_blocks")
 def seed_default_blocks(db: Session = Depends(get_db), current_user: User = Depends(require_admin_dev)):
-    """
-    Button 4 — creates 1 default block per year level, for all 3
-    semesters, for every uploaded program that doesn't already have
-    blocks of its own. Previously this happened silently as a side effect
-    of mark_all_ready; separated out into its own explicit step so block
-    creation is something you can see happen (and re-run on its own if a
-    new program gets uploaded later) rather than a hidden part of marking
-    departments Ready. Real per-block enrollment/parent-linking is still
-    expected to be entered manually afterward via the Blocks screen -- a
-    zero-student default block doesn't count as real (see
-    core/builder.py's build_blocks), this just gets a department past the
-    "no blocks at all" state fast enough to test with.
-    """
+    """Creates 1 default block per year level, for all 3 semesters, for every program without blocks of its own."""
     results = {}
     for code, _ in DEPARTMENTS:
         programs = db.query(Program).filter_by(dept_code=code).all()
@@ -431,12 +356,7 @@ def seed_default_blocks(db: Session = Depends(get_db), current_user: User = Depe
 
         block_row = db.query(BlockData).filter_by(dept_code=code).first()
         existing_rows = list(block_row.data) if block_row else []
-        # Per (program, semester), not just per program -- a program with a
-        # block in only one semester (e.g. hand-added before this button
-        # existed) still needs the other two semesters seeded. Checking
-        # presence at the program level alone made this button a no-op for
-        # any such program, since it looked "already covered" even where
-        # it had zero blocks for 2 of its 3 semesters.
+        # tracked per (program, semester), not just per program
         existing_program_sems = {(r.get("program"), r.get("semester")) for r in existing_rows}
         new_rows = []
         for prog in programs:
@@ -458,15 +378,7 @@ def seed_default_blocks(db: Session = Depends(get_db), current_user: User = Depe
 
 
 def _curriculum_covers(program, year_level, semester):
-    """True if this program's uploaded curriculum actually has at least one
-    subject for this (year, semester) combo. Mirrors core/builder.py's
-    build_curricula, which groups subjects by (year, sem) and only ever
-    produces a Curriculum for combos that appear there -- a block created
-    for a combo with no match here has no Curriculum to find at schedule
-    time. Used below so a registrar enrollment row for a program/year the
-    uploaded curriculum doesn't actually cover (e.g. a 5th-year row for a
-    program whose curriculum file only goes to year 4) is skipped and
-    reported instead of creating a block with nothing to schedule."""
+    """True if this program's uploaded curriculum has at least one subject for this (year, semester)."""
     return any(
         int(s.get("year", 0) or 0) == year_level and int(s.get("sem", 0) or 0) == semester
         for s in (program.subjects or [])
@@ -492,28 +404,7 @@ class ApplyEnrollmentBlocksRequest(BaseModel):
 @router.post("/parse_enrollment_excel")
 def parse_enrollment_excel(file: UploadFile = File(...), semester: Optional[int] = Form(None),
                             current_user: User = Depends(require_admin_dev)):
-    """
-    Reads a registrar "Summary of Enrollment by Course" workbook straight
-    from the file the registrar exports and turns it into the same row
-    shape apply_enrollment_blocks below expects (dept_code, program_code,
-    year_level, semester, total_students) -- so Button 7 no longer needs
-    a hand-built rows JSON first. This endpoint only extracts; nothing is
-    written to the database here, and nothing here checks the rows
-    against known departments/programs/curricula either -- that's still
-    apply_enrollment_blocks's job on Preview.
-
-    The export's own merged cells carry the forward-filled meaning: a
-    College value appears once at the top of each college's row group,
-    openpyxl reads every other row in that merge as None, so this walks
-    rows top to bottom carrying the last-seen College down until a new
-    one appears. A "TOTAL" row closes each college's group and is
-    skipped; "GRAND TOTAL" ends the sheet.
-
-    Semester isn't a per-row column in this export -- one workbook is one
-    semester, named in the sheet's own title text ("A.Y. 2024-2025,
-    Semester 1"). That text is searched first; pass `semester` (1 or 2)
-    explicitly only if detection fails or is wrong for a given export.
-    """
+    """Parses a registrar enrollment workbook into rows for apply_enrollment_blocks. Extracts only, writes nothing."""
     DEV_DATA_DIR.mkdir(parents=True, exist_ok=True)
     tmp_path = DEV_DATA_DIR / f"_uploaded_enrollment_{current_user.id}.xlsx"
     with open(tmp_path, "wb") as f:
@@ -614,33 +505,8 @@ def parse_enrollment_excel(file: UploadFile = File(...), semester: Optional[int]
 @router.post("/apply_enrollment_blocks")
 def apply_enrollment_blocks(req: ApplyEnrollmentBlocksRequest, db: Session = Depends(get_db),
                              current_user: User = Depends(require_admin_dev)):
-    """
-    Button 7 — creates/replaces blocks sized from REAL registrar enrollment
-    counts (dept/program/year/semester/total_students) instead of the flat
-    40-student defaults the other seed buttons above use. Input is already-
-    extracted row data (this environment has no OCR engine, so a registrar
-    PDF is read and converted to these rows by a human or by Claude first,
-    the same way any other curriculum/faculty/room file is verified before
-    it's trusted). Only 1st and 2nd semester are accepted (semester=3 is
-    refused) since a registrar enrollment summary never reports Summer
-    headcounts, and only the 10 real colleges in DEPARTMENTS are in scope
-    -- a registrar export also covers graduate programs, law, and extension
-    campuses, which are out of scope here and rejected rather than
-    silently accepted.
-
-    Two-step by design, same reasoning as Manual Overdrive's "Run
-    Validation Check" elsewhere in this app: confirm=False (the default)
-    returns a full preview of exactly what would be created, replaced, or
-    skipped and why, without writing anything. This REPLACES every
-    existing block for each (program, year, semester) a row touches, so
-    an admin should see that preview and confirm it's right before
-    confirm=True actually commits it. Replacement is scoped to the exact
-    (program, year, semester) a row names -- a block for the same program
-    in a different year or semester, not covered by this upload, is left
-    untouched. A registrar course code that doesn't exactly match an
-    uploaded Program (e.g. a tracked program like BSIT-CN vs the
-    registrar's plain BSIT) is skipped and reported rather than guessed at.
-    """
+    """Creates/replaces blocks sized from real registrar enrollment counts.
+    confirm=False previews what would change; confirm=True commits it."""
     known_depts = {code for code, _ in DEPARTMENTS}
     preview = {
         "to_apply": [], "unmatched_programs": [], "no_curriculum": [],
@@ -721,15 +587,7 @@ def apply_enrollment_blocks(req: ApplyEnrollmentBlocksRequest, db: Session = Dep
 
 @router.post("/mark_all_ready")
 def mark_all_ready(db: Session = Depends(get_db), current_user: User = Depends(require_admin_dev)):
-    """
-    Button 5 — marks every department that has at least one uploaded
-    program as Ready. No longer creates blocks itself (see
-    seed_default_blocks above) -- a department with real subjects and no
-    real blocks yet still gets marked Ready here, but run_schedule's own
-    "no blocks have been added for it yet" check (admin_router.py) is what
-    actually catches that before a run, same as it always did for a
-    program nobody ever ran seed_default_blocks or the Blocks screen for.
-    """
+    """Marks every department with at least one uploaded program as Ready. Does not create blocks itself."""
     results = {}
     for code, _ in DEPARTMENTS:
         programs = db.query(Program).filter_by(dept_code=code).all()

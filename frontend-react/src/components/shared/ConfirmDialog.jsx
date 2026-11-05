@@ -41,7 +41,7 @@ function ConfirmDialog({ open, title, message, requireText, confirmLabel = 'Dele
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-start gap-3 mb-4">
-          {danger && <AlertTriangle className="w-6 h-6 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />}
+          {danger && <AlertTriangle className="w-6 h-6 text-maroon-600 dark:text-maroon-400 shrink-0 mt-0.5" />}
           <div>
             <h3 className="font-bold text-gray-900 dark:text-white">{title}</h3>
             {message && <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{message}</p>}
@@ -56,7 +56,7 @@ function ConfirmDialog({ open, title, message, requireText, confirmLabel = 'Dele
             onChange={e => setTyped(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && canConfirm) onConfirm(typed) }}
             placeholder={`Type "${requireText}" to confirm`}
-            className="w-full mb-4 px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg bg-gray-50 dark:bg-[#111] dark:text-white focus:ring-2 focus:ring-red-500 outline-none"
+            className="w-full mb-4 px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg bg-gray-50 dark:bg-[#111] dark:text-white focus:ring-2 focus:ring-maroon-500 outline-none"
           />
         )}
 
@@ -71,7 +71,9 @@ function ConfirmDialog({ open, title, message, requireText, confirmLabel = 'Dele
             onClick={() => onConfirm(typed)}
             disabled={!canConfirm}
             className={`px-4 py-2 text-sm font-bold rounded-lg transition shadow-sm disabled:opacity-40 disabled:cursor-not-allowed ${
-              danger ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-maroon-800 hover:bg-maroon-900 text-white'
+              danger
+                ? 'bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-600 dark:hover:bg-maroon-700 text-white'
+                : 'bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 text-white'
             }`}
           >
             {confirmLabel}

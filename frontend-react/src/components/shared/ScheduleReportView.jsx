@@ -4,18 +4,14 @@ import { Download, Calendar, Layers, Users, Building, DoorOpen, ChevronDown, Lay
 
 const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']
 
-// Class meeting patterns are stored compound (e.g. "MW" meets BOTH Monday
-// and Wednesday at the same time) — the calendar grid needs one column per
-// real weekday, so each compound code expands to every day it covers.
+// Expands a compound meeting-day code (MW/TTH) to the real weekday columns it covers.
 const DAY_EXPAND = {
   MW: ['MONDAY', 'WEDNESDAY'],
   TTH: ['TUESDAY', 'THURSDAY'],
   F: ['FRIDAY'],
   SAT: ['SATURDAY'],
   SUN: ['SUNDAY'],
-  // Solo weekday codes -- PE activity subjects can land on any single
-  // weekday (once-a-week rule), not just the compound/Friday patterns
-  // above, so each needs its own one-day expansion too.
+  // solo weekday codes, for PE's once-a-week rule
   M: ['MONDAY'],
   T: ['TUESDAY'],
   W: ['WEDNESDAY'],
@@ -28,19 +24,14 @@ for (let h = 6; h <= 20; h++) {
   TIMES.push(`${h}:30`)
 }
 
-// "7:30" instead of "19:30" — only the Overall view's grid uses this;
-// Block/Faculty/Room keep the plain 24-hour-ish labels they always had.
+// "7:30" instead of "19:30" — only used by the Overall view's grid.
 const to12Hour = (time24) => {
   const [h, m] = time24.split(':').map(Number)
   const hour12 = h % 12 === 0 ? 12 : h % 12
   return `${hour12}:${String(m).padStart(2, '0')}`
 }
 
-// Block/Faculty/Room color by the assignment's real category
-// (computed server-side in _assignment_category, admin_router.py /
-// dept_router.py) instead of a hash of the subject code — a secretary
-// scanning the grid cares whether a class is a Major subject, regular GE,
-// or PE/ROTC/NSTP, not that "CS101" always happens to render teal.
+// Block/Faculty/Room color by the assignment's real category (server-computed), not a code hash.
 const CATEGORY_COLORS = {
   'Major': 'bg-blue-200 text-blue-900 dark:bg-blue-900/30 dark:text-blue-300',
   'General Education': 'bg-green-200 text-green-900 dark:bg-green-900/30 dark:text-green-300',
@@ -49,12 +40,7 @@ const CATEGORY_COLORS = {
 const FALLBACK_COLOR = 'bg-gray-200 text-gray-900 dark:bg-gray-700/40 dark:text-gray-300'
 const getColorForCategory = (category) => CATEGORY_COLORS[category] || FALLBACK_COLOR
 
-// The Overall view is a different shape entirely: rows are ROOMS, columns
-// are grouped by meeting pattern (MW/TTH/F/SAT/SUN, plus the solo weekday
-// codes M/T/W/TH that PE's once-a-week rule can produce) and then by the
-// actual timeslot boundaries in use, and a class occupies a horizontal
-// span of columns matching how long it runs — a room-utilization board,
-// not a per-day calendar. Plain outlined cells, no color-coding/legend.
+// Overall view is a room-utilization board: rows are rooms, columns grouped by meeting pattern then timeslot.
 const DAY_GROUP_ORDER = ['MW', 'TTH', 'M', 'T', 'W', 'TH', 'F', 'SAT', 'SUN']
 const toMinutes = (t) => {
   const [h, m] = t.split(':').map(Number)
@@ -69,30 +55,16 @@ const TABS = [
 ]
 
 /**
- * Pure presentational schedule report — the same view used by both the
- * secretary's Schedule Report tab and the admin's Reports > Schedule tab.
- * Takes already-fetched data as props rather than fetching its own, so an
- * admin view can feed it an all-departments (or department-filtered) run
- * while a secretary view feeds it just their own department's run.
- *
- * Overall intentionally looks different from Block/Faculty/Room:
- * Overall uses the newer folder-tab / bordered-panel / legend / auto-height
- * calendar (rows grow when several classes stack into the same slot).
- * Block/Faculty/Room keep the original look — a plain pill tab
- * bar, a calendar where each class spans rows by its real duration, and no
- * legend.
- *
- * `extraFilter` is an optional node rendered alongside the Block/Faculty/
- * Room filter dropdown — the admin view uses this slot for its "which
- * department" dropdown, which doesn't apply to a secretary (already scoped
- * to their own department).
+ * Pure presentational schedule report, shared by the secretary's Schedule Report tab
+ * and the admin's Reports > Schedule tab. Takes already-fetched data as props.
+ * `extraFilter` is an optional node next to the filter dropdown (the admin's dept picker).
  */
 function ScheduleReportView({
   title = 'Schedule Report',
   subtitle = '',
   assignments = [],
-  crossDeptAssignments = [], // this dept's faculty teaching another dept's blocks — merged into the Faculty tab only, highlighted
-  roomsUsedByOthers = [], // another dept's block placed in one of THIS dept's own rooms — merged into the Room tab only, highlighted
+  crossDeptAssignments = [], // this dept's faculty teaching another dept's blocks — Faculty tab only
+  roomsUsedByOthers = [], // another dept's block in one of THIS dept's rooms — Room tab only
   dept = null,       // department to export posters for; export disabled if falsy
   runId = null,
   extraFilter = null,
@@ -103,11 +75,7 @@ function ScheduleReportView({
   const [exporting, setExporting] = useState(false)
   const exportMenuRef = useRef(null)
 
-  // '' = every block/room, one page each. A specific code = just that one
-  // page. Defaults to whatever's currently selected on screen (if the
-  // secretary is already looking at one block/room) so the common case —
-  // "export the thing I'm looking at" — needs no extra picking, but "All"
-  // is always one click away too.
+  // '' = every block/room, one page each; a code = just that one. Defaults to the current filter selection.
   const [exportBlockTarget, setExportBlockTarget] = useState('')
   const [exportRoomTarget, setExportRoomTarget] = useState('')
   useEffect(() => {
@@ -118,10 +86,8 @@ function ScheduleReportView({
   const isOverall = activeTab === 'Overall'
   const tabs = TABS
 
-  // Downloads a printable PDF. posterType "block"/"room" + target="" means
-  // every block/room, one landscape page each; target=a specific code means
-  // just that one page. posterType "overall" ignores target entirely — it's
-  // always the whole department, tiled across 4 pages.
+  // Downloads a printable PDF: posterType "block"/"room" (target='' = every one, or just one code),
+  // or "overall" (target ignored — always the whole department, tiled across 4 pages).
   const handleExportPosters = async (posterType, target = '') => {
     if (!dept || !runId) return
     setShowExportMenu(false)
@@ -220,10 +186,7 @@ function ScheduleReportView({
     ))
   ), [])
 
-  // --- Overall: a room-utilization board — one row per room, columns
-  // grouped by meeting pattern (MW/TTH/F/SAT/SUN) then by the actual
-  // timeslot boundaries in use that day, a class spans however many
-  // columns its real duration covers.
+  // Overall: one row per room, columns grouped by meeting pattern then by timeslot boundary.
   const renderOverallCalendar = () => {
     const groupsPresent = DAY_GROUP_ORDER.filter(g =>
       filteredAssignments.some(a => (a.time || '').split(' ')[0]?.toUpperCase() === g)
@@ -233,10 +196,10 @@ function ScheduleReportView({
       return <div className="p-10 text-center text-gray-400 text-sm bg-white dark:bg-[#1a1a1a]">No classes to show yet.</div>
     }
 
-    // Every distinct start/end time within a day-group, shared across all
-    // rooms so a class's start/end always lands exactly on a column edge.
+    // every distinct start/end time within a day-group, so columns line up across rooms
     const boundarySets = {}
     const roomSet = new Set()
+    const roomDeptMap = {}
     filteredAssignments.forEach(a => {
       const [code, range] = (a.time || '').split(' ')
       if (!code || !range || !groupsPresent.includes(code)) return
@@ -245,16 +208,29 @@ function ScheduleReportView({
       if (!boundarySets[code]) boundarySets[code] = new Set()
       boundarySets[code].add(start)
       boundarySets[code].add(end)
-      if (a.room) roomSet.add(a.room)
+      if (a.room) {
+        roomSet.add(a.room)
+        if (a.room_dept) roomDeptMap[a.room] = a.room_dept
+      }
     })
     const boundaries = {}
     groupsPresent.forEach(g => {
       boundaries[g] = [...(boundarySets[g] || [])].sort((x, y) => toMinutes(x) - toMinutes(y))
     })
-    const rooms = [...roomSet].sort()
+    // group by owning department; pin `dept`'s own rooms first when one is set
+    const rooms = [...roomSet].sort((a, b) => {
+      const deptA = roomDeptMap[a] || ''
+      const deptB = roomDeptMap[b] || ''
+      if (dept) {
+        const ownA = deptA === dept ? 0 : 1
+        const ownB = deptB === dept ? 0 : 1
+        if (ownA !== ownB) return ownA - ownB
+      }
+      if (deptA !== deptB) return deptA.localeCompare(deptB)
+      return a.localeCompare(b)
+    })
 
-    // Flatten every group's sub-columns into one ordered list, remembering
-    // each group's offset into that flat space.
+    // flatten every group's sub-columns into one ordered list
     let offset = 0
     const groupInfo = {}
     const flatColumns = []
@@ -324,7 +300,7 @@ function ScheduleReportView({
                         <div className="font-bold truncate">{e.event.block}- {e.event.subject}</div>
                         <div className="text-gray-600 dark:text-gray-400 truncate">{e.event.faculty}</div>
                         <div className="text-gray-600 dark:text-gray-400 truncate">{e.event.block}</div>
-                        <div className="text-red-700 dark:text-red-400 font-semibold truncate">{e.timeLabel}</div>
+                        <div className="text-maroon-700 dark:text-maroon-400 font-semibold truncate">{e.timeLabel}</div>
                       </div>
                     </td>
                   )
@@ -350,8 +326,7 @@ function ScheduleReportView({
     )
   }
 
-  // --- Block/Faculty/Room: original look — fixed row height,
-  // each class spans rows by real duration, colored by category.
+  // Block/Faculty/Room: fixed row height, each class spans rows by duration, colored by category.
   const renderClassicCalendar = () => {
     return (
       <div>
@@ -396,13 +371,7 @@ function ScheduleReportView({
             if (!parsed) return []
             const colorClass = getColorForCategory(event.category)
 
-            // Each grid row is a 30-min slot (40px tall). The box below
-            // packs up to 4 text lines, which only fits when the event
-            // spans at least ~3 rows (1.5hrs) -- a short 30/60-min event
-            // showing all 4 unconditionally would overflow the box height
-            // and get clipped mid-line by overflow-hidden, which reads as
-            // garbled/corrupted text rather than a clean truncation. Show
-            // fewer lines the shorter the slot instead.
+            // show fewer text lines the shorter the slot, so a short event doesn't overflow/clip
             const rowSpan = parsed.endRow - parsed.startRow
 
             return parsed.days.map(day => {
@@ -447,7 +416,7 @@ function ScheduleReportView({
       <select
         value={filterValue}
         onChange={(e) => setFilterValue(e.target.value)}
-        className="appearance-none pl-4 pr-10 py-2.5 text-sm font-medium border border-gray-300 dark:border-[#444] rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#1a1a1a] dark:text-gray-200 shadow-sm min-w-[200px]"
+        className="appearance-none pl-4 pr-10 py-2.5 text-sm font-medium border border-gray-300 dark:border-[#444] rounded-xl focus:outline-none focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#1a1a1a] dark:text-gray-200 shadow-sm min-w-[200px]"
       >
         {activeTab === 'Block' && blocks.map(b => <option key={b} value={b}>{b}</option>)}
         {activeTab === 'Faculty' && faculties.map(f => <option key={f} value={f}>{f}</option>)}
@@ -475,7 +444,7 @@ function ScheduleReportView({
             onClick={() => setShowExportMenu(v => !v)}
             disabled={exporting || !dept}
             title={!dept ? 'Select a single department to export' : undefined}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm disabled:opacity-50"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-maroon-800 dark:bg-maroon-700 rounded-lg hover:bg-maroon-900 dark:hover:bg-maroon-600 transition shadow-sm disabled:opacity-50"
           >
             <Download className="w-4 h-4" />
             {exporting ? 'Generating...' : 'Export'}
@@ -486,7 +455,7 @@ function ScheduleReportView({
               {/* Block Schedules — All, or one specific block */}
               <div className="px-4 py-3 border-b border-gray-100 dark:border-[#333]">
                 <div className="flex items-start gap-3 mb-2">
-                  <Layers className="w-4 h-4 mt-0.5 text-maroon-800 dark:text-red-400 shrink-0" />
+                  <Layers className="w-4 h-4 mt-0.5 text-maroon-800 dark:text-maroon-400 shrink-0" />
                   <div>
                     <div className="text-sm font-semibold text-gray-800 dark:text-gray-200">Block Schedules (PDF)</div>
                     <div className="text-xs text-gray-500 mt-0.5">Landscape timetable grid — one page per block, or just one</div>
@@ -503,7 +472,7 @@ function ScheduleReportView({
                   </select>
                   <button
                     onClick={() => handleExportPosters('block', exportBlockTarget)}
-                    className="px-3 py-1.5 text-xs font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors shrink-0"
+                    className="px-3 py-1.5 text-xs font-bold text-white bg-maroon-800 rounded-lg hover:bg-maroon-900 transition-colors shrink-0"
                   >
                     Download
                   </button>
@@ -513,7 +482,7 @@ function ScheduleReportView({
               {/* Room Schedules — All, or one specific room */}
               <div className="px-4 py-3 border-b border-gray-100 dark:border-[#333]">
                 <div className="flex items-start gap-3 mb-2">
-                  <DoorOpen className="w-4 h-4 mt-0.5 text-maroon-800 dark:text-red-400 shrink-0" />
+                  <DoorOpen className="w-4 h-4 mt-0.5 text-maroon-800 dark:text-maroon-400 shrink-0" />
                   <div>
                     <div className="text-sm font-semibold text-gray-800 dark:text-gray-200">Room Schedules (PDF)</div>
                     <div className="text-xs text-gray-500 mt-0.5">Landscape timetable grid — one page per room, or just one</div>
@@ -530,7 +499,7 @@ function ScheduleReportView({
                   </select>
                   <button
                     onClick={() => handleExportPosters('room', exportRoomTarget)}
-                    className="px-3 py-1.5 text-xs font-bold text-white bg-red-800 rounded-lg hover:bg-red-900 transition-colors shrink-0"
+                    className="px-3 py-1.5 text-xs font-bold text-white bg-maroon-800 rounded-lg hover:bg-maroon-900 transition-colors shrink-0"
                   >
                     Download
                   </button>
@@ -545,7 +514,7 @@ function ScheduleReportView({
                 onClick={() => handleExportPosters('overall')}
                 className="w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-[#222] transition"
               >
-                <LayoutGrid className="w-4 h-4 mt-0.5 text-maroon-800 dark:text-red-400 shrink-0" />
+                <LayoutGrid className="w-4 h-4 mt-0.5 text-maroon-800 dark:text-maroon-400 shrink-0" />
                 <div>
                   <div className="text-sm font-semibold text-gray-800 dark:text-gray-200">Overall Schedule — Big Poster</div>
                   <div className="text-xs text-gray-500 mt-0.5">Whole department, 4 landscape pages to tape together into one board</div>
@@ -569,7 +538,7 @@ function ScheduleReportView({
                   onClick={() => setActiveTab(t.id)}
                   className={
                     isActive
-                      ? 'flex items-center gap-2 px-6 py-2.5 text-sm font-bold rounded-t-xl bg-white dark:bg-[#1a1a1a] text-red-800 dark:text-red-400 border-t-4 border-t-red-700 dark:border-t-red-500 border-x border-x-red-200 dark:border-x-red-900/40 border-b-0 relative z-10 -mb-px shadow-sm'
+                      ? 'flex items-center gap-2 px-6 py-2.5 text-sm font-bold rounded-t-xl bg-white dark:bg-[#1a1a1a] text-maroon-800 dark:text-maroon-400 border-t-4 border-t-maroon-700 dark:border-t-maroon-500 border-x border-x-maroon-200 dark:border-x-maroon-900/40 border-b-0 relative z-10 -mb-px shadow-sm'
                       : 'flex items-center gap-2 px-6 py-2.5 mt-1 text-sm font-medium rounded-t-xl bg-gray-100 dark:bg-[#181818] text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-[#222] transition-colors'
                   }
                 >
@@ -581,7 +550,7 @@ function ScheduleReportView({
           </div>
 
           {/* Panel — filter row + the room x time grid, inside one bordered card */}
-          <div className="border border-red-200 dark:border-red-900/40 rounded-2xl rounded-tl-none bg-white dark:bg-[#1a1a1a] shadow-sm overflow-hidden relative z-0">
+          <div className="border border-maroon-200 dark:border-maroon-900/40 rounded-2xl rounded-tl-none bg-white dark:bg-[#1a1a1a] shadow-sm overflow-hidden relative z-0">
             {extraFilter && (
               <div className="flex flex-wrap items-center gap-3 p-4 border-b border-gray-100 dark:border-[#222]">
                 {extraFilter}
@@ -603,7 +572,7 @@ function ScheduleReportView({
                     key={t.id}
                     onClick={() => setActiveTab(t.id)}
                     className={`flex items-center gap-2 px-6 py-2 rounded-lg text-sm font-medium transition-colors ${
-                      activeTab === t.id ? 'bg-red-800 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-[#222]'
+                      activeTab === t.id ? 'bg-maroon-800 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-[#222]'
                     }`}
                   >
                     <Icon className="w-4 h-4" />

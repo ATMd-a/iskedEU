@@ -12,28 +12,18 @@ export default function CoursesTab({ dept }) {
   const [toast, setToast] = useState(null)
   const [confirmState, setConfirmState] = useState(null)
 
-  // Real specialization/room tag values already used across this
-  // department's own curriculum, so the Add/Edit forms can suggest a real,
-  // consistent value instead of the secretary having to remember or
-  // re-type one exactly.
+  // real tag values already in use, so Add/Edit forms can suggest a consistent value
   const specSuggestions = [...new Set(courses.flatMap(c => c.spec || []))].sort()
   const roomTagSuggestions = [...new Set(courses.flatMap(c => c.tags || []))].sort()
 
-  // specializations/room_tags come back as an array from Excel-uploaded
-  // subjects, but as a plain comma-separated string from manually-added
-  // ones (the manual-add form stores them as a raw string). Rendering an
-  // array directly in JSX concatenates its items with no separator at all
-  // (e.g. ["python","programming"] shows as "pythonprogramming") — this
-  // normalizes either shape into a readable, comma-joined string.
+  // specializations/room_tags come back as an array (uploaded) or comma-joined string (manual)
   const tagsToText = (val) => {
     if (Array.isArray(val)) return val.length ? val.join(', ') : '—'
     if (typeof val === 'string') return val.trim() ? val : '—'
     return '—'
   }
 
-  // Shared chip-tag helpers for the Specialization/Room Tags fields in both
-  // the Add and Edit forms below — each stores its value as a comma-joined
-  // string, rendered as removable chips, same pattern as EditCourseModal.
+  // chip-tag helpers for the Specialization/Room Tags fields (comma-joined string, removable chips)
   const addTag = (value, setValue, field, tag) => {
     const current = value[field] ? value[field].split(',').map(s => s.trim()) : []
     if (tag && !current.includes(tag)) setValue({ ...value, [field]: [...current, tag].join(', ') })
@@ -45,7 +35,7 @@ export default function CoursesTab({ dept }) {
   const renderTagChips = (value, setValue, field) => {
     const current = value[field] ? value[field].split(',').map(s => s.trim()).filter(Boolean) : []
     return current.map(tag => (
-      <span key={tag} className="inline-flex items-center gap-1 bg-maroon-800 text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
+      <span key={tag} className="inline-flex items-center gap-1 bg-maroon-light dark:bg-maroon-800 text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
         {tag}
         <button type="button" onClick={() => removeTag(value, setValue, field, tag)}><X className="w-3 h-3" /></button>
       </span>
@@ -68,17 +58,10 @@ export default function CoursesTab({ dept }) {
   const [showEditModal, setShowEditModal] = useState(false)
   const [editingSubject, setEditingSubject] = useState(null)
   const [editFormData, setEditFormData] = useState(null)
-  // Collapsed by default, same as the Schedule tab's curriculum editor --
-  // scheduling exclusion is rarely toggled, so it's tucked behind this
-  // instead of always taking up space.
-  const [showEditAdvance, setShowEditAdvance] = useState(false)
+  const [showEditAdvance, setShowEditAdvance] = useState(false)  // collapsed by default, rarely toggled
   const [showAddAdvance, setShowAddAdvance] = useState(false)
 
-  // The scheduler only ever sorts by these three exact values
-  // (core/cnp_scheduler.py's PRIORITY_MAP: major/ge/elective) -- any other
-  // typed-in category silently falls through to "unranked" at schedule
-  // time with zero warning, so Edit offers only these instead of a free
-  // text box a secretary could mistype.
+  // the scheduler only ranks these three exact values (PRIORITY_MAP), so Edit offers no free text
   const CATEGORY_OPTIONS = ['Major', 'GE', 'Elective']
 
   // File upload
@@ -189,10 +172,7 @@ export default function CoursesTab({ dept }) {
     })
   }
 
-  // Matches whatever category is already on file to one of the dropdown's
-  // exact options, case-insensitively, so opening Edit shows the subject's
-  // real category pre-selected instead of defaulting to "-Select-" just
-  // because the stored casing ("major" vs "Major") doesn't match exactly.
+  // matches the stored category to a dropdown option case-insensitively
   const detectCategory = (cat) => {
     const found = CATEGORY_OPTIONS.find(opt => opt.toLowerCase() === (cat || '').trim().toLowerCase())
     return found || ''
@@ -224,10 +204,6 @@ export default function CoursesTab({ dept }) {
       setEditingSubject(null)
       setEditFormData(null)
       fetchCourses()
-      // The same subject code often appears in more than one of this
-      // department's curricula (shared GEs, cross-listed courses) -- the
-      // backend keeps every copy's shared fields in sync, so say so when
-      // that actually happened instead of looking like only one changed.
       const others = res.data?.also_updated_in || []
       setToast({
         type: 'success',
@@ -317,27 +293,27 @@ export default function CoursesTab({ dept }) {
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your courses here.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
-          <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm">
+          <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-maroon-800 dark:text-maroon-400 border border-maroon-800 dark:border-maroon-500 rounded-lg hover:bg-maroon-50 dark:hover:bg-maroon-900/30 transition shadow-sm">
             <Download className="w-4 h-4" />
             Export
           </button>
           <button 
             onClick={handleDeleteAll}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-maroon-800 dark:text-maroon-400 border border-maroon-800 dark:border-maroon-500 rounded-lg hover:bg-maroon-50 dark:hover:bg-maroon-900/30 transition shadow-sm"
           >
             <Trash2 className="w-4 h-4" />
             Clear Data
           </button>
           <button 
             onClick={() => setShowImportModal(true)}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-800 dark:text-red-400 border border-red-800 dark:border-red-500 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition shadow-sm"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-maroon-800 dark:text-maroon-400 border border-maroon-800 dark:border-maroon-500 rounded-lg hover:bg-maroon-50 dark:hover:bg-maroon-900/30 transition shadow-sm"
           >
             <Upload className="w-4 h-4" />
             Import Excel
           </button>
           <button 
             onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-800 dark:bg-red-700 rounded-lg hover:bg-red-900 dark:hover:bg-red-600 transition shadow-sm"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-maroon-light dark:bg-maroon-700 rounded-lg hover:bg-maroon-light-hover dark:hover:bg-maroon-600 transition shadow-sm"
           >
             <Plus className="w-4 h-4" />
             Add Subject
@@ -357,7 +333,7 @@ export default function CoursesTab({ dept }) {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search Course..." 
-              className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
+              className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:outline-none focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white transition-colors"
             />
           </div>
           
@@ -365,7 +341,7 @@ export default function CoursesTab({ dept }) {
             <select 
               value={selectedProgram}
               onChange={(e) => setSelectedProgram(e.target.value)}
-              className={`w-full appearance-none pl-4 pr-10 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors cursor-pointer ${selectedProgram ? 'border-red-500' : 'border-gray-300 dark:border-[#444]'}`}
+              className={`w-full appearance-none pl-4 pr-10 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white transition-colors cursor-pointer ${selectedProgram ? 'border-maroon-500' : 'border-gray-300 dark:border-[#444]'}`}
             >
               <option value="">-Select- (Program)</option>
               {programs.map((p, i) => <option key={i} value={p}>{p}</option>)}
@@ -377,7 +353,7 @@ export default function CoursesTab({ dept }) {
             <select 
               value={selectedYear}
               onChange={(e) => setSelectedYear(e.target.value)}
-              className={`w-full appearance-none pl-4 pr-10 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors cursor-pointer ${selectedYear ? 'border-red-500' : 'border-gray-300 dark:border-[#444]'}`}
+              className={`w-full appearance-none pl-4 pr-10 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white transition-colors cursor-pointer ${selectedYear ? 'border-maroon-500' : 'border-gray-300 dark:border-[#444]'}`}
             >
               <option value="">-Select- (Year)</option>
               {years.map((y, i) => <option key={i} value={y}>{y}</option>)}
@@ -389,7 +365,7 @@ export default function CoursesTab({ dept }) {
             <select 
               value={selectedSemester}
               onChange={(e) => setSelectedSemester(e.target.value)}
-              className={`w-full appearance-none pl-4 pr-10 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white transition-colors cursor-pointer ${selectedSemester ? 'border-red-500' : 'border-gray-300 dark:border-[#444]'}`}
+              className={`w-full appearance-none pl-4 pr-10 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white transition-colors cursor-pointer ${selectedSemester ? 'border-maroon-500' : 'border-gray-300 dark:border-[#444]'}`}
             >
               <option value="">-Select- (Semester)</option>
               {semesters.map((s, i) => <option key={i} value={s}>{s}</option>)}
@@ -458,7 +434,7 @@ export default function CoursesTab({ dept }) {
                       <button onClick={() => openEditModal(d)} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition">
                         <Pencil className="w-4 h-4" />
                       </button>
-                      <button onClick={() => handleDeleteSubject(d)} className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition">
+                      <button onClick={() => handleDeleteSubject(d)} className="text-gray-400 hover:text-maroon-600 dark:hover:text-maroon-400 transition">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
@@ -487,7 +463,7 @@ export default function CoursesTab({ dept }) {
             <button 
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
               disabled={currentPage >= totalPages || filteredCourses.length === 0}
-              className="bg-red-800 dark:bg-red-700 hover:bg-red-900 dark:hover:bg-red-600 text-white text-xs font-medium px-4 py-2 rounded-lg transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-maroon-light dark:bg-maroon-700 hover:bg-maroon-light-hover dark:hover:bg-maroon-600 text-white text-xs font-medium px-4 py-2 rounded-lg transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Next
             </button>
@@ -515,7 +491,7 @@ export default function CoursesTab({ dept }) {
                 >
                   Cancel
                 </button>
-                <button onClick={handleAddSubject} className="bg-maroon-800 hover:bg-maroon-900 text-white px-6 py-2 rounded-lg font-bold">
+                <button onClick={handleAddSubject} className="bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 text-white px-6 py-2 rounded-lg font-bold">
                   Save
                 </button>
               </div>
@@ -549,7 +525,7 @@ export default function CoursesTab({ dept }) {
                   <select
                     value={formData.priority}
                     onChange={e => setFormData({ ...formData, priority: e.target.value })}
-                    className="w-full appearance-none px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white font-semibold"
+                    className="w-full appearance-none px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white font-semibold"
                   >
                     <option value="">-Select-</option>
                     {CATEGORY_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
@@ -650,7 +626,7 @@ export default function CoursesTab({ dept }) {
                       id="requires_scheduling"
                       checked={!formData.requires_scheduling}
                       onChange={e => setFormData({ ...formData, requires_scheduling: !e.target.checked })}
-                      className="mt-1 w-4 h-4 accent-red-700"
+                      className="mt-1 w-4 h-4 accent-maroon-700"
                     />
                     <label htmlFor="requires_scheduling" className="text-sm text-gray-700 dark:text-gray-300">
                       No room/faculty scheduling needed
@@ -685,7 +661,7 @@ export default function CoursesTab({ dept }) {
                 >
                   Cancel
                 </button>
-                <button onClick={handleEditSubject} className="bg-maroon-800 hover:bg-maroon-900 text-white px-6 py-2 rounded-lg font-bold">
+                <button onClick={handleEditSubject} className="bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 text-white px-6 py-2 rounded-lg font-bold">
                   Save
                 </button>
               </div>
@@ -705,7 +681,7 @@ export default function CoursesTab({ dept }) {
                   <select
                     value={editFormData.priority}
                     onChange={e => setEditFormData({ ...editFormData, priority: e.target.value })}
-                    className="w-full appearance-none px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white font-semibold"
+                    className="w-full appearance-none px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white font-semibold"
                   >
                     <option value="">-Select-</option>
                     {CATEGORY_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
@@ -810,7 +786,7 @@ export default function CoursesTab({ dept }) {
                       id="edit_requires_scheduling"
                       checked={!editFormData.requires_scheduling}
                       onChange={e => setEditFormData({ ...editFormData, requires_scheduling: !e.target.checked })}
-                      className="mt-1 w-4 h-4 accent-red-700"
+                      className="mt-1 w-4 h-4 accent-maroon-700"
                     />
                     <label htmlFor="edit_requires_scheduling" className="text-sm text-gray-700 dark:text-gray-300">
                       No room/faculty scheduling needed
@@ -846,7 +822,7 @@ export default function CoursesTab({ dept }) {
                   accept=".xlsx, .xls"
                   ref={fileInputRef}
                   onChange={handleImportExcel}
-                  className="w-full text-sm text-gray-500 dark:text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-red-50 file:text-red-700 hover:file:bg-red-100 dark:file:bg-red-900/30 dark:file:text-red-400 dark:hover:file:bg-red-900/50"
+                  className="w-full text-sm text-gray-500 dark:text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-maroon-50 file:text-maroon-700 hover:file:bg-maroon-100 dark:file:bg-maroon-900/30 dark:file:text-maroon-400 dark:hover:file:bg-maroon-900/50"
                 />
               </div>
             </div>

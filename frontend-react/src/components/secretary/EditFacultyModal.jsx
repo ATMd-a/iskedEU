@@ -14,11 +14,7 @@ const DAYS = [
 export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edit', dept }) {
   const isCreate = mode === 'create'
 
-  // Real subject codes and specialization tags from this department's own
-  // uploaded curriculum, so Assigned Subjects and Specialization can
-  // suggest real values instead of the secretary having to remember or
-  // re-type one exactly -- a specialization that doesn't match any real
-  // subject tag can never actually get this faculty matched to a class.
+  // real codes/tags, so Assigned Subjects and Specialization suggest matchable values
   const [subjectCodes, setSubjectCodes] = useState([])
   const [specSuggestions, setSpecSuggestions] = useState([])
   useEffect(() => {
@@ -68,7 +64,7 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
   const renderTags = () => {
     const current = specialization ? specialization.split(',').map(s => s.trim()).filter(Boolean) : []
     return current.map(tag => (
-      <span key={tag} className="inline-flex items-center gap-1 bg-maroon-800 text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
+      <span key={tag} className="inline-flex items-center gap-1 bg-maroon-light dark:bg-maroon-800 text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
         {tag}
         <button type="button" onClick={() => handleRemoveTag(tag)}><X className="w-3 h-3" /></button>
       </span>
@@ -133,7 +129,7 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
             <button
               onClick={handleSave}
               disabled={isCreate && (!facultyCode.trim() || !name.trim())}
-              className="bg-maroon-800 hover:bg-maroon-900 text-white px-6 py-2 rounded-lg font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 text-white px-6 py-2 rounded-lg font-bold disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Save
             </button>
@@ -227,7 +223,7 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
                 <select
                   value={type}
                   onChange={(e) => setType(e.target.value)}
-                  className="w-full appearance-none px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-red-500 bg-white dark:bg-[#111] dark:text-white font-semibold"
+                  className="w-full appearance-none px-4 py-2 border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white font-semibold"
                 >
                   {TYPE_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
                 </select>

@@ -25,7 +25,13 @@ export function AuthProvider({ children }) {
   }
 
   const logout = () => {
-    localStorage.clear()
+    // clear only the auth keys — localStorage.clear() was also wiping the saved
+    // 'theme' preference, so the next screen fell back to the OS/browser's
+    // dark-mode setting instead of what the user had actually chosen.
+    localStorage.removeItem('token')
+    localStorage.removeItem('role')
+    localStorage.removeItem('dept')
+    localStorage.removeItem('username')
     setUser(null)
   }
 

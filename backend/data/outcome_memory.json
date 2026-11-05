@@ -742,5 +742,75 @@
     "resolved_by": "ccms",
     "outcome": "applied",
     "timestamp": 1793230120.2491684
+  },
+  {
+    "block_code": "BSIT-WMA-3A",
+    "subject_code": "ITELE104",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Use Cisco and Huawei Lab for ITELE104",
+      "faculty": "Prof CCMS6",
+      "room": "CENG-PhysicsLab2",
+      "time": "MW 18:00-19:30"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1793249085.707915
+  },
+  {
+    "block_code": "BSIT-WMA-3A",
+    "subject_code": "ITWM101",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Manual Override",
+      "faculty": "Prof CCMS7",
+      "room": "Computer Programming Lab",
+      "time": "F 07:30-09:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1793249309.7032583
+  },
+  {
+    "block_code": "BSIT-WMA-4A",
+    "subject_code": "ITWM106",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Manual Override",
+      "faculty": "Prof CCMS11",
+      "room": "Computer Programming Lab",
+      "time": "MW 06:00-07:30"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1793249392.0834885
+  },
+  {
+    "block_code": "BSIT-WMA-4A",
+    "subject_code": "ITWM103",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Manual Override",
+      "faculty": "Prof CCMS11",
+      "room": "Computer Programming Lab",
+      "time": "F 06:00-07:30"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1793249485.713724
+  },
+  {
+    "block_code": "BSIT-WMA-4A",
+    "subject_code": "ITWM104",
+    "reason": "NO_VALID_SLOT",
+    "chosen_option": {
+      "title": "Manual Override",
+      "faculty": "Prof CCMS11",
+      "room": "Web Mobile App Software Development & Data Science Lab",
+      "time": "F 07:30-09:00"
+    },
+    "resolved_by": "ccms",
+    "outcome": "applied",
+    "timestamp": 1793249509.3219001
   }
 ]
