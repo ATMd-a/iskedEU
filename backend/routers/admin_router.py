@@ -98,7 +98,7 @@ def rebuild_faculty(faculty_json):
         result.append(Faculty(
             faculty_code=f["faculty_code"], name=f["name"],
             dept_code=f["dept_code"],
-            specialization=f.get("specialization") or [],
+            specialization=to_tag_list(f.get("specialization")),
             max_load=max_load,
             current_load=f.get("current_load") or 0,
             availability=avail,
@@ -114,7 +114,7 @@ def rebuild_rooms(rooms_json):
         result.append(Room(
             room_code=r["room_code"], name=r["name"],
             dept_code=r["dept_code"], building=r["building"],
-            capacity=r["capacity"], room_tag=r["room_tag"],
+            capacity=r["capacity"], room_tag=to_tag_list(r["room_tag"]),
             cross_dept_allowed=r["cross_dept_allowed"],
             is_available=r.get("is_available", True),
             authorized_subjects=r.get("authorized_subjects", [])
@@ -407,7 +407,8 @@ def _run_schedule_impl(req, background_tasks, db, current_user):
             is_ge=is_ge_subject(a.subject),
             faculty_dept_code=a.faculty.dept_code,
             merged_block_code=a.merged_block_code or None,
-            subject_type=a.subject.subject_type or None
+            subject_type=a.subject.subject_type or None,
+            section_code=a.section_code or None
         ))
 
     subject_map_db = {s.code: s for s in all_subjects}
@@ -480,6 +481,7 @@ def _run_schedule_impl(req, background_tasks, db, current_user):
         "assignments": [
             {
                 "block": a.block.block_code,
+                "section_code": a.section_code or None,
                 "subject": a.subject.code,
                 "faculty": a.faculty.name,
                 "room": a.room.room_code,
@@ -568,6 +570,7 @@ def get_run_detail(run_id: int, db: Session = Depends(get_db), current_user=Depe
         "assignments": [
             {
                 "block": a.block_code,
+                "section_code": a.section_code,
                 "subject": a.subject_code,
                 "faculty": a.faculty_name,
                 "room": a.room_code or a.room_name,

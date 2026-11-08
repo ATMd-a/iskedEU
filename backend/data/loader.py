@@ -1,4 +1,4 @@
-from core.models import Faculty, Subject, Room, TimeRange, Block, Curriculum
+from core.models import Faculty, Subject, Room, TimeRange, Block, Curriculum, to_tag_list
 from data.faculty_rules import apply_type_rules, min_load_for
 #from services.llm_service import classify_subject
 import openpyxl
@@ -15,14 +15,11 @@ def load_subjects_from_excel(file_path):
         if not data.get("code"):
             continue
 
-        specializations = str(data.get("specializations") or "").split(",")
-        room_tags = str(data.get("room_tags") or "").split(",")
-
         subjects.append(Subject(
             code=str(data["code"]).strip(),
             name=str(data.get("name") or "").strip(),
-            specializations=[s.strip().lower() for s in specializations if s.strip()],
-            room_tags=[t.strip().lower() for t in room_tags if t.strip()],
+            specializations=[s.lower() for s in to_tag_list(data.get("specializations"))],
+            room_tags=[t.lower() for t in to_tag_list(data.get("room_tags"))],
             units=int(data.get("units") or 0),
             additional_units=int(data.get("addl_units") or data.get("additional_units") or 0),
             priority=str(data.get("priority") or ""),
@@ -64,9 +61,6 @@ def load_subjects_from_excel(file_path):
             if not data.get("code"):
                 continue
 
-            specializations = str(data.get("specializations") or "").split(",")
-            room_tags = str(data.get("room_tags") or "").split(",")
-
             units = int(data.get("units") or 0)
             year = int(data.get("year") or 0)
             sem = int(data.get("sem") or 0)
@@ -80,8 +74,8 @@ def load_subjects_from_excel(file_path):
             subjects.append(Subject(
                 code=str(data["code"]).strip(),
                 name=str(data.get("name") or "").strip(),
-                specializations=[s.strip().lower() for s in specializations if s.strip()],
-                room_tags=[t.strip().lower() for t in room_tags if t.strip()],
+                specializations=[s.lower() for s in to_tag_list(data.get("specializations"))],
+                room_tags=[t.lower() for t in to_tag_list(data.get("room_tags"))],
                 units=units,
                 additional_units=int(data.get("addl_units") or data.get("additional_units") or 0),
                 priority=str(data.get("priority") or ""),
@@ -120,7 +114,7 @@ def load_faculty_from_excel(file_path):
         if not data.get("faculty_code"):
             continue
 
-        specializations = [s.strip().lower() for s in str(data.get("specializations") or "").split(",") if s.strip()]
+        specializations = [s.lower() for s in to_tag_list(data.get("specializations"))]
 
         availability = []
         for slot in str(data.get("availability") or "").split("|"):
@@ -171,7 +165,7 @@ def load_rooms_from_excel(file_path):
         if not data.get("room_code"):
             continue
 
-        room_tags = [t.strip().lower() for t in str(data.get("room_tags") or "").split(",") if t.strip()]
+        room_tags = [t.lower() for t in to_tag_list(data.get("room_tags"))]
         # Subject codes are case-sensitive (e.g. "NROTC1"), unlike room_tags.
         authorized_subjects = [c.strip() for c in str(data.get("authorized_subjects") or "").split(",") if c.strip()]
 

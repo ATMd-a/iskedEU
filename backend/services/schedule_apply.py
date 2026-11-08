@@ -3,7 +3,7 @@ import dataclasses
 
 from sqlalchemy import text
 
-from core.models import Assignment, TimeRange, Block, Subject
+from core.models import Assignment, TimeRange, Block, Subject, to_tag_list, generate_section_code
 from core.csp import CSP
 from core.cnp_scheduler import get_timeslots_for_subject, is_ge_subject
 from models_db import ScheduleAssignment, Program, FacultyData, RoomData, BlockData
@@ -81,8 +81,8 @@ def load_subject(db, dept, subject_code):
             if s.get("code") == subject_code:
                 return Subject(
                     code=s["code"], name=s.get("name", ""),
-                    specializations=s.get("specializations", []) or [],
-                    room_tags=s.get("room_tags", []) or [],
+                    specializations=to_tag_list(s.get("specializations")),
+                    room_tags=to_tag_list(s.get("room_tags")),
                     units=s.get("units", 0), priority=s.get("priority", "") or "",
                     allow_cross_dept=s.get("allow_cross_dept", False),
                     subject_type=s.get("subject_type", "") or "",
@@ -177,6 +177,7 @@ def validate_and_apply(db, conflict, faculty_name, room_name, time_str, relax_sp
     if not apply:
         return True, [], preview
 
+    existing_section_codes = {r.section_code for r in run_rows if r.section_code}
     new_row = ScheduleAssignment(
         run_id=conflict.run_id, dept_code=dept, block_code=block.block_code,
         subject_code=subject.code,
@@ -184,7 +185,8 @@ def validate_and_apply(db, conflict, faculty_name, room_name, time_str, relax_sp
         room_name=room.name, room_code=room.room_code,
         time_day=time_range.day, time_start=time_range.start, time_end=time_range.end,
         is_ge=is_ge_subject(subject), faculty_dept_code=dept,
-        subject_type=subject.subject_type or None
+        subject_type=subject.subject_type or None,
+        section_code=generate_section_code(existing_section_codes)
     )
     db.add(new_row)
     conflict.resolved = True

@@ -239,7 +239,7 @@ def get_faculty(dept: str, db: Session = Depends(get_db), current_user: User = D
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
     row = db.query(FacultyData).filter_by(dept_code=dept).first()
-    faculty_list = list(row.data) if row and row.data else []
+    faculty_list = [{**f, "specialization": to_tag_list(f.get("specialization"))} for f in (row.data if row and row.data else [])]
     return _annotate_cross_department(dept, faculty_list, db)
 
 
@@ -285,7 +285,7 @@ def create_faculty(dept: str, req: CreateFacultyRequest,
         "faculty_code": faculty_code,
         "name": req.name.strip(),
         "dept_code": dept,
-        "specialization": req.specialization,
+        "specialization": to_tag_list(req.specialization),
         "max_load": max_load,
         "current_load": 0,
         "availability": availability,
@@ -340,7 +340,7 @@ def edit_faculty(dept: str, faculty_code: str, req: EditFacultyRequest,
     availability = [asdict(a) if is_dataclass(a) else a for a in availability]
     roster[idx] = {
         **roster[idx],
-        "specialization": req.specialization,
+        "specialization": to_tag_list(req.specialization),
         "type": norm_type,
         "max_load": max_load,
         "availability": availability,
@@ -395,7 +395,7 @@ def get_rooms(dept: str, db: Session = Depends(get_db), current_user: User = Dep
     if current_user.role != "admin" and current_user.dept_code != dept:
         raise HTTPException(status_code=403, detail="Not your department")
     row = db.query(RoomData).filter_by(dept_code=dept).first()
-    return row.data if row else []
+    return [{**r, "room_tag": to_tag_list(r.get("room_tag"))} for r in (row.data or [])] if row else []
 
 
 class CreateRoomRequest(BaseModel):
@@ -432,7 +432,7 @@ def create_room(dept: str, req: CreateRoomRequest,
         "dept_code": dept,
         "building": req.building.strip(),
         "capacity": req.capacity,
-        "room_tag": req.room_tag,
+        "room_tag": to_tag_list(req.room_tag),
         "cross_dept_allowed": req.cross_dept_allowed,
         "is_available": req.is_available,
         "authorized_subjects": [c.strip() for c in (req.authorized_subjects or []) if c.strip()],
@@ -480,7 +480,7 @@ def edit_room(dept: str, room_code: str, req: EditRoomRequest,
         "name": req.name.strip(),
         "building": req.building.strip(),
         "capacity": req.capacity,
-        "room_tag": req.room_tag,
+        "room_tag": to_tag_list(req.room_tag),
         "cross_dept_allowed": req.cross_dept_allowed,
         "is_available": req.is_available,
         "authorized_subjects": [c.strip() for c in (req.authorized_subjects or []) if c.strip()],
@@ -1032,6 +1032,7 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
             "assignments": [
                 {
                     "block": a.block_code,
+                    "section_code": a.section_code,
                     "subject": a.subject_code,
                     "faculty": a.faculty_name,
                     "room": a.room_code or a.room_name,
@@ -1044,6 +1045,7 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
             "cross_dept_assignments": [
                 {
                     "block": a.block_code,
+                    "section_code": a.section_code,
                     "subject": a.subject_code,
                     "faculty": a.faculty_name,
                     "room": a.room_code or a.room_name,
@@ -1057,6 +1059,7 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
             "rooms_used_by_others": [
                 {
                     "block": a.block_code,
+                    "section_code": a.section_code,
                     "subject": a.subject_code,
                     "faculty": a.faculty_name,
                     "room": a.room_code or a.room_name,
@@ -1081,6 +1084,90 @@ def get_dept_runs(dept: str, db: Session = Depends(get_db),
             ]
         })
     return result
+
+
+class EditSectionCodeRequest(BaseModel):
+    new_code: str
+
+
+@router.get("/{dept}/schedule/{run_id}/sections")
+def get_run_sections(dept: str, run_id: int, db: Session = Depends(get_db),
+                     current_user: User = Depends(get_current_user)):
+    """Lists every distinct section (one room+time+faculty occurrence of a subject) in this run,
+    with the block(s) sharing it. Backfills a random section_code for any pre-feature row that's missing one."""
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    from models_db import ScheduleAssignment
+    from core.models import generate_section_code
+
+    assignments = db.query(ScheduleAssignment).filter_by(run_id=run_id, dept_code=dept).all()
+
+    # legacy rows from before this feature have no section_code yet — group them by what actually
+    # makes them one section (same subject in the same room/time with the same faculty), then backfill.
+    existing_codes = {a.section_code for a in assignments if a.section_code}
+    groups = {}
+    for a in assignments:
+        if a.section_code:
+            continue
+        key = (a.subject_code, a.room_code or a.room_name, a.faculty_code or a.faculty_name,
+               a.time_day, a.time_start, a.time_end)
+        groups.setdefault(key, []).append(a)
+    if groups:
+        for rows in groups.values():
+            code = generate_section_code(existing_codes)
+            existing_codes.add(code)
+            for a in rows:
+                a.section_code = code
+        db.commit()
+
+    sections = {}
+    for a in assignments:
+        s = sections.setdefault(a.section_code, {
+            "section_code": a.section_code,
+            "subject": a.subject_code,
+            "faculty": a.faculty_name,
+            "room": a.room_code or a.room_name,
+            "time": f"{a.time_day} {a.time_start}-{a.time_end}",
+            "category": _assignment_category(a.subject_type, a.is_ge, a.subject_code),
+            "blocks": []
+        })
+        s["blocks"].append(a.block_code)
+
+    return sorted(sections.values(), key=lambda s: (s["subject"] or "", s["section_code"]))
+
+
+@router.put("/{dept}/schedule/{run_id}/sections/{section_code}")
+def edit_section_code(dept: str, run_id: int, section_code: str, req: EditSectionCodeRequest,
+                      db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    from models_db import ScheduleAssignment
+
+    new_code = req.new_code.strip().upper()
+    if not new_code:
+        raise HTTPException(status_code=400, detail="Section code can't be empty.")
+
+    rows = db.query(ScheduleAssignment).filter_by(run_id=run_id, dept_code=dept, section_code=section_code).all()
+    if not rows:
+        raise HTTPException(status_code=404, detail=f"Section '{section_code}' not found in this run.")
+
+    if new_code != section_code:
+        clash = db.query(ScheduleAssignment).filter_by(run_id=run_id, dept_code=dept, section_code=new_code).first()
+        if clash:
+            raise HTTPException(status_code=400, detail=f"Section code '{new_code}' is already used by another section in this run.")
+
+    for r in rows:
+        r.section_code = new_code
+    db.commit()
+
+    log_audit(db, current_user, "Section Code Edited",
+             f"Renamed section '{section_code}' to '{new_code}' in {dept} (run #{run_id}).", dept_code=dept)
+
+    return {"status": "updated", "section_code": new_code}
 
 
 @router.get("/{dept}/schedule/export/{run_id}/posters")
@@ -1123,8 +1210,14 @@ def export_schedule_posters(dept: str, run_id: int, poster_type: str = "block", 
         pdf_buffer = generate_overall_schedule_poster(assignments, dept, semester_label, generated_label)
         filename = f"{dept}_Overall_Schedule_Run{run_id}.pdf"
     elif poster_type == "room":
-        if target and not any(a.room_name == target for a in assignments):
-            raise HTTPException(status_code=404, detail=f"Room '{target}' has no classes in this run.")
+        if target:
+            # the Schedule Report's room filter/dropdown shows room_code when a room has one,
+            # falling back to room_name otherwise — accept either, then resolve to the real
+            # room_name the PDF generator actually groups by.
+            match = next((a for a in assignments if a.room_code == target or a.room_name == target), None)
+            if not match:
+                raise HTTPException(status_code=404, detail=f"Room '{target}' has no classes in this run.")
+            target = match.room_name
         pdf_buffer = generate_room_posters_pdf(assignments, dept, semester_label, generated_label, target_room=target)
         filename = f"{dept}_Room_Schedule_{target}_Run{run_id}.pdf" if target else f"{dept}_Room_Schedules_Run{run_id}.pdf"
     else:
@@ -1203,7 +1296,7 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
         )
 
     # Attach a concrete, schedulable candidate to each option, re-derived fresh every call.
-    # Options where nothing fits are left without one — the UI points at Manual Overdrive instead.
+    # Options where nothing fits are left without one — the UI points at Manual assignments instead.
     if subject_obj and block_obj:
         state, _ = schedule_apply.build_state_from_run(db, conflict.run_id)
         all_rooms_pool = list(own_room_pool)
@@ -1244,9 +1337,9 @@ class ConflictResolutionRequest(BaseModel):
     faculty: str
     room: str
     time: str
-    title: str = "Manual Override"
+    title: str = "Manual Assignments"
     relax_specialization: bool = False
-    dry_run: bool = False  # True = validate only, write nothing (Manual Overdrive's "Run Validation Check")
+    dry_run: bool = False  # True = validate only, write nothing (Manual Assignments' "Run Validation Check")
 
 @router.post("/{dept}/schedule/resolve")
 def resolve_conflict(dept: str, req: ConflictResolutionRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
@@ -1501,8 +1594,8 @@ def get_dept_subjects(dept: str, db: Session = Depends(get_db),
                 "additional_units": s.get("additional_units", 0),
                 "lab": lab_val,
                 "lec": lec_val,
-                "spec": s.get("specializations", ""),
-                "tags": s.get("room_tags", ""),
+                "spec": to_tag_list(s.get("specializations", "")),
+                "tags": to_tag_list(s.get("room_tags", "")),
                 "cat": s.get("priority", ""),
                 "year": s.get("year", 0),
                 "sem": s.get("sem", 0),

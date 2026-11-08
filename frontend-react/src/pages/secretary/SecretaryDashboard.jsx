@@ -18,6 +18,7 @@ import AuditTab from '../../components/shared/AuditTab'
 import SchedulerFlow from '../../components/secretary/SchedulerFlow'
 import logo from '../../assets/logoisked.png'
 import { getDeptName } from '../../utils/deptNames'
+import { termLabel } from '../../utils/termLabel'
 
 export default function SecretaryDashboard() {
   const { user, logout } = useAuth()
@@ -201,7 +202,7 @@ export default function SecretaryDashboard() {
 
                   {/* Semester & Stats */}
                   <div className="pt-2">
-                    <h2 className="text-sm font-bold text-gray-900 dark:text-white mb-3">1st Semester – SY 2026-2027</h2>
+                    <h2 className="text-sm font-bold text-gray-900 dark:text-white mb-3">{termLabel(homeLatestRun)}</h2>  
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                       <StatCard value={homeCounts.subjects} label="Courses" onClick={() => setTab('Courses')} />
                       <StatCard value={homeCounts.blocks} label="Blocks" onClick={() => setTab('Blocks')} />

@@ -368,7 +368,7 @@ export default function RoomTab({ dept }) {
                   </thead>
                   <tbody className="text-gray-500">
                     <tr>
-                      {['R101','Room 101','Main Building','40','lecture_room','FALSE','TRUE',''].map((v,i) => (
+                      {['R101','Room 101','Main Building','40','lecture room','FALSE','TRUE',''].map((v,i) => (
                         <td key={i} className="p-2 border-r dark:border-[#444] border-t last:border-r-0">{v}</td>
                       ))}
                     </tr>
@@ -410,7 +410,7 @@ export default function RoomTab({ dept }) {
                 </div>
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room Tags</label>
-                  <input type="text" value={formData.room_tag} onChange={e => setFormData({ ...formData, room_tag: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. lecture_room, comp_lab" />
+                  <input type="text" value={formData.room_tag} onChange={e => setFormData({ ...formData, room_tag: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. lecture room, comp lab" />
                 </div>
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -462,7 +462,7 @@ export default function RoomTab({ dept }) {
                 </div>
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room Tags</label>
-                  <input type="text" value={editFormData.room_tag} onChange={e => setEditFormData({ ...editFormData, room_tag: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. lecture_room, comp_lab" />
+                  <input type="text" value={editFormData.room_tag} onChange={e => setEditFormData({ ...editFormData, room_tag: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-[#444] rounded-lg dark:bg-[#111] dark:text-white" placeholder="e.g. lecture room, comp lab" />
                 </div>
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

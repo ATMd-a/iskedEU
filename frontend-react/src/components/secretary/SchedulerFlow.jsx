@@ -1352,7 +1352,7 @@ export default function SchedulerFlow({ dept }) {
                   </thead>
                   <tbody className="text-gray-500">
                     <tr>
-                      {['1','1','Core','programming','CP101','Computer Programming 1','5','0','3','2','computer_lab'].map((v,i) => (
+                      {['1','1','Core','programming','CP101','Computer Programming 1','5','0','3','2','computer lab'].map((v,i) => (
                         <td key={i} className="p-2 border-r dark:border-[#444] border-t last:border-r-0">{v}</td>
                       ))}
                     </tr>
@@ -1442,7 +1442,7 @@ export default function SchedulerFlow({ dept }) {
                   </thead>
                   <tbody className="text-gray-500">
                     <tr>
-                      {['R101', 'Room 101', dept, 'Main Building', '45', 'lecture, computer_lab', '', '0', '1'].map((v, i) => (
+                      {['R101', 'Room 101', dept, 'Main Building', '45', 'lecture, computer lab', '', '0', '1'].map((v, i) => (
                         <td key={i} className="p-2 border-r dark:border-[#444] border-t last:border-r-0">{v}</td>
                       ))}
                     </tr>

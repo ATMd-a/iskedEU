@@ -17,6 +17,7 @@ import {
   Home, Building, BookOpen, Layers, Clock, Settings, Moon, Sun, LogOut,
   ChevronRight, Menu, CheckCircle2, AlertCircle, Download, Search, Loader2
 } from 'lucide-react'
+import { termLabel } from '../../utils/termLabel'
 
 // Plain-language labels for the scheduler's internal conflict reason codes.
 const REASON_LABELS = {
@@ -479,7 +480,7 @@ export default function AdminDashboard() {
                     <p className="text-gray-500 dark:text-gray-400 mt-1">Here's what's happening across all departments right now.</p>
                   </div>
                   <span className="text-sm font-bold text-white bg-maroon-light dark:bg-maroon-700 px-4 py-2 rounded-full shadow-sm w-fit">
-                    1st Semester – SY 2026-2027
+                    {termLabel(latestRunSummary)}
                   </span>
                 </div>
 
@@ -513,7 +514,7 @@ export default function AdminDashboard() {
 
                 {/* Stats row */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                  <StatCard icon={<BookOpen className="w-5 h-5" />} value={totalSubjects || 0} label="Sections" onClick={() => handleTabChange('Departments')} />
+                  <StatCard icon={<BookOpen className="w-5 h-5" />} value={totalSubjects || 0} label="Courses" onClick={() => handleTabChange('Departments')} />
                   <StatCard icon={<Layers className="w-5 h-5" />} value={totalBlocks || 0} label="Blocks" onClick={() => handleTabChange('Departments')} />
                   <StatCard icon={<Users className="w-5 h-5" />} value={totalFaculty || 0} label="Faculty" onClick={() => handleTabChange('Departments')} />
                   <StatCard icon={<Building className="w-5 h-5" />} value={totalRooms || 0} label="Rooms" onClick={() => handleTabChange('Departments')} />

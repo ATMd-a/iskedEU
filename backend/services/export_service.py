@@ -25,7 +25,7 @@ def create_master_excel(assignments):
     ws = wb.active
     ws.title = "Master Schedule"
     
-    headers = ["Department", "Block", "Subject", "Faculty", "Room", "Day", "Start Time", "End Time"]
+    headers = ["Department", "Section", "Block", "Subject", "Faculty", "Room", "Day", "Start Time", "End Time"]
     for col_num, header in enumerate(headers, 1):
         cell = ws.cell(row=1, column=col_num, value=header)
         cell.fill = MAROON_FILL
@@ -34,13 +34,14 @@ def create_master_excel(assignments):
         
     for row_num, a in enumerate(assignments, 2):
         ws.cell(row=row_num, column=1, value=a.dept_code)
-        ws.cell(row=row_num, column=2, value=a.block_code)
-        ws.cell(row=row_num, column=3, value=a.subject_code)
-        ws.cell(row=row_num, column=4, value=a.faculty_name)
-        ws.cell(row=row_num, column=5, value=a.room_name)
-        ws.cell(row=row_num, column=6, value=a.time_day)
-        ws.cell(row=row_num, column=7, value=a.time_start)
-        ws.cell(row=row_num, column=8, value=a.time_end)
+        ws.cell(row=row_num, column=2, value=_section_label(a))
+        ws.cell(row=row_num, column=3, value=a.block_code)
+        ws.cell(row=row_num, column=4, value=a.subject_code)
+        ws.cell(row=row_num, column=5, value=a.faculty_name)
+        ws.cell(row=row_num, column=6, value=a.room_name)
+        ws.cell(row=row_num, column=7, value=a.time_day)
+        ws.cell(row=row_num, column=8, value=a.time_start)
+        ws.cell(row=row_num, column=9, value=a.time_end)
         
     for col in ws.columns:
         max_length = 0
@@ -62,7 +63,7 @@ def create_department_excel(assignments, dept_code):
     # 1. Blocks Sheet
     ws_blocks = wb.active
     ws_blocks.title = "Block Schedules"
-    headers = ["Block", "Subject", "Faculty", "Room", "Day", "Start Time", "End Time"]
+    headers = ["Section", "Block", "Subject", "Faculty", "Room", "Day", "Start Time", "End Time"]
     for col_num, header in enumerate(headers, 1):
         cell = ws_blocks.cell(row=1, column=col_num, value=header)
         cell.fill = MAROON_FILL
@@ -70,17 +71,18 @@ def create_department_excel(assignments, dept_code):
         cell.alignment = Alignment(horizontal="center")
         
     for row_num, a in enumerate(sorted(assignments, key=lambda x: str(x.block_code)), 2):
-        ws_blocks.cell(row=row_num, column=1, value=a.block_code)
-        ws_blocks.cell(row=row_num, column=2, value=a.subject_code)
-        ws_blocks.cell(row=row_num, column=3, value=a.faculty_name)
-        ws_blocks.cell(row=row_num, column=4, value=a.room_name)
-        ws_blocks.cell(row=row_num, column=5, value=a.time_day)
-        ws_blocks.cell(row=row_num, column=6, value=a.time_start)
-        ws_blocks.cell(row=row_num, column=7, value=a.time_end)
+        ws_blocks.cell(row=row_num, column=1, value=_section_label(a))
+        ws_blocks.cell(row=row_num, column=2, value=a.block_code)
+        ws_blocks.cell(row=row_num, column=3, value=a.subject_code)
+        ws_blocks.cell(row=row_num, column=4, value=a.faculty_name)
+        ws_blocks.cell(row=row_num, column=5, value=a.room_name)
+        ws_blocks.cell(row=row_num, column=6, value=a.time_day)
+        ws_blocks.cell(row=row_num, column=7, value=a.time_start)
+        ws_blocks.cell(row=row_num, column=8, value=a.time_end)
     
     # 2. Faculty Sheet
     ws_faculty = wb.create_sheet(title="Faculty Timetables")
-    headers = ["Faculty", "Subject", "Block", "Room", "Day", "Start Time", "End Time"]
+    headers = ["Faculty", "Section", "Subject", "Block", "Room", "Day", "Start Time", "End Time"]
     for col_num, header in enumerate(headers, 1):
         cell = ws_faculty.cell(row=1, column=col_num, value=header)
         cell.fill = MAROON_FILL
@@ -89,12 +91,13 @@ def create_department_excel(assignments, dept_code):
         
     for row_num, a in enumerate(sorted(assignments, key=lambda x: str(x.faculty_name)), 2):
         ws_faculty.cell(row=row_num, column=1, value=a.faculty_name)
-        ws_faculty.cell(row=row_num, column=2, value=a.subject_code)
-        ws_faculty.cell(row=row_num, column=3, value=a.block_code)
-        ws_faculty.cell(row=row_num, column=4, value=a.room_name)
-        ws_faculty.cell(row=row_num, column=5, value=a.time_day)
-        ws_faculty.cell(row=row_num, column=6, value=a.time_start)
-        ws_faculty.cell(row=row_num, column=7, value=a.time_end)
+        ws_faculty.cell(row=row_num, column=2, value=_section_label(a))
+        ws_faculty.cell(row=row_num, column=3, value=a.subject_code)
+        ws_faculty.cell(row=row_num, column=4, value=a.block_code)
+        ws_faculty.cell(row=row_num, column=5, value=a.room_name)
+        ws_faculty.cell(row=row_num, column=6, value=a.time_day)
+        ws_faculty.cell(row=row_num, column=7, value=a.time_start)
+        ws_faculty.cell(row=row_num, column=8, value=a.time_end)
         
     # Auto-adjust columns for all sheets
     for sheet in wb.sheetnames:
@@ -161,6 +164,26 @@ _POSTER_WINDOWS = [
     ("06:00", "07:30"), ("07:30", "09:00"), ("09:00", "10:30"), ("10:30", "12:00"),
     ("13:00", "14:30"), ("14:30", "16:00"), ("16:00", "18:00"), ("18:00", "20:00"),
 ]
+
+
+def _section_blocks_map(assignments):
+    """{ section_code: [block_code, ...] } -- every block sharing a section (merged GE blocks etc), sorted."""
+    out = {}
+    for a in assignments:
+        if a.section_code and a.block_code:
+            out.setdefault(a.section_code, set()).add(a.block_code)
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def _section_label(a):
+    """Section code shown in place of the block code; falls back to the block for old runs with no section."""
+    return a.section_code or a.block_code or "—"
+
+
+def _blocks_label(a, smap):
+    """All blocks in this assignment's section, comma-separated (just its own block if it has no section)."""
+    blocks = smap.get(a.section_code) or ([a.block_code] if a.block_code else [])
+    return ", ".join(blocks) or "—"
 
 
 def _to_minutes(hhmm):
@@ -265,10 +288,18 @@ def _grid_table_style(n_cols):
     ])
 
 
-def _single_target_cell(entries, columns):
+def _single_target_cell(entries, smap, include_room=True):
+    """Poster cell: SECTION - SUBJECT / faculty / [room] / block(s) / time."""
     a = entries[0]
-    parts = [getattr(a, col) for col in columns]
-    return f"{a.time_start}-{a.time_end}<br/>" + "<br/>".join(escape(str(p) or "—") for p in parts)
+    lines = [
+        f"<b>{escape(str(_section_label(a)))} - {escape(str(a.subject_code or '—'))}</b>",
+        escape(str(a.faculty_name or "—")),
+    ]
+    if include_room:
+        lines.append(escape(str(a.room_name or "—")))
+    lines.append(escape(_blocks_label(a, smap)))
+    lines.append(f"{a.time_start}-{a.time_end}")
+    return "<br/>".join(lines)
 
 
 def _build_single_page_poster(title, subtitle, meta_line, grid, days, cell_fn):
@@ -299,6 +330,7 @@ def generate_block_posters_pdf(assignments, dept_code, semester_label, generated
     """target_block=None -> one landscape page per block; a code -> just that one."""
     meta_line = f"{semester_label}  ·  Generated {generated_label}"
     block_codes = [target_block] if target_block else sorted({a.block_code for a in assignments})
+    smap = _section_blocks_map(assignments)
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
@@ -315,7 +347,7 @@ def generate_block_posters_pdf(assignments, dept_code, semester_label, generated
         elements.append(Paragraph(escape(f"{dept_code} — Class Schedule"), subtitle_style))
         elements.append(Paragraph(escape(meta_line), meta_style))
 
-        cell_fn = lambda entries: _single_target_cell(entries, ["subject_code", "faculty_name", "room_name"])
+        cell_fn = lambda entries: _single_target_cell(entries, smap, include_room=True)
         data = _grid_table_data(grid, days, range(len(_POSTER_WINDOWS)), cell_fn, cell_style)
         usable_w = landscape(A4)[0] - 28 * mm
         time_col_w = 24 * mm
@@ -339,6 +371,7 @@ def generate_room_posters_pdf(assignments, dept_code, semester_label, generated_
     """target_room=None -> one landscape page per room; a name -> just that one."""
     meta_line = f"{semester_label}  ·  Generated {generated_label}"
     room_names = [target_room] if target_room else sorted({a.room_name for a in assignments})
+    smap = _section_blocks_map(assignments)
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
@@ -355,7 +388,7 @@ def generate_room_posters_pdf(assignments, dept_code, semester_label, generated_
         elements.append(Paragraph(escape(f"{dept_code} — Room Schedule"), subtitle_style))
         elements.append(Paragraph(escape(meta_line), meta_style))
 
-        cell_fn = lambda entries: _single_target_cell(entries, ["subject_code", "block_code", "faculty_name"])
+        cell_fn = lambda entries: _single_target_cell(entries, smap, include_room=False)
         data = _grid_table_data(grid, days, range(len(_POSTER_WINDOWS)), cell_fn, cell_style)
         usable_w = landscape(A4)[0] - 28 * mm
         time_col_w = 24 * mm
@@ -385,12 +418,18 @@ _TILE_LAYOUT = [
 ]
 
 
-def _overall_cell(entries):
-    lines = []
-    for a in sorted(entries, key=lambda x: (x.block_code or "", x.time_start)):
+def _overall_cell(entries, smap):
+    lines, seen = [], set()
+    for a in sorted(entries, key=lambda x: (_section_label(x), x.time_start)):
+        # a merged section has one row per block -- show it once, listing all its blocks
+        key = (a.section_code or a.block_code, a.subject_code, a.room_name, a.time_start, a.time_end)
+        if key in seen:
+            continue
+        seen.add(key)
         lines.append(
-            f"<b>{escape(str(a.block_code or '—'))}</b> {escape(str(a.subject_code or ''))}"
+            f"<b>{escape(str(_section_label(a)))} - {escape(str(a.subject_code or ''))}</b>"
             f"<br/>{escape(str(a.room_name or '—'))} · {escape(str(a.faculty_name or '—'))}"
+            f"<br/>{escape(_blocks_label(a, smap))}"
         )
     return "<br/><br/>".join(lines)
 
@@ -399,6 +438,8 @@ def generate_overall_schedule_poster(assignments, dept_code, semester_label, gen
     """Returns a 4-page landscape PDF: the full department timetable split into 4 quadrants to tape together."""
     pairs = _expand_by_day(assignments)
     grid, days = _build_grid(pairs)
+    smap = _section_blocks_map(assignments)
+    overall_cell = lambda entries: _overall_cell(entries, smap)
     if len(days) < 2:
         days = days + days  # always produce 4 pages, even for a single day
 
@@ -434,7 +475,7 @@ def generate_overall_schedule_poster(assignments, dept_code, semester_label, gen
         elements.append(Paragraph(escape(f"Assembly: {tape_note}."), sheet_label_style))
         elements.append(Spacer(1, 4 * mm))
 
-        data = _grid_table_data(grid, tile_days, tile_windows, _overall_cell, cell_style_dense)
+        data = _grid_table_data(grid, tile_days, tile_windows, overall_cell, cell_style_dense)
         usable_w = landscape(A4)[0] - 20 * mm
         time_col_w = 20 * mm
         day_col_w = (usable_w - time_col_w) / max(1, len(tile_days))

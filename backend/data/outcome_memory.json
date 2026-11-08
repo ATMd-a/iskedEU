@@ -34,7 +34,7 @@
     "subject_code": "FLR103",
     "reason": "NO_BIDS",
     "chosen_option": {
-      "title": "Manual Override",
+      "title": "Manual Assignment",
       "faculty": "Prof Biology 1",
       "room": "CAS-Rm106",
       "time": "MW 13:00-14:30"
@@ -286,7 +286,7 @@
     "subject_code": "SBT412",
     "reason": "NO_VALID_SLOT",
     "chosen_option": {
-      "title": "Manual Override",
+      "title": "Manual Assignment",
       "faculty": "Prof CME7",
       "room": "CME-CBT1",
       "time": "F 09:00-10:30"
@@ -300,7 +300,7 @@
     "subject_code": "SBT412",
     "reason": "NO_VALID_SLOT",
     "chosen_option": {
-      "title": "Manual Override",
+      "title": "Manual Assignment",
       "faculty": "Prof CME8",
       "room": "CME-CBT1",
       "time": "F 09:00-10:30"
@@ -314,7 +314,7 @@
     "subject_code": "SBT412",
     "reason": "NO_VALID_SLOT",
     "chosen_option": {
-      "title": "Manual Override",
+      "title": "Manual Assignment",
       "faculty": "Prof CME9",
       "room": "CME-CBT1",
       "time": "F 09:00-10:30"
@@ -328,7 +328,7 @@
     "subject_code": "SBT412",
     "reason": "NO_VALID_SLOT",
     "chosen_option": {
-      "title": "Manual Override",
+      "title": "Manual Assignment",
       "faculty": "Prof CME11",
       "room": "CME-CBT1",
       "time": "F 09:00-10:30"
@@ -342,7 +342,7 @@
     "subject_code": "SBT412",
     "reason": "NO_VALID_SLOT",
     "chosen_option": {
-      "title": "Manual Override",
+      "title": "Manual Assignment",
       "faculty": "Prof CME11",
       "room": "CME-CBT1",
       "time": "F 09:00-10:30"
@@ -720,7 +720,7 @@
     "subject_code": "ITWM106",
     "reason": "NO_VALID_SLOT",
     "chosen_option": {
-      "title": "Manual Override",
+      "title": "Manual Assignment",
       "faculty": "Prof CCMS8",
       "room": "Web Mobile App Software Development & Data Science Lab",
       "time": "MW 06:00-07:30"
@@ -762,7 +762,7 @@
     "subject_code": "ITWM101",
     "reason": "NO_VALID_SLOT",
     "chosen_option": {
-      "title": "Manual Override",
+      "title": "Manual Assignment",
       "faculty": "Prof CCMS7",
       "room": "Computer Programming Lab",
       "time": "F 07:30-09:00"
@@ -776,7 +776,7 @@
     "subject_code": "ITWM106",
     "reason": "NO_VALID_SLOT",
     "chosen_option": {
-      "title": "Manual Override",
+      "title": "Manual Assignment",
       "faculty": "Prof CCMS11",
       "room": "Computer Programming Lab",
       "time": "MW 06:00-07:30"
@@ -790,7 +790,7 @@
     "subject_code": "ITWM103",
     "reason": "NO_VALID_SLOT",
     "chosen_option": {
-      "title": "Manual Override",
+      "title": "Manual Assignment",
       "faculty": "Prof CCMS11",
       "room": "Computer Programming Lab",
       "time": "F 06:00-07:30"
@@ -804,7 +804,7 @@
     "subject_code": "ITWM104",
     "reason": "NO_VALID_SLOT",
     "chosen_option": {
-      "title": "Manual Override",
+      "title": "Manual Assignment",
       "faculty": "Prof CCMS11",
       "room": "Web Mobile App Software Development & Data Science Lab",
       "time": "F 07:30-09:00"

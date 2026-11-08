@@ -286,7 +286,7 @@ _FALLBACK_OPTIONS = [
         "action_type": "cross_dept_room",
     },
     {
-        "title": "Escalate to manual override",
+        "title": "Escalate to manual assignment",
         "description": "Flag this section for the secretary to manually assign faculty, room, and timeslot.",
         "trade_offs": "Slower, but guarantees correctness.",
         "confidence": "high",

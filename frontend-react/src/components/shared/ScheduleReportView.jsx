@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, memo, useRef } from 'react'
 import API from '../../api'
-import { Download, Calendar, Layers, Users, Building, DoorOpen, ChevronDown, LayoutGrid } from 'lucide-react'
+import { Download, Calendar, Layers, Users, Building, DoorOpen, ChevronDown, LayoutGrid, Hash, Pencil } from 'lucide-react'
 
 const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY']
 
@@ -52,6 +52,7 @@ const TABS = [
   { id: 'Block', label: 'Block', icon: Layers },
   { id: 'Faculty', label: 'Faculty', icon: Users },
   { id: 'Room', label: 'Room', icon: Building },
+  { id: 'Sections', label: 'Sections', icon: Hash },
 ]
 
 /**
@@ -123,6 +124,116 @@ function ScheduleReportView({
     return () => document.removeEventListener('mousedown', closeMenu)
   }, [])
 
+  // Sections tab: every distinct room/time/faculty occurrence of a subject, secretary-editable.
+  const [sections, setSections] = useState([])
+  const [sectionsLoading, setSectionsLoading] = useState(false)
+  const [editingSection, setEditingSection] = useState(null)
+  const [editValue, setEditValue] = useState('')
+  const [savingSection, setSavingSection] = useState(false)
+
+  useEffect(() => {
+    if (activeTab !== 'Sections' || !dept || !runId) return
+    const fetchSections = async () => {
+      setSectionsLoading(true)
+      try {
+        const res = await API.get(`/dept/${dept}/schedule/${runId}/sections`)
+        setSections(res.data || [])
+      } catch (err) {
+        console.error('Failed to fetch sections', err)
+      } finally {
+        setSectionsLoading(false)
+      }
+    }
+    fetchSections()
+  }, [activeTab, dept, runId])
+
+  const startEditSection = (s) => {
+    setEditingSection(s.section_code)
+    setEditValue(s.section_code)
+  }
+  const cancelEditSection = () => {
+    setEditingSection(null)
+    setEditValue('')
+  }
+  const saveEditSection = async (oldCode) => {
+    const newCode = editValue.trim().toUpperCase()
+    if (!newCode || newCode === oldCode) { cancelEditSection(); return }
+    setSavingSection(true)
+    try {
+      await API.put(`/dept/${dept}/schedule/${runId}/sections/${oldCode}`, { new_code: newCode })
+      setSections(prev => prev.map(s => s.section_code === oldCode ? { ...s, section_code: newCode } : s))
+      cancelEditSection()
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Failed to update section code.')
+    } finally {
+      setSavingSection(false)
+    }
+  }
+
+  const renderSectionsTable = () => {
+    if (!dept) {
+      return <div className="p-10 text-center text-gray-400 text-sm bg-white dark:bg-[#1a1a1a]">Select a single department to view sections.</div>
+    }
+    if (sectionsLoading) {
+      return <div className="p-10 text-center text-gray-400 text-sm bg-white dark:bg-[#1a1a1a]">Loading sections...</div>
+    }
+    if (sections.length === 0) {
+      return <div className="p-10 text-center text-gray-400 text-sm bg-white dark:bg-[#1a1a1a]">No sections to show yet.</div>
+    }
+    return (
+      <div className="overflow-x-auto bg-white dark:bg-[#1a1a1a]">
+        <table className="w-full text-sm text-left">
+          <thead className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wider bg-gray-50 dark:bg-[#222] border-b border-gray-200 dark:border-[#333]">
+            <tr>
+              <th className="px-4 py-3 font-semibold">Section Code</th>
+              <th className="px-4 py-3 font-semibold">Subject</th>
+              <th className="px-4 py-3 font-semibold">Faculty</th>
+              <th className="px-4 py-3 font-semibold">Room</th>
+              <th className="px-4 py-3 font-semibold">Time</th>
+              <th className="px-4 py-3 font-semibold">Blocks</th>
+              <th className="px-4 py-3 font-semibold w-24"></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100 dark:divide-[#333]">
+            {sections.map(s => (
+              <tr key={s.section_code} className="hover:bg-gray-50 dark:hover:bg-[#222] transition-colors">
+                <td className="px-4 py-3 font-mono font-bold text-gray-900 dark:text-white">
+                  {editingSection === s.section_code ? (
+                    <input
+                      autoFocus
+                      value={editValue}
+                      onChange={e => setEditValue(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter') saveEditSection(s.section_code); if (e.key === 'Escape') cancelEditSection() }}
+                      className="w-28 px-2 py-1 text-sm font-mono border border-maroon-400 rounded-md focus:outline-none focus:ring-2 focus:ring-maroon-500 dark:bg-[#111] dark:text-white"
+                      maxLength={12}
+                    />
+                  ) : s.section_code}
+                </td>
+                <td className="px-4 py-3 text-gray-700 dark:text-gray-300">{s.subject}</td>
+                <td className="px-4 py-3 text-gray-700 dark:text-gray-300">{s.faculty}</td>
+                <td className="px-4 py-3 text-gray-700 dark:text-gray-300">{s.room}</td>
+                <td className="px-4 py-3 text-gray-700 dark:text-gray-300">{s.time}</td>
+                <td className="px-4 py-3 text-gray-700 dark:text-gray-300">{s.blocks.join(', ')}</td>
+                <td className="px-4 py-3">
+                  {editingSection === s.section_code ? (
+                    <div className="flex gap-1">
+                      <button disabled={savingSection} onClick={() => saveEditSection(s.section_code)} className="px-2 py-1 text-xs font-bold text-white bg-maroon-800 rounded-md hover:bg-maroon-900 disabled:opacity-50">Save</button>
+                      <button disabled={savingSection} onClick={cancelEditSection} className="px-2 py-1 text-xs font-medium text-gray-600 bg-gray-100 rounded-md hover:bg-gray-200 dark:bg-[#222] dark:text-gray-300">Cancel</button>
+                    </div>
+                  ) : (
+                    <button onClick={() => startEditSection(s)} className="text-gray-400 hover:text-maroon-700 dark:hover:text-maroon-400" title="Edit section code">
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
   // Extract unique values for dropdowns
   const blocks = useMemo(() => [...new Set(assignments.map(a => a.block))].sort(), [assignments])
   const faculties = useMemo(() => [...new Set([...assignments, ...crossDeptAssignments].map(a => a.faculty))].sort(), [assignments, crossDeptAssignments])
@@ -134,6 +245,24 @@ function ScheduleReportView({
     if (activeTab === 'Faculty' && faculties.length > 0) setFilterValue(faculties[0])
     if (activeTab === 'Room' && rooms.length > 0) setFilterValue(rooms[0])
   }, [activeTab, assignments.length])
+
+  // section_code -> every block sharing that section (e.g. merged GE blocks), built from ALL rows
+  // so a filtered Block/Faculty/Room view still lists the full set of blocks.
+  const sectionBlocks = useMemo(() => {
+    const map = {}
+    ;[...assignments, ...crossDeptAssignments, ...roomsUsedByOthers].forEach(a => {
+      if (!a.section_code || !a.block) return
+      if (!map[a.section_code]) map[a.section_code] = new Set()
+      map[a.section_code].add(a.block)
+    })
+    const out = {}
+    Object.entries(map).forEach(([code, set]) => { out[code] = [...set].sort() })
+    return out
+  }, [assignments, crossDeptAssignments, roomsUsedByOthers])
+
+  // Shown in place of the block code; old runs with no section_code fall back to the block.
+  const sectionLabel = (a) => a.section_code || a.block
+  const blocksLabel = (a) => (sectionBlocks[a.section_code] || [a.block]).join(', ')
 
   // Filter assignments based on active tab — Overall shows everything.
   let filteredAssignments = assignments
@@ -149,6 +278,18 @@ function ScheduleReportView({
       ...assignments.filter(a => a.room === filterValue),
       ...roomsUsedByOthers.filter(a => a.room === filterValue).map(a => ({ ...a, _roomCrossDept: true }))
     ]
+  }
+
+  // A merged section has one row per block but is one class: draw it once.
+  {
+    const seenSections = new Set()
+    filteredAssignments = filteredAssignments.filter(a => {
+      if (!a.section_code) return true
+      const key = `${a.section_code}|${a.subject}|${a.room}|${a.time}`
+      if (seenSections.has(key)) return false
+      seenSections.add(key)
+      return true
+    })
   }
 
 
@@ -297,9 +438,9 @@ function ScheduleReportView({
                   cells.push(
                     <td key={col} colSpan={e.span} className="border border-gray-200 dark:border-[#333] p-1.5 align-top">
                       <div className="leading-tight">
-                        <div className="font-bold truncate">{e.event.block}- {e.event.subject}</div>
+                        <div className="font-bold truncate">{sectionLabel(e.event)} - {e.event.subject}</div>
                         <div className="text-gray-600 dark:text-gray-400 truncate">{e.event.faculty}</div>
-                        <div className="text-gray-600 dark:text-gray-400 truncate">{e.event.block}</div>
+                        <div className="text-gray-600 dark:text-gray-400" title={blocksLabel(e.event)}>{blocksLabel(e.event)}</div>
                         <div className="text-maroon-700 dark:text-maroon-400 font-semibold truncate">{e.timeLabel}</div>
                       </div>
                     </td>
@@ -398,8 +539,9 @@ function ScheduleReportView({
                       Used by {event.dept}
                     </div>
                   )}
-                  <div className="font-bold truncate">{event.block} - {event.subject}</div>
+                  <div className="font-bold truncate">{sectionLabel(event)} - {event.subject}</div>
                   {rowSpan >= 2 && <div className="opacity-80 truncate">{event.faculty}</div>}
+                  {rowSpan >= 3 && <div className="opacity-80" title={blocksLabel(event)}>{blocksLabel(event)}</div>}
                   {rowSpan >= 3 && <div className="opacity-80 truncate">{event.room}</div>}
                 </div>
               )
@@ -584,11 +726,11 @@ function ScheduleReportView({
 
             <div className="flex items-center gap-3">
               {extraFilter}
-              {filterDropdown}
+              {activeTab !== 'Sections' && filterDropdown}
             </div>
           </div>
 
-          {renderClassicCalendar()}
+          {activeTab === 'Sections' ? renderSectionsTable() : renderClassicCalendar()}
         </div>
       )}
     </div>

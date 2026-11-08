@@ -142,7 +142,7 @@ class CSP:
 
         # 3. lab subjects need a lab_room.
         if (s.subject_type or "").strip().lower() in ("laboratory", "lab") \
-                and "lab_room" not in set(x.lower() for x in to_tag_list(r.room_tag)):
+                and "lab room" not in set(x.lower() for x in to_tag_list(r.room_tag)):
             if DEBUG: print("FAIL: invalid lab room")
             return False, "invalid lab room"
 

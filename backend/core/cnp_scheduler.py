@@ -9,7 +9,7 @@ from agents.room_agent import RoomAgent
 
 from core.csp import CSP, ROTC_NSTP_CODES, PE_CODES
 from core.heuristics import score_slot, COMPOUND_DAYS
-from core.models import Assignment, TimeRange, to_tag_list
+from core.models import Assignment, TimeRange, to_tag_list, generate_section_code
 from core.builder import ordered_rooms_for_subject, ordered_faculty_for_subject
 
 
@@ -194,7 +194,8 @@ def _faculty_day_span_violation(faculty, slot_time, state):
             return True
     return False
 
-
+AUTO_MERGE_ENABLED = True
+AUTO_MERGE_MAX_STUDENTS = 40
 def _schedule_one(block, subject, ordered_faculty, ordered_rooms, timeslots, state,
                    trace, conflicts, subject_dept, room_agent,
                    record_conflict=True, allow_cross_dept=True):
@@ -392,6 +393,7 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
     assignments = []
     trace = []
     conflicts = []
+    used_section_codes = set()
 
     state = {
         "faculty": {},
@@ -523,11 +525,13 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
                 record_conflict=False, allow_cross_dept=allow_cross_dept
             )
             if merged_candidate:
+                section_code = generate_section_code(used_section_codes)
+                used_section_codes.add(section_code)
                 parent_assignment = dataclasses.replace(
-                    merged_candidate, block=block, merged_block_code=child.block_code
+                    merged_candidate, block=block, merged_block_code=child.block_code, section_code=section_code
                 )
                 child_assignment = dataclasses.replace(
-                    merged_candidate, block=child, merged_block_code=block.block_code
+                    merged_candidate, block=child, merged_block_code=block.block_code, section_code=section_code
                 )
                 assignments.append(parent_assignment)
                 assignments.append(child_assignment)
@@ -537,6 +541,62 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
                 return
             # merge didn't fit — fall through to scheduling independently
 
+                # No linked child (or it didn't fit): try to share this subject with another unlinked block that also needs it.
+        if (AUTO_MERGE_ENABLED and not parent_done and child is None
+                and not ctx["lecture_lab_pairs"].get(subject.code)):
+            candidates = []
+            for other in block_contexts:
+                ob = other["block"]
+                if (ob.block_code == block.block_code or other["child"] is not None
+                        or ob.dept_code != block.dept_code #this is for cross-department auto-merge, which is not allowed
+                        or (ob.block_code, subject.code) in done # this block already has this subject scheduled
+                        or other["lecture_lab_pairs"].get(subject.code)
+                        or block.students + ob.students > AUTO_MERGE_MAX_STUDENTS
+                        or not any(s.code == subject.code for s in other["block_subjects"])):
+                    continue
+                # prefer same program, then same year level, then the smallest block
+                candidates.append((ob.program != block.program, ob.year_level != block.year_level, ob.students, ob.block_code, ob))
+            candidates.sort(key=lambda c: c[:4])
+
+            for *_, partner in candidates:
+                merged_block = dataclasses.replace(block, students=block.students + partner.students)
+                own_list = state["block"].get(block.block_code, [])
+                partner_list = state["block"].get(partner.block_code, [])
+                # while testing slots, the merged block is busy whenever EITHER block already has class
+                state["block"][block.block_code] = own_list + partner_list
+                try:
+                    merged_candidate = _schedule_one(
+                        merged_block, subject, ordered_faculty, ordered_rooms, timeslots,
+                        state, trace, conflicts, subject_dept, room_agent,
+                        record_conflict=False, allow_cross_dept=allow_cross_dept
+                    )
+                finally:
+                    state["block"][block.block_code] = own_list
+                if not merged_candidate:
+                    continue
+                section_code = generate_section_code(used_section_codes)
+                used_section_codes.add(section_code)
+                parent_assignment = dataclasses.replace(
+                    merged_candidate, block=block, merged_block_code=partner.block_code, section_code=section_code
+                )
+                partner_assignment = dataclasses.replace(
+                    merged_candidate, block=partner, merged_block_code=block.block_code, section_code=section_code
+                )
+                assignments.append(parent_assignment)
+                assignments.append(partner_assignment)
+                own_list.append(parent_assignment)
+                state["block"].setdefault(partner.block_code, []).append(partner_assignment)
+                done.add((block.block_code, subject.code))
+                done.add((partner.block_code, subject.code))
+                trace.append({
+                    "event": "AUTO_MERGED",
+                    "block": block.block_code,
+                    "merged_with": partner.block_code,
+                    "subject": subject.code,
+                    "section_code": section_code
+                })
+                return
+
         paired_code = ctx["lecture_lab_pairs"].get(subject.code)
         if not parent_done:
             result = _schedule_with_pairing(
@@ -545,7 +605,9 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
                 record_conflict=record_conflict, allow_cross_dept=allow_cross_dept
             )
             if result:
-                assignments.append(result)
+                section_code = generate_section_code(used_section_codes)
+                used_section_codes.add(section_code)
+                assignments.append(dataclasses.replace(result, section_code=section_code))
                 done.add((block.block_code, subject.code))
 
         if child and not child_done:
@@ -555,7 +617,9 @@ def run_cnp(subjects, faculty_by_dept, rooms_by_dept, blocks, curricula, semeste
                 record_conflict=record_conflict, allow_cross_dept=allow_cross_dept
             )
             if child_result:
-                assignments.append(child_result)
+                section_code = generate_section_code(used_section_codes)
+                used_section_codes.add(section_code)
+                assignments.append(dataclasses.replace(child_result, section_code=section_code))
                 done.add((child.block_code, subject.code))
 
     # NROTC/NSTP scheduled first, network-wide, before that shared faculty capacity gets claimed by other subjects.

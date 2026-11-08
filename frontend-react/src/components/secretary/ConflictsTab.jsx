@@ -650,7 +650,7 @@ export default function ConflictsTab({ dept }) {
                           Will assign: <span className="font-semibold text-gray-700 dark:text-gray-300">{opt.candidate.faculty} · {opt.candidate.room} · {opt.candidate.time}</span>
                         </p>
                       ) : (
-                        <p className="text-xs text-gray-400 mb-3 italic">No schedulable candidate found automatically — use Manual Overdrive below instead.</p>
+                        <p className="text-xs text-gray-400 mb-3 italic">No schedulable candidate found automatically — use Manual Assignment below instead.</p>
                       )}
 
                       <div className="flex justify-between items-end mt-4 pt-4 border-t border-gray-100 dark:border-[#333]">
@@ -684,7 +684,7 @@ export default function ConflictsTab({ dept }) {
 
               {/* Manual Overdrive */}
               <div className="pt-6 border-t border-gray-100 dark:border-[#222]">
-                <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">Manual Overdrive</h4>
+                <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">Manual Assignment</h4>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1.5">Faculty</label>
@@ -743,7 +743,7 @@ export default function ConflictsTab({ dept }) {
                   </button>
                   {manualValidated && resolveResult?.status === 'success' && (
                     <button
-                      onClick={() => applyResolution(manualFaculty, manualRoom, manualTime, 'Manual Override', true, false)}
+                      onClick={() => applyResolution(manualFaculty, manualRoom, manualTime, 'Manual Assignment', true, false)}
                       disabled={resolving || selectedConflict.resolved || autoResolvePhase === 'running'}
                       className="px-6 py-2.5 text-sm font-bold text-white bg-green-700 rounded-lg hover:bg-green-800 transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
                     >
@@ -753,7 +753,7 @@ export default function ConflictsTab({ dept }) {
                   )}
                 </div>
 
-                {/* Validation result, shared by Manual Overdrive and AI Accept */}
+                {/* Validation result, shared by Manual Assignment and AI Accept */}
                 {resolveResult && (
                   resolveResult.status === 'success' ? (
                     <div className="mt-4 flex items-start gap-2 text-sm text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/10 border border-green-200 dark:border-green-900/30 rounded-xl p-4">

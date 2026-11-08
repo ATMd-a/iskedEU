@@ -107,6 +107,7 @@ class ScheduleAssignment(Base):
     faculty_dept_code = Column(String, nullable=True)
     merged_block_code = Column(String, nullable=True)  # the other block's code, for a GE parent/child merge
     subject_type = Column(String, nullable=True)  # for Schedule Report color-coding
+    section_code = Column(String, nullable=True)  # random, secretary-editable; shared by every merged block
 
 
 class ScheduleConflict(Base):

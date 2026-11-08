@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import API from '../../api'
 import { AlertTriangle, Download, ChevronRight, ChevronLeft } from 'lucide-react'
+import { exportToCsv } from '../../utils/exportCsv'
 
 export default function AuditTab({ dept }) {
   const [logs, setLogs] = useState([])
@@ -31,9 +32,36 @@ export default function AuditTab({ dept }) {
     fetchLogs()
   }, [dept, page])
 
-  const handleExport = () => {
-    alert("Export feature will be integrated with the backend report generator.")
+  const [exporting, setExporting] = useState(false)
+
+  // fetches every log (not just the current page) before exporting
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const url = isAdminWide ? `/admin/audit-logs?skip=0&limit=${total}` : `/dept/${dept}/audit-logs?skip=0&limit=${total}`
+      const res = await API.get(url)
+      const allLogs = res.data.items || []
+      exportToCsv(
+        isAdminWide ? 'audit_trail_all_departments.csv' : `${dept}_audit_trail.csv`,
+        [
+          { key: 'time', label: 'Time' },
+          { key: 'actor', label: 'Actor' },
+          ...(isAdminWide ? [{ key: 'dept', label: 'Dept' }] : []),
+          { key: 'type', label: 'Type' },
+          { key: 'description', label: 'Description' },
+        ],
+        allLogs.map(l => ({ ...l, actor: displayActor(l) }))
+      )
+    } catch (err) {
+      console.error("Failed to export audit logs", err)
+    } finally {
+      setExporting(false)
+    }
   }
+  // "admin (Admin)" -> "Admin"; any secretary -> their department (e.g. "CCMS")
+  const displayActor = (log) =>
+    /\(admin\)\s*$/i.test(log.actor || '') ? 'Admin' : (log.dept || dept || log.actor)
+
 
   const formatTime = (timeStr) => {
     const date = new Date(timeStr)
@@ -65,12 +93,13 @@ export default function AuditTab({ dept }) {
               : 'Audit trail tracks all activities from this department'}
           </p>
         </div>
-        <button 
+        <button
           onClick={handleExport}
-          className="bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition-colors shadow-sm flex items-center gap-2"
+          disabled={exporting || total === 0}
+          className="bg-maroon-light hover:bg-maroon-light-hover dark:bg-maroon-800 dark:hover:bg-maroon-900 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition-colors shadow-sm flex items-center gap-2 disabled:opacity-50"
         >
           <Download className="w-4 h-4" />
-          Export
+          {exporting ? 'Exporting...' : 'Export'}
         </button>
       </div>
 
@@ -94,7 +123,7 @@ export default function AuditTab({ dept }) {
                 logs.map((log) => (
                   <tr key={log.id} className="hover:bg-gray-50 dark:hover:bg-[#222] transition-colors">
                     <td className="px-6 py-4 text-gray-500 dark:text-gray-400">{formatTime(log.time)}</td>
-                    <td className="px-6 py-4 text-gray-800 dark:text-gray-200 font-medium">{log.actor}</td>
+                    <td className="px-6 py-4 text-gray-800 dark:text-gray-200 font-medium">{displayActor(log)}</td>
                     {isAdminWide && <td className="px-6 py-4 text-gray-600 dark:text-gray-300">{log.dept || '—'}</td>}
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-300">{log.type}</td>
                     <td className="px-6 py-4 text-gray-500 dark:text-gray-400 whitespace-normal">

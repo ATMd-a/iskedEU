@@ -1,14 +1,27 @@
+import re
 from dataclasses import dataclass, field
 from typing import List
 
+_SECTION_CODE_RE = re.compile(r"^S(\d+)$")
+
+
+def generate_section_code(existing=None):
+    """Next sequential section code (S000, S001, ...) for one run, independent of any block_code/subject_code."""
+    existing = existing or set()
+    nums = [int(m.group(1)) for code in existing if (m := _SECTION_CODE_RE.match(code or ""))]
+    next_num = (max(nums) + 1) if nums else 0
+    return f"S{next_num:03d}"
+
 
 def to_tag_list(val):
-    """Normalizes a tags value (list or comma-joined string) to a list of tags."""
+    """Normalizes a tags value (list or comma-joined string) to a list of tags, underscores -> spaces."""
     if isinstance(val, list):
-        return [str(x).strip() for x in val if str(x).strip()]
-    if isinstance(val, str):
-        return [x.strip() for x in val.split(",") if x.strip()]
-    return []
+        items = [str(x).strip() for x in val if str(x).strip()]
+    elif isinstance(val, str):
+        items = [x.strip() for x in val.split(",") if x.strip()]
+    else:
+        items = []
+    return [x.replace("_", " ") for x in items]
 
 
 @dataclass
@@ -101,3 +114,4 @@ class Assignment:
     time: TimeRange
     block: Block
     merged_block_code: str = ""  # set on both rows of a GE parent/child merge
+    section_code: str = ""  # shared by every block occupying the same room/time/faculty for this subject
