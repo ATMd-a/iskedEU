@@ -20,42 +20,15 @@ function pendingApprovalOption(options) {
   return (c && c.faculty && c.room && c.time) ? first : null
 }
 
-// Same fixed weekly pattern the scheduler uses — kept in sync manually, no endpoint for it.
-const MANUAL_TIMESLOTS = [
-  'MW 06:00-07:30', 'MW 07:30-09:00', 'MW 09:00-10:30', 'MW 10:30-12:00',
-  'MW 13:00-14:30', 'MW 14:30-16:00', 'MW 16:00-18:00', 'MW 18:00-20:00',
-  'TTH 06:00-07:30', 'TTH 07:30-09:00', 'TTH 09:00-10:30', 'TTH 10:30-12:00',
-  'TTH 13:00-14:30', 'TTH 14:30-16:00', 'TTH 16:00-18:00', 'TTH 18:00-20:00',
-  'F 06:00-07:30', 'F 07:30-09:00', 'F 09:00-10:30', 'F 10:30-12:00',
-  'F 13:00-14:30', 'F 14:30-16:00', 'F 16:00-18:00', 'F 18:00-20:00',
-]
-
-// Expands compound day codes (MW/TTH) to their real calendar days.
-const COMPOUND_DAYS = { MW: ['M', 'W'], TTH: ['T', 'TH'], F: ['F'], SAT: ['SAT'], SUN: ['SUN'] }
-
-// "MW 07:30-09:00" -> { day: 'MW', start: '07:30', end: '09:00' }
-function parseSlotString(s) {
-  const [day, range] = (s || '').split(' ')
-  const [start, end] = (range || '').split('-')
-  return { day, start, end }
-}
-
-// Two slots conflict if they share a real calendar day AND their time ranges overlap.
-function slotsOverlap(a, b) {
-  if (!a.day || !b.day || !a.start || !b.start) return false
-  const daysA = COMPOUND_DAYS[a.day] || [a.day]
-  const daysB = COMPOUND_DAYS[b.day] || [b.day]
-  if (!daysA.some(d => daysB.includes(d))) return false
-  return !(a.end <= b.start || a.start >= b.end)
-}
-
 export default function ConflictsTab({ dept }) {
   const [runs, setRuns] = useState([])
   const [loading, setLoading] = useState(true)
   const [selectedConflict, setSelectedConflict] = useState(null)
   const [tabType, setTabType] = useState('Department') // Department vs Cross Department
-  const [facultyOptions, setFacultyOptions] = useState([])
-  const [roomOptions, setRoomOptions] = useState([])
+  // Manual Assignment options come from /manual_options: all in-dept faculty + spec-matched outside faculty,
+  // tag-matched rooms (prioritizing in-dept first), and combined free timeslots.
+  const [manualOptions, setManualOptions] = useState({ faculty: [], rooms: [], faculty_availability: [] })
+  const [loadingManualOptions, setLoadingManualOptions] = useState(false)
 
   // Manual Overdrive State
   const [manualFaculty, setManualFaculty] = useState('')
@@ -93,20 +66,7 @@ export default function ConflictsTab({ dept }) {
       await fetchRuns()
       setLoading(false)
     }
-    const fetchOptions = async () => {
-      try {
-        const [facultyRes, roomsRes] = await Promise.all([
-          API.get(`/dept/${dept}/faculty`),
-          API.get(`/dept/${dept}/rooms`)
-        ])
-        setFacultyOptions(facultyRes.data || [])
-        setRoomOptions(roomsRes.data || [])
-      } catch (err) {
-        console.error("Failed to fetch faculty/room options", err)
-      }
-    }
     loadRuns()
-    fetchOptions()
   }, [dept])
 
   const latestRun = runs.length > 0 ? runs[0] : null
@@ -118,35 +78,39 @@ export default function ConflictsTab({ dept }) {
         .filter(a => a.block === selectedConflict.block)
     : []
 
-  // every assignment that could occupy one of THIS department's rooms right now
-  const allKnownAssignments = [
-    ...(latestRun?.assignments || []),
-    ...(latestRun?.cross_dept_assignments || []),
-    ...(latestRun?.rooms_used_by_others || [])
-  ]
+  // Server-computed: the selected faculty's usable rooms, and the free timeslots of the selected room.
+  const selectedRoomOption = manualOptions.rooms.find(r => r.name === manualRoom)
+  const availableManualTimeslots = selectedRoomOption?.timeslots || []
 
-  // faculty double-booking: this dept's own assignments plus its faculty teaching elsewhere
-  const facultyAssignments = [...(latestRun?.assignments || []), ...(latestRun?.cross_dept_assignments || [])]
+  const loadManualOptions = async (conflictId, facultyName = '') => {
+    if (!conflictId) return
+    setLoadingManualOptions(true)
+    try {
+      const res = await API.get(`/dept/${dept}/schedule/conflicts/${conflictId}/manual_options`, {
+        params: facultyName ? { faculty: facultyName } : {}
+      })
+      setManualOptions({
+        faculty: res.data?.faculty || [],
+        rooms: res.data?.rooms || [],
+        faculty_availability: res.data?.faculty_availability || []
+      })
+    } catch (err) {
+      console.error("Failed to load manual assignment options", err)
+      setManualOptions({ faculty: [], rooms: [], faculty_availability: [] })
+    } finally {
+      setLoadingManualOptions(false)
+    }
+  }
 
-  // an assignment's "room" field may be room_code or name -- check both forms
-  const manualRoomCode = roomOptions.find(r => r.name === manualRoom)?.room_code
-  const roomBusySlots = manualRoom
-    ? allKnownAssignments
-        .filter(a => a.room === manualRoom || (manualRoomCode && a.room === manualRoomCode))
-        .map(a => parseSlotString(a.time))
-    : []
-
-  const facultyBusySlots = manualFaculty
-    ? facultyAssignments.filter(a => a.faculty === manualFaculty).map(a => parseSlotString(a.time))
-    : []
-
-  // only show a slot once both the picked room and faculty are free for its full duration
-  const availableManualTimeslots = MANUAL_TIMESLOTS.filter(t => {
-    const slot = parseSlotString(t)
-    const roomFree = !roomBusySlots.some(b => slotsOverlap(slot, b))
-    const facultyFree = !facultyBusySlots.some(b => slotsOverlap(slot, b))
-    return roomFree && facultyFree
-  })
+  // refreshes the lists after a change to the schedule (keeps the current faculty pick)
+  const handleManualFacultyChange = (name) => {
+    setManualFaculty(name)
+    setManualRoom('')
+    setManualTime('')
+    setManualValidated(false)
+    setResolveResult(null)
+    loadManualOptions(selectedConflict?.id, name)
+  }
 
   const getSeverity = (reason) => {
     if (reason === 'NO_VALID_SLOT') return 'High'
@@ -155,7 +119,7 @@ export default function ConflictsTab({ dept }) {
 
   const reasonLabels = {
     NO_BIDS: 'No qualified faculty bid',
-    NO_VALID_SLOT: 'No open room/timeslot combination',
+    NO_VALID_SLOT: 'No free room and time slot',
     CURRICULUM_NOT_FOUND: 'Curriculum not found for this block',
     SUBJECT_NOT_FOUND: 'Subject not found in curriculum'
   }
@@ -186,6 +150,7 @@ export default function ConflictsTab({ dept }) {
         const refreshedRun = updatedRuns[0]
         const refreshedConflict = refreshedRun?.conflicts.find(c => c.id === selectedConflict.id) || null
         setSelectedConflict(refreshedConflict)
+        setManualFaculty(''); setManualRoom(''); setManualTime('')
       }
     } catch (err) {
       console.error("Failed to resolve conflict", err)
@@ -201,7 +166,12 @@ export default function ConflictsTab({ dept }) {
     setSelectedConflict(conflict)
     setResolveResult(null)
     setManualValidated(false)
+    setManualFaculty('')
+    setManualRoom('')
+    setManualTime('')
+    setManualOptions({ faculty: [], rooms: [], faculty_availability: [] })
     if (!conflict.id || conflict.resolved) return
+    loadManualOptions(conflict.id)
 
     setGeneratingAI(true)
     try {
@@ -532,10 +502,10 @@ export default function ConflictsTab({ dept }) {
                 </span>
               </div>
 
-              {/* Description */}
+              {/* Description
               <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
                 {reasonLabels[selectedConflict.reason] || selectedConflict.reason}
-              </p>
+              </p> */}
 
               {/* Cause */}
               <div className="bg-maroon-50 dark:bg-maroon-900/10 border border-maroon-100 dark:border-maroon-900/20 rounded-xl p-5">
@@ -686,51 +656,127 @@ export default function ConflictsTab({ dept }) {
               <div className="pt-6 border-t border-gray-100 dark:border-[#222]">
                 <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4">Manual Assignment</h4>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                  {/* 1. Faculty Dropdown (All In-Dept + Spec-Matched Outside Dept) */}
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1.5">Faculty</label>
-                    <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white"
-                      value={manualFaculty} onChange={e => {
-                        setManualFaculty(e.target.value)
-                        setManualValidated(false)
-                        setResolveResult(null)
-                        setManualTime('')  // may no longer be valid for the new faculty
-                      }}>
-                      <option value="">Select Faculty...</option>
-                      {facultyOptions.map(f => (
-                        <option key={f.faculty_code} value={f.name}>{f.name} ({f.current_load ?? 0}/{f.max_load ?? '—'})</option>
-                      ))}
+                    <select
+                      className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white"
+                      value={manualFaculty}
+                      onChange={e => handleManualFacultyChange(e.target.value)}
+                    >
+                      <option value="">
+                        {loadingManualOptions && !manualOptions.faculty.length
+                          ? 'Loading available faculty...'
+                          : 'Select Faculty (In-Dept & Spec-Matched)...'}
+                      </option>
+                      {manualOptions.faculty.some(f => f.in_dept !== false) && (
+                        <optgroup label={`Within Department (${dept})`}>
+                          {manualOptions.faculty.filter(f => f.in_dept !== false).map(f => (
+                            <option key={`${f.dept_code || dept}-${f.faculty_code}`} value={f.name}>
+                              {f.name} ({f.current_load ?? 0}/{f.max_load ?? '—'}) · {f.free_slot_count} free slot{f.free_slot_count === 1 ? '' : 's'}
+                              {f.spec_match ? ' ★ Spec Match' : ''}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {manualOptions.faculty.some(f => f.in_dept === false) && (
+                        <optgroup label="Outside Department (Specialization Match)">
+                          {manualOptions.faculty.filter(f => f.in_dept === false).map(f => (
+                            <option key={`${f.dept_code}-${f.faculty_code}`} value={f.name}>
+                              [{f.dept_code}] {f.name} ({f.current_load ?? 0}/{f.max_load ?? '—'}) · {f.free_slot_count} free slot{f.free_slot_count === 1 ? '' : 's'}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
                     </select>
+                    {!loadingManualOptions && manualOptions.faculty.length === 0 && (
+                      <p className="text-xs text-maroon-600 dark:text-maroon-400 mt-1">
+                        No in-department or specialization-matched outside faculty has a free slot with a matching room.
+                      </p>
+                    )}
                   </div>
+
+                  {/* 2. Room Dropdown (Tag-Matched, Prioritizing In-Dept First) */}
                   <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1.5">Room</label>
-                    <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white"
-                      value={manualRoom} onChange={e => {
+                    <label className="block text-xs font-medium text-gray-500 mb-1.5">Room (Tag-Matched)</label>
+                    <select
+                      className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white disabled:opacity-60"
+                      value={manualRoom}
+                      disabled={!manualFaculty}
+                      onChange={e => {
                         setManualRoom(e.target.value)
                         setManualValidated(false)
                         setResolveResult(null)
-                        setManualTime('')  // may no longer be valid for the new room
-                      }}>
-                      <option value="">Select Room...</option>
-                      {roomOptions.map(r => (
-                        <option key={r.room_code} value={r.name}>{r.name} (cap {r.capacity ?? '—'}){r.is_available === false ? ' — unavailable' : ''}</option>
+                        setManualTime('')  // timeslots depend on the room
+                      }}
+                    >
+                      <option value="">
+                        {!manualFaculty
+                          ? 'Select a faculty first...'
+                          : loadingManualOptions
+                          ? 'Loading matching rooms...'
+                          : 'Select Room (In-Dept prioritized)...'}
+                      </option>
+                      {manualOptions.rooms.some(r => r.in_dept !== false) && (
+                        <optgroup label={`Within Department (${dept})`}>
+                          {manualOptions.rooms.filter(r => r.in_dept !== false).map(r => (
+                            <option key={`${r.dept_code || dept}-${r.room_code || r.name}`} value={r.name}>
+                              {r.name} (cap {r.capacity ?? '—'}) · {r.timeslots.length} free slot{r.timeslots.length === 1 ? '' : 's'}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {manualOptions.rooms.some(r => r.in_dept === false) && (
+                        <optgroup label="Outside Department (Tag Match)">
+                          {manualOptions.rooms.filter(r => r.in_dept === false).map(r => (
+                            <option key={`${r.dept_code}-${r.room_code || r.name}`} value={r.name}>
+                              [{r.dept_code}] {r.name} (cap {r.capacity ?? '—'}) · {r.timeslots.length} free slot{r.timeslots.length === 1 ? '' : 's'}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </select>
+                    {manualFaculty && !loadingManualOptions && manualOptions.rooms.length === 0 && (
+                      <p className="text-xs text-maroon-600 dark:text-maroon-400 mt-1">
+                        No tag-matching room is free at this faculty's available times — pick another faculty.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* 3. Combined Available Timeslot (Faculty + Room + Block) */}
+                  <div>
+                    <label className="block text-xs font-medium text-gray-500 mb-1.5">Combined Available Timeslot</label>
+                    <select
+                      className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white disabled:opacity-60"
+                      value={manualTime}
+                      disabled={!manualRoom}
+                      onChange={e => {
+                        setManualTime(e.target.value)
+                        setManualValidated(false)
+                        setResolveResult(null)
+                      }}
+                    >
+                      <option value="">
+                        {manualRoom ? 'Select Timeslot (Faculty + Room free)...' : 'Select a room first...'}
+                      </option>
+                      {availableManualTimeslots.map(t => (
+                        <option key={t} value={t}>{t}</option>
                       ))}
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1.5">Timeslot</label>
-                    <select className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-[#444] rounded-lg focus:ring-2 focus:ring-maroon-500 bg-white dark:bg-[#111] dark:text-white"
-                      value={manualTime} onChange={e => { setManualTime(e.target.value); setManualValidated(false); setResolveResult(null) }}>
-                      <option value="">{(manualRoom || manualFaculty) ? 'Select Timeslot (available only)...' : 'Select Timeslot...'}</option>
-                      {availableManualTimeslots.map(t => <option key={t} value={t}>{t}</option>)}
-                    </select>
-                    {(manualRoom || manualFaculty) && availableManualTimeslots.length === 0 && (
-                      <p className="text-xs text-maroon-600 dark:text-maroon-400 mt-1">No slot is free for both this faculty and this room — try a different one.</p>
-                    )}
-                  </div>
                 </div>
+                {manualFaculty && manualOptions.faculty_availability.length > 0 && (
+                  <div className="mb-3 text-xs text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-[#111] border border-gray-200 dark:border-[#333] rounded-lg p-3">
+                    <span className="font-semibold">{manualFaculty}'s availability: </span>
+                    {manualOptions.faculty_availability.map((a, i) => (
+                      <span key={i} className="inline-block mr-2 px-2 py-0.5 rounded bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333]">
+                        {a.day} {a.start}–{a.end}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
-                  Overdrive — faculty specialization isn't enforced here; every other hard rule
-                  (capacity, room type, faculty availability/load, and double-booking) still is.
+                  Shows all in-department faculty and specialization-matched outside faculty, tag-matched rooms (prioritizing {dept} rooms first), and their combined free timeslots.
                 </p>
                 <div className="flex items-center gap-3">
                   <button

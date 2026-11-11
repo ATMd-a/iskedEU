@@ -87,7 +87,7 @@ class CSP:
         faculty_sched = state["faculty"]
 
         # 1. specialization match, unless the subject has none required or faculty is pre-assigned to it.
-        if s.code not in (f.assigned_subjects or []):
+        if s.code.strip().upper() not in {c.strip().upper() for c in (f.assigned_subjects or [])}:
             subject_set = set(x.lower() for x in to_tag_list(s.specializations))
             if subject_set:
                 faculty_set = set(x.lower() for x in to_tag_list(f.specialization))

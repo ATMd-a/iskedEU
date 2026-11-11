@@ -844,9 +844,11 @@ def readiness_check(dept: str, req: ReadinessCheckRequest, db: Session = Depends
                 subjects_checked += 1
                 subject_tags = set(x.lower() for x in to_tag_list(s.get("specializations")))
                 if subject_tags:
+                    code_up = str(s.get("code") or "").strip().upper()
                     matching_faculty = [
                         f for f in faculty_data
                         if subject_tags & set(x.lower() for x in to_tag_list(f.get("specialization")))
+                        or code_up in {str(c).strip().upper() for c in (f.get("assigned_subjects") or [])}
                     ]
                     if not matching_faculty:
                         issues.append({
@@ -1330,6 +1332,174 @@ def generate_conflict_resolution(dept: str, conflict_id: int, db: Session = Depe
     conflict.resolutions = result
     db.commit()
     return result
+
+
+@router.get("/{dept}/schedule/conflicts/{conflict_id}/manual_options")
+def get_manual_assignment_options(dept: str, conflict_id: int, faculty: str | None = None,
+                                  db: Session = Depends(get_db),
+                                  current_user: User = Depends(get_current_user)):
+    """
+    Feeds the Manual Assignment / Override form:
+    1. Faculty:
+       - ALL faculty within `dept` (relaxing specialization so any in-dept faculty can be manually assigned).
+       - Faculty outside `dept` ONLY when their specialization (or assigned_subjects) matches the subject.
+       - Prioritizes in-dept faculty first (with specialization matches at the very top), then outside-dept.
+    2. Rooms:
+       - All available rooms across departments that match the subject's room tag & block capacity.
+       - Prioritizes rooms within `dept` first, followed by outside-dept rooms.
+    3. Timeslots:
+       - Combined available timeslots where the selected faculty, room, and block are all free.
+    """
+    dept = dept.upper()
+    if current_user.role != "admin" and current_user.dept_code != dept:
+        raise HTTPException(status_code=403, detail="Not your department")
+
+    import dataclasses
+    from models_db import ScheduleConflict
+    from routers.admin_router import rebuild_faculty, rebuild_rooms
+    from core.models import Block as BlockModel, TimeRange
+    from core.csp import CSP
+    from core.cnp_scheduler import get_timeslots_for_subject
+    from services import schedule_apply
+
+    conflict = db.query(ScheduleConflict).filter_by(id=conflict_id, dept_code=dept).first()
+    if not conflict:
+        raise HTTPException(status_code=404, detail="Conflict not found")
+
+    subject = schedule_apply.load_subject(db, dept, conflict.subject_code)
+    block = schedule_apply.load_block(db, dept, conflict.block_code) if conflict.block_code else None
+    if not block and conflict.block_code:
+        block_size = (conflict.details or {}).get("block_size")
+        block = BlockModel(
+            block_code=conflict.block_code, dept_code=dept, program="",
+            year_level=0, curriculum_code="",
+            students=block_size if isinstance(block_size, int) else 0
+        )
+    if not subject or not block:
+        return {"faculty": [], "rooms": [], "faculty_availability": [],
+                "detail": "Subject or block could not be loaded for this conflict."}
+
+    # 1. Build Faculty Pool:
+    #    - All in-department faculty
+    #    - Outside-department faculty ONLY if their specialization matches the subject
+    subj_specs = {s.strip().lower() for s in (subject.specializations or []) if s.strip()}
+    subj_code_up = (subject.code or "").strip().upper()
+
+    def matches_subject_spec(f_obj) -> bool:
+        if not subj_specs:
+            return True
+        f_specs = {s.strip().lower() for s in (f_obj.specialization or []) if s.strip()}
+        f_assigned = {s.strip().upper() for s in (getattr(f_obj, "assigned_subjects", None) or []) if s.strip()}
+        return bool(subj_specs & f_specs) or (subj_code_up in f_assigned)
+
+    own_faculty_row = db.query(FacultyData).filter_by(dept_code=dept).first()
+    own_faculty = rebuild_faculty(own_faculty_row.data if own_faculty_row else [])
+
+    other_faculty = []
+    for f_row in db.query(FacultyData).filter(FacultyData.dept_code != dept).all():
+        for f_obj in rebuild_faculty(f_row.data or []):
+            if matches_subject_spec(f_obj):
+                other_faculty.append(f_obj)
+
+    faculty_pool = own_faculty + other_faculty
+
+    # 2. Build Room Pool:
+    #    - All available rooms in `dept` first, then available rooms from other departments
+    own_rooms_row = db.query(RoomData).filter_by(dept_code=dept).first()
+    own_rooms = [r for r in rebuild_rooms(own_rooms_row.data if own_rooms_row else []) if r.is_available]
+
+    other_rooms = []
+    for r_row in db.query(RoomData).filter(RoomData.dept_code != dept).all():
+        other_rooms.extend([r for r in rebuild_rooms(r_row.data or []) if r.is_available])
+
+    # Own department rooms prioritized first, then outside department rooms
+    room_pool = own_rooms + other_rooms
+
+    state, run_rows = schedule_apply.build_state_from_run(db, conflict.run_id)
+    units_lookup = schedule_apply.subject_units_lookup(db)
+
+    # Keep room_tags intact on check_subject so CSP.validate_room_time enforces room tag matching,
+    # while specializations=[] allows in-dept faculty without the tag to still be validated.
+    check_subject = dataclasses.replace(subject, specializations=[])
+    slots = [TimeRange(d, s, e) for d, s, e in get_timeslots_for_subject(subject, {}, "standard")]
+
+    # timeslot -> rooms usable for this block (matches room tag, capacity, lab rules, and free at `t`)
+    rooms_for_slot = {}
+    for t in slots:
+        usable = [r for r in room_pool if CSP.validate_room_time(check_subject, r, block, t, state)[0]]
+        if usable:
+            rooms_for_slot[schedule_apply.format_time(t)] = usable
+
+    def faculty_free_slots(f_obj):
+        f_loaded = dataclasses.replace(
+            f_obj, current_load=schedule_apply.compute_faculty_current_load(f_obj.name, run_rows, units_lookup)
+        )
+        return f_loaded, [t for t in slots if CSP.validate_faculty(f_loaded, check_subject, t, state)[0]]
+
+    available_faculty = []
+    selected = None
+    for f_obj in faculty_pool:
+        f_loaded, free = faculty_free_slots(f_obj)
+        workable = [t for t in free if schedule_apply.format_time(t) in rooms_for_slot]
+        f_dept = (f_obj.dept_code or dept).upper()
+        is_in_dept = (f_dept == dept)
+        spec_match = matches_subject_spec(f_obj)
+
+        # Include all in-dept faculty and spec-matched outside-dept faculty who have workable slots
+        if not workable:
+            continue
+
+        available_faculty.append({
+            "faculty_code": f_obj.faculty_code,
+            "name": f_obj.name,
+            "dept_code": f_dept,
+            "in_dept": is_in_dept,
+            "spec_match": spec_match,
+            "current_load": f_loaded.current_load,
+            "max_load": f_obj.max_load,
+            "free_slot_count": len(workable),
+        })
+        if faculty and f_obj.name == faculty:
+            selected = (f_loaded, workable)
+
+    # Sort Faculty: Within Department first (spec match first, then non-spec match), then Outside Department
+    available_faculty.sort(key=lambda x: (0 if x["in_dept"] else 1, 0 if x["spec_match"] else 1, x["name"]))
+
+    out = {"faculty": available_faculty, "rooms": [], "faculty_availability": []}
+
+    if faculty:
+        if selected is None:
+            match = next((f_obj for f_obj in faculty_pool if f_obj.name == faculty), None)
+            if match:
+                out["faculty_availability"] = [
+                    {"day": a.day, "start": a.start, "end": a.end} for a in (match.availability or [])
+                ]
+            return out
+
+        f_loaded, workable = selected
+        out["faculty_availability"] = [
+            {"day": a.day, "start": a.start, "end": a.end} for a in (f_loaded.availability or [])
+        ]
+        workable_keys = [schedule_apply.format_time(t) for t in workable]
+        for r in room_pool:
+            room_slots = [k for k in workable_keys if r in rooms_for_slot.get(k, [])]
+            if room_slots:
+                r_dept = (r.dept_code or dept).upper()
+                out["rooms"].append({
+                    "room_code": r.room_code,
+                    "name": r.name,
+                    "dept_code": r_dept,
+                    "in_dept": (r_dept == dept),
+                    "building": r.building,
+                    "capacity": r.capacity,
+                    "room_tag": r.room_tag,
+                    "timeslots": room_slots,
+                })
+
+        # Sort Rooms: Within Department first, then Outside Department
+        out["rooms"].sort(key=lambda r: (0 if r["in_dept"] else 1, r["name"]))
+
+    return out
 
 
 class ConflictResolutionRequest(BaseModel):

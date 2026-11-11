@@ -25,8 +25,12 @@ export default function CoursesTab({ dept }) {
 
   // chip-tag helpers for the Specialization/Room Tags fields (comma-joined string, removable chips)
   const addTag = (value, setValue, field, tag) => {
-    const current = value[field] ? value[field].split(',').map(s => s.trim()) : []
-    if (tag && !current.includes(tag)) setValue({ ...value, [field]: [...current, tag].join(', ') })
+    // "a, b, c" adds each once (case-insensitive duplicates ignored)
+    const cur = value[field] ? value[field].split(',').map(s => s.trim()).filter(Boolean) : []
+    for (const t of String(tag || '').split(',').map(s => s.trim()).filter(Boolean)) {
+      if (!cur.some(c => c.toLowerCase() === t.toLowerCase())) cur.push(t)
+    }
+    setValue({ ...value, [field]: cur.join(', ') })
   }
   const removeTag = (value, setValue, field, tag) => {
     const current = value[field] ? value[field].split(',').map(s => s.trim()) : []
@@ -583,9 +587,7 @@ export default function CoursesTab({ dept }) {
                   <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Specialization</label>
                   <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
                     {renderTagChips(formData, setFormData, 'specializations')}
-                    <input type="text" list="add-subject-spec-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onKeyDown={e => {
-                      if (e.key === 'Enter') { e.preventDefault(); addTag(formData, setFormData, 'specializations', e.target.value.trim()); e.target.value = '' }
-                    }} />
+                    <input type="text" list="add-subject-spec-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onBlur={(e) => { const v = e.target.value.trim(); if (v) { addTag(formData, setFormData, 'specializations', v); e.target.value = '' } }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); const v = e.target.value.trim(); addTag(formData, setFormData, 'specializations', v); e.target.value = '' } }} />
                     <datalist id="add-subject-spec-suggestions">
                       {specSuggestions.map(s => <option key={s} value={s} />)}
                     </datalist>
@@ -596,9 +598,7 @@ export default function CoursesTab({ dept }) {
                   <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Room Tag</label>
                   <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
                     {renderTagChips(formData, setFormData, 'room_tags')}
-                    <input type="text" list="add-subject-roomtag-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onKeyDown={e => {
-                      if (e.key === 'Enter') { e.preventDefault(); addTag(formData, setFormData, 'room_tags', e.target.value.trim()); e.target.value = '' }
-                    }} />
+                    <input type="text" list="add-subject-roomtag-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onBlur={(e) => { const v = e.target.value.trim(); if (v) { addTag(formData, setFormData, 'room_tags', v); e.target.value = '' } }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); const v = e.target.value.trim(); addTag(formData, setFormData, 'room_tags', v); e.target.value = '' } }} />
                     <datalist id="add-subject-roomtag-suggestions">
                       {roomTagSuggestions.map(t => <option key={t} value={t} />)}
                     </datalist>
@@ -743,9 +743,7 @@ export default function CoursesTab({ dept }) {
                   <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Specialization</label>
                   <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
                     {renderTagChips(editFormData, setEditFormData, 'specializations')}
-                    <input type="text" list="edit-subject-spec-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onKeyDown={e => {
-                      if (e.key === 'Enter') { e.preventDefault(); addTag(editFormData, setEditFormData, 'specializations', e.target.value.trim()); e.target.value = '' }
-                    }} />
+                    <input type="text" list="edit-subject-spec-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onBlur={(e) => { const v = e.target.value.trim(); if (v) { addTag(editFormData, setEditFormData, 'specializations', v); e.target.value = '' } }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); const v = e.target.value.trim(); addTag(editFormData, setEditFormData, 'specializations', v); e.target.value = '' } }} />
                     <datalist id="edit-subject-spec-suggestions">
                       {specSuggestions.map(s => <option key={s} value={s} />)}
                     </datalist>
@@ -756,9 +754,7 @@ export default function CoursesTab({ dept }) {
                   <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Room Tag</label>
                   <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center">
                     {renderTagChips(editFormData, setEditFormData, 'room_tags')}
-                    <input type="text" list="edit-subject-roomtag-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onKeyDown={e => {
-                      if (e.key === 'Enter') { e.preventDefault(); addTag(editFormData, setEditFormData, 'room_tags', e.target.value.trim()); e.target.value = '' }
-                    }} />
+                    <input type="text" list="edit-subject-roomtag-suggestions" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold dark:text-white" onBlur={(e) => { const v = e.target.value.trim(); if (v) { addTag(editFormData, setEditFormData, 'room_tags', v); e.target.value = '' } }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); const v = e.target.value.trim(); addTag(editFormData, setEditFormData, 'room_tags', v); e.target.value = '' } }} />
                     <datalist id="edit-subject-roomtag-suggestions">
                       {roomTagSuggestions.map(t => <option key={t} value={t} />)}
                     </datalist>

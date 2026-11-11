@@ -12,7 +12,7 @@ def bid(faculty, subject):
     """Scores how well this faculty fits this subject. Deterministic, not LLM-backed."""
     SYSTEM_METRICS["bids"] += 1
 
-    is_assigned = subject.code in (faculty.assigned_subjects or [])
+    is_assigned = subject.code.strip().upper() in {c.strip().upper() for c in (faculty.assigned_subjects or [])}
 
     faculty_set = set(x.strip().lower() for x in faculty.specialization)
     subject_set = set(x.strip().lower() for x in subject.specializations)

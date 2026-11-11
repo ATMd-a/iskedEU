@@ -49,12 +49,16 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
   }
   const [availByDay, setAvailByDay] = useState(initialAvailByDay)
 
-  const handleAddTag = (tag) => {
-    const current = specialization ? specialization.split(',').map(s => s.trim()).filter(Boolean) : []
-    if (tag && !current.includes(tag)) {
-      setSpecialization([...current, tag].join(', '))
+  // "CP101, CP102, cp103" -> adds each code once (case-insensitive duplicates ignored)
+  const mergeList = (currentStr, input) => {
+    const cur = currentStr ? currentStr.split(',').map(s => s.trim()).filter(Boolean) : []
+    for (const t of String(input || '').split(',').map(s => s.trim()).filter(Boolean)) {
+      if (!cur.some(c => c.toLowerCase() === t.toLowerCase())) cur.push(t)
     }
+    return cur.join(', ')
   }
+
+  const handleAddTag = (tag) => setSpecialization(mergeList(specialization, tag))
 
   const handleRemoveTag = (tag) => {
     const current = specialization ? specialization.split(',').map(s => s.trim()).filter(Boolean) : []
@@ -71,12 +75,7 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
     ))
   }
 
-  const handleAddAssignedSubject = (code) => {
-    const current = assignedSubjects ? assignedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
-    if (code && !current.includes(code)) {
-      setAssignedSubjects([...current, code].join(', '))
-    }
-  }
+  const handleAddAssignedSubject = (code) => setAssignedSubjects(mergeList(assignedSubjects, code))
 
   const handleRemoveAssignedSubject = (code) => {
     const current = assignedSubjects ? assignedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
@@ -177,9 +176,7 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
                 list="edit-faculty-spec-suggestions"
                 placeholder="Add..."
                 className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); handleAddTag(e.target.value.trim()); e.target.value = '' }
-                }}
+                onBlur={(e) => { const v = e.target.value.trim(); if (v) { handleAddTag(v); e.target.value = '' } }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); const v = e.target.value.trim(); handleAddTag(v); e.target.value = '' } }}
               />
               <datalist id="edit-faculty-spec-suggestions">
                 {specSuggestions.map(s => <option key={s} value={s} />)}
@@ -201,9 +198,7 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
                 list="edit-faculty-subject-codes"
                 placeholder="Subject code, e.g. CP101"
                 className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); handleAddAssignedSubject(e.target.value.trim()); e.target.value = '' }
-                }}
+                onBlur={(e) => { const v = e.target.value.trim(); if (v) { handleAddAssignedSubject(v); e.target.value = '' } }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); const v = e.target.value.trim(); handleAddAssignedSubject(v); e.target.value = '' } }}
               />
               <datalist id="edit-faculty-subject-codes">
                 {subjectCodes.map(code => <option key={code} value={code} />)}

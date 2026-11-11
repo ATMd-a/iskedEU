@@ -23,10 +23,16 @@ export default function EditRoomModal({ room, onClose, onSave, mode = 'edit', de
   const [isAvailable, setIsAvailable] = useState(room.is_available ?? true)
   const [authorizedSubjects, setAuthorizedSubjects] = useState((room.authorized_subjects || []).join(', '))
 
-  const handleAddTag = (tag) => {
-    const current = roomTag ? roomTag.split(',').map(s => s.trim()).filter(Boolean) : []
-    if (tag && !current.includes(tag)) setRoomTag([...current, tag].join(', '))
+  // "CP101, CP102, cp103" -> adds each code once (case-insensitive duplicates ignored)
+  const mergeList = (currentStr, input) => {
+    const cur = currentStr ? currentStr.split(',').map(s => s.trim()).filter(Boolean) : []
+    for (const t of String(input || '').split(',').map(s => s.trim()).filter(Boolean)) {
+      if (!cur.some(c => c.toLowerCase() === t.toLowerCase())) cur.push(t)
+    }
+    return cur.join(', ')
   }
+
+  const handleAddTag = (tag) => setRoomTag(mergeList(roomTag, tag))
 
   const handleRemoveTag = (tag) => {
     const current = roomTag ? roomTag.split(',').map(s => s.trim()).filter(Boolean) : []
@@ -43,10 +49,7 @@ export default function EditRoomModal({ room, onClose, onSave, mode = 'edit', de
     ))
   }
 
-  const handleAddAuthorizedSubject = (code) => {
-    const current = authorizedSubjects ? authorizedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
-    if (code && !current.includes(code)) setAuthorizedSubjects([...current, code].join(', '))
-  }
+  const handleAddAuthorizedSubject = (code) => setAuthorizedSubjects(mergeList(authorizedSubjects, code))
 
   const handleRemoveAuthorizedSubject = (code) => {
     const current = authorizedSubjects ? authorizedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
@@ -154,9 +157,7 @@ export default function EditRoomModal({ room, onClose, onSave, mode = 'edit', de
                 type="text"
                 placeholder="Add..."
                 className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); handleAddTag(e.target.value.trim()); e.target.value = '' }
-                }}
+                onBlur={(e) => { const v = e.target.value.trim(); if (v) { handleAddTag(v); e.target.value = '' } }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); const v = e.target.value.trim(); handleAddTag(v); e.target.value = '' } }}
               />
             </div>
           </div>
@@ -176,9 +177,7 @@ export default function EditRoomModal({ room, onClose, onSave, mode = 'edit', de
                 list="edit-room-subject-codes"
                 placeholder="Subject code, e.g. NROTC1"
                 className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); handleAddAuthorizedSubject(e.target.value.trim()); e.target.value = '' }
-                }}
+                onBlur={(e) => { const v = e.target.value.trim(); if (v) { handleAddAuthorizedSubject(v); e.target.value = '' } }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); const v = e.target.value.trim(); handleAddAuthorizedSubject(v); e.target.value = '' } }}
               />
               <datalist id="edit-room-subject-codes">
                 {subjectCodes.map(code => <option key={code} value={code} />)}

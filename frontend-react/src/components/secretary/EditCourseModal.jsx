@@ -46,13 +46,16 @@ export default function EditCourseModal({ course, onClose, onSave, dept }) {
   }
 
   // tags stored as a comma-joined string, rendered as removable chips
-  const handleAddTag = (field, tag) => {
-    const current = formData[field] ? formData[field].split(',').map(s => s.trim()) : []
-    if (tag && !current.includes(tag)) {
-      current.push(tag)
-      setFormData({ ...formData, [field]: current.join(', ') })
+  // "CP101, CP102, cp103" -> adds each code once (case-insensitive duplicates ignored)
+  const mergeList = (currentStr, input) => {
+    const cur = currentStr ? currentStr.split(',').map(s => s.trim()).filter(Boolean) : []
+    for (const t of String(input || '').split(',').map(s => s.trim()).filter(Boolean)) {
+      if (!cur.some(c => c.toLowerCase() === t.toLowerCase())) cur.push(t)
     }
+    return cur.join(', ')
   }
+
+  const handleAddTag = (field, tag) => setFormData({ ...formData, [field]: mergeList(formData[field], tag) })
 
   const handleRemoveTag = (field, tag) => {
     const current = formData[field] ? formData[field].split(',').map(s => s.trim()) : []
@@ -145,9 +148,7 @@ export default function EditCourseModal({ course, onClose, onSave, dept }) {
                   list="edit-course-spec-suggestions"
                   placeholder="Add..."
                   className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') { e.preventDefault(); handleAddTag('specialization', e.target.value); e.target.value = '' }
-                  }}
+                  onBlur={(e) => { const v = e.target.value.trim(); if (v) { handleAddTag('specialization', v); e.target.value = '' } }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); const v = e.target.value.trim(); handleAddTag('specialization', v); e.target.value = '' } }}
                 />
                 <datalist id="edit-course-spec-suggestions">
                   {specSuggestions.map(s => <option key={s} value={s} />)}
@@ -164,9 +165,7 @@ export default function EditCourseModal({ course, onClose, onSave, dept }) {
                   list="edit-course-roomtag-suggestions"
                   placeholder="Add..."
                   className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') { e.preventDefault(); handleAddTag('room_tag', e.target.value); e.target.value = '' }
-                  }}
+                  onBlur={(e) => { const v = e.target.value.trim(); if (v) { handleAddTag('room_tag', v); e.target.value = '' } }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); const v = e.target.value.trim(); handleAddTag('room_tag', v); e.target.value = '' } }}
                 />
                 <datalist id="edit-course-roomtag-suggestions">
                   {roomTagSuggestions.map(t => <option key={t} value={t} />)}
@@ -193,9 +192,7 @@ export default function EditCourseModal({ course, onClose, onSave, dept }) {
                 <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Prerequisites Courses</label>
                 <div className="min-h-[46px] border border-gray-300 dark:border-[#444] rounded-lg bg-white dark:bg-[#111] p-2 flex flex-wrap items-center max-w-sm">
                     {renderTags('prerequisites')}
-                    <input type="text" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold" onKeyDown={(e) => {
-                      if (e.key === 'Enter') { e.preventDefault(); handleAddTag('prerequisites', e.target.value); e.target.value = '' }
-                    }} />
+                    <input type="text" placeholder="Add..." className="flex-1 min-w-[50px] bg-transparent outline-none text-sm font-semibold" onBlur={(e) => { const v = e.target.value.trim(); if (v) { handleAddTag('prerequisites', v); e.target.value = '' } }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); const v = e.target.value.trim(); handleAddTag('prerequisites', v); e.target.value = '' } }} />
                 </div>
               </div>
 

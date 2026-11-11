@@ -765,8 +765,8 @@ export default function SchedulerFlow({ dept }) {
                           <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{c.subject_type || '—'}</td>
                           <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{tagsToText(c.room_tags)}</td>
                           <td className="px-5 py-3 flex gap-1 opacity-0 group-hover:opacity-100 transition">
-                            <button onClick={() => setEditingCourse(c)} className="p-1 text-gray-400 hover:text-blue-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444]"><Edit2 className="w-3 h-3" /></button>
-                            <button onClick={() => handleDeleteCourse(c)} className="p-1 text-gray-400 hover:text-maroon-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444]"><Trash2 className="w-3 h-3" /></button>
+                            <button onClick={() => setEditingCourse(c)} className="p-1.5 text-gray-900 dark:text-white hover:text-blue-700 bg-white dark:bg-[#333] rounded border-2 border-gray-600 dark:border-gray-300"><Edit2 className="w-3 h-3" /></button>
+                            <button onClick={() => handleDeleteCourse(c)} className="p-1.5 text-maroon-800 dark:text-maroon-400 hover:text-maroon-900 bg-white dark:bg-[#333] rounded border-2 border-maroon-800 dark:border-maroon-400"><Trash2 className="w-3 h-3" /></button>
                           </td>
                         </tr>
                       )) : (
