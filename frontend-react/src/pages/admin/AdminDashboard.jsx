@@ -749,7 +749,7 @@ export default function AdminDashboard() {
                 {/* DANGER ZONE */}
                 <div className="bg-white dark:bg-[#1a1a1a] rounded-xl border border-maroon-200 dark:border-maroon-900/50 p-6 shadow-sm transition-colors duration-300">
                   <h3 className="font-semibold text-maroon-700 dark:text-maroon-400 mb-2 flex items-center gap-2">
-                    ⚠️ Danger Zone
+                    Danger Zone
                   </h3>
                   <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
                     These actions cannot be undone. Subjects and programs are preserved; blocks are cleared
