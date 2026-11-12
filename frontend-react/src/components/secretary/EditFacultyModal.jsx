@@ -85,7 +85,7 @@ export default function EditFacultyModal({ faculty, onClose, onSave, mode = 'edi
   const renderAssignedSubjectTags = () => {
     const current = assignedSubjects ? assignedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
     return current.map(code => (
-      <span key={code} className="inline-flex items-center gap-1 bg-green-700 text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
+      <span key={code} className="inline-flex items-center gap-1 bg-maroon-light text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
         {code}
         <button type="button" onClick={() => handleRemoveAssignedSubject(code)}><X className="w-3 h-3" /></button>
       </span>

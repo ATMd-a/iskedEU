@@ -179,7 +179,7 @@ export default function SecretaryDashboard() {
                         Refresh
                       </button>
                     </div>
-                    <p className="text-gray-500 dark:text-gray-400 mb-6">Your AI-powered class scheduling assistant. Let's build your department's schedule together.</p>
+                    <p className="text-gray-500 dark:text-gray-400 mb-6">Let's build your department's schedule together.</p>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <ActionCard
@@ -242,8 +242,8 @@ export default function SecretaryDashboard() {
                         <h3 className="font-bold text-gray-800 dark:text-white text-sm">Data Readiness Check</h3>
                         {homeStatus && (
                           <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold ${homeStatus.ready
-                            ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-                            : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'}`}>
+                            ? 'bg-maroon-100 dark:bg-maroon-900/30 text-maroon-600 dark:text-maroon-400'
+                            : 'bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-300'}`}>
                             {homeStatus.ready ? 'Ready' : 'Not Ready'}
                           </span>
                         )}
@@ -307,7 +307,7 @@ function SidebarItem({ icon: Icon, label, active, onClick, expanded }) {
       onClick={onClick}
       className={`w-full flex items-center gap-3 px-5 py-2.5 transition-colors ${
         active
-          ? 'bg-gradient-to-r from-orange-500 to-orange-400 text-white font-medium shadow-sm'
+          ? 'bg-gradient-to-r from-maroon-light to-maroon-500 text-white font-medium shadow-sm'
           : 'text-maroon-200 dark:text-gray-400 hover:bg-maroon-700 dark:hover:bg-[#333] hover:text-white'
       }`}
     >
@@ -345,7 +345,7 @@ function ReadinessCheckItem({ ok, label, onClick }) {
   return (
     <button onClick={onClick} className="w-full flex items-center gap-3 text-left group">
       {ok ? (
-        <CheckCircle2 className="w-4 h-4 text-green-600 dark:text-green-400 shrink-0" />
+        <CheckCircle2 className="w-4 h-4 text-maroon-600 dark:text-maroon-400 shrink-0" />
       ) : (
         <XCircle className="w-4 h-4 text-gray-300 dark:text-gray-600 shrink-0" />
       )}

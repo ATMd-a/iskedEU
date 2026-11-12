@@ -310,13 +310,13 @@ export default function ConflictsTab({ dept }) {
               </button>
             </div>
             <div className="flex flex-wrap gap-3">
-              <span className="px-3 py-1.5 text-xs font-bold rounded-full bg-green-50 text-green-700 border border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-800">
+              <span className="px-3 py-1.5 text-xs font-bold rounded-full bg-maroon-50 text-maroon-600 border border-maroon-200 dark:bg-maroon-900/30 dark:text-maroon-400 dark:border-maroon-800">
                 Resolved: {resolved.length}
               </span>
               <span className="px-3 py-1.5 text-xs font-bold rounded-full bg-maroon-50 text-maroon-700 border border-maroon-200 dark:bg-maroon-900/20 dark:text-maroon-400 dark:border-maroon-800">
                 Failed: {failed.length}
               </span>
-              <span className="px-3 py-1.5 text-xs font-bold rounded-full bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-800">
+              <span className="px-3 py-1.5 text-xs font-bold rounded-full bg-gray-100 text-gray-700 border border-gray-300 dark:bg-white/10 dark:text-gray-300 dark:border-[#444]">
                 Skipped — needs manual review: {skipped.length}
               </span>
             </div>
@@ -333,7 +333,7 @@ export default function ConflictsTab({ dept }) {
               </div>
             )}
             {skipped.length > 0 && (
-              <div className="text-sm text-amber-700 dark:text-amber-400">
+              <div className="text-sm text-gray-700 dark:text-gray-300">
                 <div className="font-semibold mb-1">Skipped:</div>
                 <ul className="list-disc list-inside space-y-0.5">
                   {skipped.map((s, i) => <li key={i}><span className="font-semibold">{s.label}</span> — {s.detail}</li>)}
@@ -418,9 +418,9 @@ export default function ConflictsTab({ dept }) {
                 <ul className="max-h-40 overflow-y-auto text-xs space-y-1 border-t border-gray-100 dark:border-[#333] pt-2">
                   {autoResolveLog.map((l, i) => (
                     <li key={i} className={
-                      l.outcome === 'resolved' ? 'text-green-700 dark:text-green-400' :
+                      l.outcome === 'resolved' ? 'text-maroon-600 dark:text-maroon-400' :
                       l.outcome === 'failed' ? 'text-maroon-700 dark:text-maroon-400' :
-                      'text-amber-700 dark:text-amber-400'
+                      'text-gray-700 dark:text-gray-300'
                     }>
                       <span className="font-semibold">{l.label}</span> — {l.outcome}
                     </li>
@@ -457,7 +457,7 @@ export default function ConflictsTab({ dept }) {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-full border ${
-                        severity === 'Critical' ? 'bg-maroon-50 text-maroon-600 border-maroon-200 dark:bg-maroon-900/20 dark:border-maroon-800' : 'bg-orange-50 text-orange-600 border-orange-200 dark:bg-orange-900/20 dark:border-orange-800'
+                        severity === 'Critical' ? 'bg-maroon-50 text-maroon-600 border-maroon-200 dark:bg-maroon-900/20 dark:border-maroon-800' : 'bg-gray-100 text-gray-700 border-gray-300 dark:bg-white/10 dark:border-[#444]'
                       }`}>
                         {severity}
                       </span>
@@ -496,16 +496,16 @@ export default function ConflictsTab({ dept }) {
                   <p className="text-sm text-gray-500 mt-1">{selectedConflict.resolved ? 'Resolved' : 'Unassigned'}</p>
                 </div>
                 <span className={`px-3 py-1 text-xs font-bold uppercase tracking-wider rounded-full border ${
-                    getSeverity(selectedConflict.reason) === 'Critical' ? 'bg-maroon-50 text-maroon-600 border-maroon-200 dark:bg-maroon-900/20 dark:border-maroon-800' : 'bg-orange-50 text-orange-600 border-orange-200 dark:bg-orange-900/20 dark:border-orange-800'
+                    getSeverity(selectedConflict.reason) === 'Critical' ? 'bg-maroon-50 text-maroon-600 border-maroon-200 dark:bg-maroon-900/20 dark:border-maroon-800' : 'bg-gray-100 text-gray-700 border-gray-300 dark:bg-white/10 dark:border-[#444]'
                   }`}>
                     {getSeverity(selectedConflict.reason)}
                 </span>
               </div>
 
-              {/* Description
+              {/* Description */}
               <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
                 {reasonLabels[selectedConflict.reason] || selectedConflict.reason}
-              </p> */}
+              </p>
 
               {/* Cause */}
               <div className="bg-maroon-50 dark:bg-maroon-900/10 border border-maroon-100 dark:border-maroon-900/20 rounded-xl p-5">
@@ -564,9 +564,9 @@ export default function ConflictsTab({ dept }) {
                           a.room === resolveResult.assignment.room &&
                           a.time === resolveResult.assignment.time
                         return (
-                          <tr key={i} className={justAdded ? 'bg-green-50 dark:bg-green-900/20 ring-1 ring-inset ring-green-400' : ''}>
+                          <tr key={i} className={justAdded ? 'bg-maroon-50 dark:bg-maroon-900/30 ring-1 ring-inset ring-maroon-light' : ''}>
                             <td className="px-4 py-3 font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-2">
-                              {justAdded && <Check className="w-4 h-4 text-green-600 dark:text-green-400 shrink-0" />}
+                              {justAdded && <Check className="w-4 h-4 text-maroon-600 dark:text-maroon-400 shrink-0" />}
                               {a.subject}
                             </td>
                             <td className="px-4 py-3 text-gray-600 dark:text-gray-400">{a.faculty}</td>
@@ -587,7 +587,7 @@ export default function ConflictsTab({ dept }) {
                   {selectedConflict.resolutions?.source === 'fallback' && (
                     <span
                       title="All configured AI providers failed — these are deterministic fallback options, not real AI-generated suggestions."
-                      className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                      className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300"
                     >
                       <AlertTriangle className="w-3 h-3" /> Fallback — not AI-generated
                     </span>
@@ -791,7 +791,7 @@ export default function ConflictsTab({ dept }) {
                     <button
                       onClick={() => applyResolution(manualFaculty, manualRoom, manualTime, 'Manual Assignment', true, false)}
                       disabled={resolving || selectedConflict.resolved || autoResolvePhase === 'running'}
-                      className="px-6 py-2.5 text-sm font-bold text-white bg-green-700 rounded-lg hover:bg-green-800 transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
+                      className="px-6 py-2.5 text-sm font-bold text-white bg-maroon-light rounded-lg hover:bg-maroon-light-hover transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
                     >
                       <Check className="w-4 h-4" />
                       {resolving ? 'Applying…' : 'Accept'}
@@ -802,7 +802,7 @@ export default function ConflictsTab({ dept }) {
                 {/* Validation result, shared by Manual Assignment and AI Accept */}
                 {resolveResult && (
                   resolveResult.status === 'success' ? (
-                    <div className="mt-4 flex items-start gap-2 text-sm text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/10 border border-green-200 dark:border-green-900/30 rounded-xl p-4">
+                    <div className="mt-4 flex items-start gap-2 text-sm text-maroon-600 dark:text-maroon-400 bg-maroon-50 dark:bg-maroon-900/30 border border-maroon-200 dark:border-maroon-800 rounded-xl p-4">
                       <Check className="w-4 h-4 mt-0.5 shrink-0" />
                       <span>
                         {manualValidated ? 'Valid — would assign ' : 'Valid — assigned '}

@@ -552,8 +552,8 @@ export default function SchedulerFlow({ dept }) {
         <Toast toast={toast} onClose={() => setToast(null)} />
         <ConfirmDialog open={!!confirmState} {...confirmState} onCancel={() => setConfirmState(null)} />
         <div className="max-w-md w-full bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-[#333] rounded-2xl shadow-sm p-10 flex flex-col items-center">
-          <div className="w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/20 flex items-center justify-center mb-5">
-            <Clock className="w-8 h-8 text-green-600 dark:text-green-400" />
+          <div className="w-16 h-16 rounded-full bg-maroon-100 dark:bg-maroon-900/30 flex items-center justify-center mb-5">
+            <Clock className="w-8 h-8 text-maroon-600 dark:text-maroon-400" />
           </div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Waiting for Admin</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed mb-8">
@@ -765,7 +765,7 @@ export default function SchedulerFlow({ dept }) {
                           <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{c.subject_type || '—'}</td>
                           <td className="px-5 py-3 text-gray-600 dark:text-gray-400">{tagsToText(c.room_tags)}</td>
                           <td className="px-5 py-3 flex gap-1 opacity-0 group-hover:opacity-100 transition">
-                            <button onClick={() => setEditingCourse(c)} className="p-1.5 text-gray-900 dark:text-white hover:text-blue-700 bg-white dark:bg-[#333] rounded border-2 border-gray-600 dark:border-gray-300"><Edit2 className="w-3 h-3" /></button>
+                            <button onClick={() => setEditingCourse(c)} className="p-1.5 text-gray-900 dark:text-white hover:text-maroon-light bg-white dark:bg-[#333] rounded border-2 border-gray-600 dark:border-gray-300"><Edit2 className="w-3 h-3" /></button>
                             <button onClick={() => handleDeleteCourse(c)} className="p-1.5 text-maroon-800 dark:text-maroon-400 hover:text-maroon-900 bg-white dark:bg-[#333] rounded border-2 border-maroon-800 dark:border-maroon-400"><Trash2 className="w-3 h-3" /></button>
                           </td>
                         </tr>
@@ -1025,7 +1025,7 @@ export default function SchedulerFlow({ dept }) {
                           <td className="px-5 py-3 text-right opacity-0 group-hover:opacity-100 transition flex gap-1 justify-end">
                             <button
                               onClick={() => setEditingFaculty(f)}
-                              className="p-1 text-gray-400 hover:text-blue-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444]"
+                              className="p-1 text-gray-400 hover:text-maroon-light bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444]"
                             >
                               <Edit2 className="w-3 h-3" />
                             </button>
@@ -1108,16 +1108,16 @@ export default function SchedulerFlow({ dept }) {
                       </div>
                       <div className="flex items-center gap-2">
                         <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                          r.is_available === false ? 'bg-maroon-100 text-maroon-700' : 'bg-green-100 text-green-700'
+                          r.is_available === false ? 'bg-maroon-100 text-maroon-700' : 'bg-maroon-100 text-maroon-600'
                         }`}>
                           {r.is_available === false ? 'Unavailable' : 'Available'}
                         </span>
                         {r.cross_dept_allowed && (
-                          <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-blue-100 text-blue-700">Cross-dept OK</span>
+                          <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-maroon-100 text-maroon-600">Cross-dept OK</span>
                         )}
                         <button
                           onClick={() => setEditingRoom(r)}
-                          className="p-1 text-gray-400 hover:text-blue-500 bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444] opacity-0 group-hover:opacity-100 transition"
+                          className="p-1 text-gray-400 hover:text-maroon-light bg-white dark:bg-[#333] rounded border border-gray-200 dark:border-[#444] opacity-0 group-hover:opacity-100 transition"
                         >
                           <Edit2 className="w-3 h-3" />
                         </button>
@@ -1185,7 +1185,7 @@ export default function SchedulerFlow({ dept }) {
 
                 <button
                   onClick={handleMarkReady}
-                  className="w-full bg-green-600 hover:bg-green-700 text-white px-4 py-3 rounded-xl font-bold flex items-center justify-center gap-2 shadow-sm transition mt-2"
+                  className="w-full bg-maroon-light hover:bg-maroon-light-hover text-white px-4 py-3 rounded-xl font-bold flex items-center justify-center gap-2 shadow-sm transition mt-2"
                 >
                   <CheckCircle className="w-5 h-5" /> Mark as Ready
                 </button>
@@ -1229,14 +1229,14 @@ export default function SchedulerFlow({ dept }) {
                     <div className="mt-5">
                       <div className={`flex items-center gap-3 p-4 rounded-xl border mb-4 ${
                         readinessResult.is_ready
-                          ? 'bg-green-50 dark:bg-green-900/10 border-green-200 dark:border-green-900/30'
+                          ? 'bg-maroon-50 dark:bg-maroon-900/30 border-maroon-200 dark:border-maroon-800'
                           : 'bg-maroon-50 dark:bg-maroon-900/10 border-maroon-200 dark:border-maroon-900/30'
                       }`}>
                         {readinessResult.is_ready
-                          ? <CheckCircle className="w-6 h-6 text-green-600 shrink-0" />
+                          ? <CheckCircle className="w-6 h-6 text-maroon-600 shrink-0" />
                           : <AlertTriangle className="w-6 h-6 text-maroon-600 shrink-0" />}
                         <div>
-                          <div className={`font-bold ${readinessResult.is_ready ? 'text-green-700 dark:text-green-400' : 'text-maroon-700 dark:text-maroon-400'}`}>
+                          <div className={`font-bold ${readinessResult.is_ready ? 'text-maroon-600 dark:text-maroon-400' : 'text-maroon-700 dark:text-maroon-400'}`}>
                             {readinessResult.is_ready ? 'Looks good — no issues found' : `${readinessResult.issues.length} issue${readinessResult.issues.length !== 1 ? 's' : ''} found`}
                           </div>
                           <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">

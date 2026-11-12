@@ -52,7 +52,7 @@ const TABS = [
   { id: 'Block', label: 'Block', icon: Layers },
   { id: 'Faculty', label: 'Faculty', icon: Users },
   { id: 'Room', label: 'Room', icon: Building },
-  { id: 'Sections', label: 'Sections', icon: Hash },
+  //{ id: 'Sections', label: 'Sections', icon: Hash },
 ]
 
 /**

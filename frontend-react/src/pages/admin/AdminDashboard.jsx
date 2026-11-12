@@ -1062,7 +1062,7 @@ export default function AdminDashboard() {
                   </div>
                 </div>
 
-                {/* Developer Tools */}
+                {/* Developer Tools
                 <div className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-sm border border-gray-200 dark:border-[#333] p-6 transition-colors duration-300">
                   <h3 className="font-semibold text-gray-800 dark:text-white mb-1 flex items-center gap-2">
                     <Settings className="w-5 h-5 text-maroon-600 dark:text-maroon-400" /> Developer Setup Tools
@@ -1191,7 +1191,7 @@ export default function AdminDashboard() {
                       )}
                     </div>
                   )}
-                </div>
+                </div> */}
               </div>
             )}
 

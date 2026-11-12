@@ -245,7 +245,7 @@ export default function FacultyTab({ dept }) {
                       {d.cross_department ? (
                         <span
                           title={d.cross_department_with?.length ? `Also matches: ${d.cross_department_with.join(', ')}` : undefined}
-                          className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-400"
+                          className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-maroon-100 text-maroon-800 dark:bg-maroon-900/30 dark:text-maroon-400"
                         >
                           Cross-Department
                         </span>
@@ -257,7 +257,7 @@ export default function FacultyTab({ dept }) {
                       {d.type === 'Full-time' && d.current_load < 18 ? (
                         <span
                           title="Full-time faculty should carry at least 18 units"
-                          className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
+                          className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300"
                         >
                           Under 18 Units
                         </span>

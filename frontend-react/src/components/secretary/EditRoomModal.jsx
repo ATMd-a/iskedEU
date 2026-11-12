@@ -59,7 +59,7 @@ export default function EditRoomModal({ room, onClose, onSave, mode = 'edit', de
   const renderAuthorizedSubjectTags = () => {
     const current = authorizedSubjects ? authorizedSubjects.split(',').map(s => s.trim()).filter(Boolean) : []
     return current.map(code => (
-      <span key={code} className="inline-flex items-center gap-1 bg-green-700 text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
+      <span key={code} className="inline-flex items-center gap-1 bg-maroon-light text-white px-2 py-1 rounded text-xs font-bold mr-2 mb-2">
         {code}
         <button type="button" onClick={() => handleRemoveAuthorizedSubject(code)}><X className="w-3 h-3" /></button>
       </span>

@@ -25,7 +25,7 @@ function Toast({ toast, onClose }) {
       className={`fixed bottom-6 right-6 z-[100] flex items-start gap-3 max-w-sm p-4 rounded-xl shadow-lg border animate-in fade-in slide-in-from-bottom-4 duration-200 ${
         isError
           ? 'bg-maroon-50 dark:bg-maroon-900/20 border-maroon-200 dark:border-maroon-800 text-maroon-800 dark:text-maroon-300'
-          : 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-800 dark:text-green-300'
+          : 'bg-gray-100 dark:bg-white/10 border-gray-300 dark:border-[#444] text-gray-800 dark:text-gray-200'
       }`}
     >
       {isError

@@ -7,8 +7,8 @@ import API from '../../api'
 
 function ConfidenceBadge({ level }) {
   const colors = {
-    high: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300',
-    medium: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300',
+    high: 'bg-maroon-100 text-maroon-800 dark:bg-maroon-900/30 dark:text-maroon-400',
+    medium: 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300',
     low: 'bg-maroon-100 text-maroon-800 dark:bg-maroon-900/40 dark:text-maroon-300',
   }
   return (
@@ -23,7 +23,7 @@ function FallbackBadge() {
   return (
     <span
       title="All configured AI providers failed — this is a deterministic fallback, not a real AI-generated result."
-      className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+      className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300"
     >
       <AlertTriangle className="w-3 h-3" /> Fallback — not AI-generated
     </span>
@@ -89,7 +89,7 @@ export default function AgentInsights({ data, onRefresh }) {
       </h2>
 
       {/* Scheduling Brief */}
-      <SectionCard icon={Compass} iconColor="text-blue-600 dark:text-blue-400" title="Orchestrator — Scheduling Brief">
+      <SectionCard icon={Compass} iconColor="text-maroon-600 dark:text-maroon-400" title="Orchestrator — Scheduling Brief">
         {!data?.scheduling_brief && isGenerating ? (
           <Generating label="Generating scheduling brief" />
         ) : (
@@ -99,7 +99,7 @@ export default function AgentInsights({ data, onRefresh }) {
             {brief.bottlenecks?.length > 0 && (
               <ul className="mt-3 space-y-1.5">
                 {brief.bottlenecks.map((b, i) => (
-                  <li key={i} className="text-sm text-orange-700 dark:text-orange-400 flex items-start gap-2">
+                  <li key={i} className="text-sm text-gray-700 dark:text-gray-300 flex items-start gap-2">
                     <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                     {b}
                   </li>
@@ -111,7 +111,7 @@ export default function AgentInsights({ data, onRefresh }) {
       </SectionCard>
 
       {/* Reflection */}
-      <SectionCard icon={ScanSearch} iconColor="text-purple-600 dark:text-purple-400" title="Reflection Agent — Post-Run Review">
+      <SectionCard icon={ScanSearch} iconColor="text-maroon-600 dark:text-maroon-400" title="Reflection Agent — Post-Run Review">
         {isGenerating ? (
           <Generating label="Generating post-run reflection" />
         ) : (
@@ -132,7 +132,7 @@ export default function AgentInsights({ data, onRefresh }) {
             <div className="mt-4 pt-3 border-t border-gray-100 dark:border-[#292929] flex items-center gap-2 text-sm">
               <span className="text-gray-500 dark:text-gray-400">Second-pass suggested:</span>
               {reflection.refinement_suggested ? (
-                <span className="flex items-center gap-1 font-medium text-green-700 dark:text-green-400">
+                <span className="flex items-center gap-1 font-medium text-maroon-600 dark:text-maroon-400">
                   <CheckCircle2 className="w-4 h-4" /> Yes
                 </span>
               ) : (
@@ -178,7 +178,7 @@ export default function AgentInsights({ data, onRefresh }) {
                 {secondPassResult.improved.length > 0 && (
                   <ul className="mt-2 space-y-2">
                     {secondPassResult.improved.map((imp, i) => (
-                      <li key={i} className="text-xs text-gray-600 dark:text-gray-400 border-l-4 border-green-300 dark:border-green-700 pl-2">
+                      <li key={i} className="text-xs text-gray-600 dark:text-gray-400 border-l-4 border-maroon-200 dark:border-maroon-800 pl-2">
                         <div className="font-medium text-gray-800 dark:text-gray-200">{imp.block} — {imp.subject}</div>
                         <div>Before: {imp.old.faculty}, {imp.old.room}, {imp.old.time} (penalty {imp.old.penalty})</div>
                         <div>After: {imp.new.faculty}, {imp.new.room}, {imp.new.time} (penalty {imp.new.penalty})</div>
@@ -247,21 +247,21 @@ export default function AgentInsights({ data, onRefresh }) {
             ) : trace.map((t, i) => {
               if (t.event === 'ANNOUNCE')
                 return (
-                  <div key={i} className="text-cyan-400 flex items-start gap-1.5">
+                  <div key={i} className="text-gray-300 flex items-start gap-1.5">
                     <Megaphone className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                     {t.block} needs {t.subject} (priority: {t.priority})
                   </div>
                 )
               if (t.event === 'BID_SUBMITTED')
                 return (
-                  <div key={i} className="text-green-400 flex items-start gap-1.5">
+                  <div key={i} className="text-maroon-600 flex items-start gap-1.5">
                     <Hand className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                     {t.faculty_name} bid on {t.subject} — utility {t.utility}
                   </div>
                 )
               if (t.event === 'CNP_WINNER_SELECTED')
                 return (
-                  <div key={i} className="text-yellow-400 font-bold flex items-start gap-1.5">
+                  <div key={i} className="text-white font-bold flex items-start gap-1.5">
                     <Trophy className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                     {t.faculty_name} won {t.subject} for {t.block}
                   </div>

@@ -427,7 +427,7 @@ export default function CoursesTab({ dept }) {
                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{d.cat}</td>
                     <td className="px-6 py-4">
                       {d.requires_scheduling === false ? (
-                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400">
+                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300">
                           Not scheduled
                         </span>
                       ) : (
